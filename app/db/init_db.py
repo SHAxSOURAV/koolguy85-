@@ -12,10 +12,13 @@ async def init_db():
 
     users_col = db["users"]
     tokens_col = db["token_blacklist"]
+    user_details_col = db["user_details"]
 
     # Create unique indexes
     await users_col.create_index("email", unique=True)
     await tokens_col.create_index("token", unique=True)
+    await user_details_col.create_index("user_id", unique=True)
+    await user_details_col.create_index("username", unique=True)
 
     hashed_pwd = hash_password("Secure123@")
 
@@ -29,6 +32,7 @@ async def init_db():
                 "role": UserRole.ADMIN.value,
                 "is_verified": True,
                 "is_active": True,
+                "is_blocked": False,
             }
         },
         upsert=True,

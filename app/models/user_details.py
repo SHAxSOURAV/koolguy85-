@@ -1,0 +1,33 @@
+import enum
+from datetime import datetime, timezone
+from typing import Optional
+from pydantic import BaseModel, Field, field_validator
+
+
+class ExperienceLabel(str, enum.Enum):
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+class UserDetailsModel(BaseModel):
+    id: Optional[str] = Field(default=None, alias="_id")
+    user_id: str
+    profile_picture: str
+    full_name: str
+    username: str
+    city: str
+    state: str
+    experience_label: ExperienceLabel
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        v = v.strip()
+        if not v.startswith("@"):
+            raise ValueError("Username must start with '@'. Example: @johndoe")
+        if len(v) < 2:
+            raise ValueError("Username must contain characters after '@'.")
+        return v

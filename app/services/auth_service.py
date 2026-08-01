@@ -40,6 +40,10 @@ def format_user_doc(user_doc: dict) -> dict:
         user_doc["created_at"] = now
     if not user_doc.get("updated_at"):
         user_doc["updated_at"] = now
+    if "is_onboarding_complete" not in user_doc:
+        user_doc["is_onboarding_complete"] = False
+    if "is_blocked" not in user_doc:
+        user_doc["is_blocked"] = False
     return user_doc
 
 
@@ -222,6 +226,12 @@ class AuthService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password.",
                 headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        if user.get("is_blocked"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User account is blocked.",
             )
 
         if not user.get("is_verified"):

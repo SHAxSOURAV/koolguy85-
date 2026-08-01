@@ -150,6 +150,8 @@ class UserResponse(BaseModel):
     email: EmailStr
     role: UserRole
     is_verified: bool
+    is_onboarding_complete: bool = False
+    is_blocked: bool = False
     onesignal_id: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -162,6 +164,8 @@ class UserResponse(BaseModel):
                 "email": "x1@yopmail.com",
                 "role": "User",
                 "is_verified": True,
+                "is_onboarding_complete": False,
+                "is_blocked": False,
                 "onesignal_id": "b3a4f890-1234-5678-9abc-def123456789",
                 "created_at": "2026-08-01T10:00:00Z",
                 "updated_at": "2026-08-01T10:05:00Z"
@@ -187,6 +191,8 @@ class TokenResponse(BaseModel):
                     "email": "x1@yopmail.com",
                     "role": "User",
                     "is_verified": True,
+                    "is_onboarding_complete": False,
+                    "is_blocked": False,
                     "onesignal_id": "b3a4f890-1234-5678-9abc-def123456789",
                     "created_at": "2026-08-01T10:00:00Z",
                     "updated_at": "2026-08-01T10:05:00Z"

@@ -15,6 +15,8 @@ class UserModel(BaseModel):
     hashed_password: str
     role: UserRole = UserRole.USER
     is_verified: bool = False
+    is_onboarding_complete: bool = False
+    is_blocked: bool = False
     onesignal_id: Optional[str] = None
 
     # OTP fields for email verification
