@@ -1,0 +1,30 @@
+import enum
+from datetime import datetime, timezone
+from typing import Optional
+from pydantic import BaseModel, Field
+
+
+class UserRole(str, enum.Enum):
+    ADMIN = "Admin"
+    USER = "User"
+
+
+class UserModel(BaseModel):
+    id: Optional[str] = Field(default=None, alias="_id")
+    email: str
+    hashed_password: str
+    role: UserRole = UserRole.USER
+    is_verified: bool = False
+    onesignal_id: Optional[str] = None
+
+    # OTP fields for email verification
+    otp_code: Optional[str] = None
+    otp_expires_at: Optional[datetime] = None
+
+    # OTP fields for password reset
+    reset_otp_code: Optional[str] = None
+    reset_otp_expires_at: Optional[datetime] = None
+
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
