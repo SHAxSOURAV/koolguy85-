@@ -13,12 +13,31 @@ async def init_db():
     users_col = db["users"]
     tokens_col = db["token_blacklist"]
     user_details_col = db["user_details"]
+    posts_col = db["posts"]
+    admin_notifs_col = db["admin_notifications"]
 
     # Create unique indexes
     await users_col.create_index("email", unique=True)
     await tokens_col.create_index("token", unique=True)
     await user_details_col.create_index("user_id", unique=True)
     await user_details_col.create_index("username", unique=True)
+
+    # Create post indexes
+    await posts_col.create_index("user_id")
+    await posts_col.create_index("created_at")
+    await posts_col.create_index("hashtags")
+    await posts_col.create_index("city")
+
+    # Create admin notification indexes
+    await admin_notifs_col.create_index("created_at")
+    await admin_notifs_col.create_index("is_read")
+
+    # Create community interaction indexes
+    await db["post_likes"].create_index([("post_id", 1), ("user_id", 1)], unique=True)
+    await db["post_comments"].create_index("post_id")
+    await db["post_comments"].create_index("user_id")
+    await db["user_follows"].create_index([("follower_id", 1), ("following_id", 1)], unique=True)
+    await db["user_blocks"].create_index([("blocker_id", 1), ("blocked_id", 1)], unique=True)
 
     hashed_pwd = hash_password("Secure123@")
 

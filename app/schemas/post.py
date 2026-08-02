@@ -1,0 +1,132 @@
+from datetime import datetime
+from typing import Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field
+from app.models.post import PostAuthorSummary
+
+
+class PostResponse(BaseModel):
+    id: str
+    user_id: str
+    author: Optional[PostAuthorSummary] = None
+    title: str
+    images: List[str] = Field(default_factory=list)
+    city: Optional[str] = None
+    hashtags: List[str] = Field(default_factory=list)
+    likes_count: int = 0
+    comments_count: int = 0
+    views_count: int = 0
+    shares_count: int = 0
+    is_liked: bool = False
+    is_saved: bool = False
+    user_reaction: Optional[str] = None
+    reaction_counts: Dict[str, int] = Field(default_factory=lambda: {"like": 0, "love": 0, "fire": 0, "haha": 0})
+    is_pinned: bool = False
+    is_archived: bool = False
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "id": "64f8a9e102f4a56c7d8e9f05",
+                "user_id": "64f8a9e102f4a56c7d8e9f01",
+                "author": {
+                    "user_id": "64f8a9e102f4a56c7d8e9f01",
+                    "full_name": "Sadim Hasan",
+                    "username": "@Sadim3242",
+                    "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg"
+                },
+                "title": "Beautiful Sunset at Mohakhali Lake",
+                "images": [
+                    "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/posts/64f8a9e102f4a56c7d8e9f01_img1.jpg"
+                ],
+                "city": "Mohakhali",
+                "hashtags": ["#sunset", "#nature", "#travel"],
+                "likes_count": 12,
+                "comments_count": 3,
+                "views_count": 45,
+                "is_pinned": False,
+                "is_archived": False,
+                "created_at": "2026-08-02T10:00:00Z",
+                "updated_at": "2026-08-02T10:00:00Z"
+            }
+        }
+    )
+
+
+class PostListResponse(BaseModel):
+    items: List[PostResponse]
+    total: int
+    page: int
+    size: int
+    has_more: bool
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "items": [],
+                "total": 0,
+                "page": 1,
+                "size": 10,
+                "has_more": False
+            }
+        }
+    )
+
+
+class HashtagCreatorSummary(BaseModel):
+    user_id: str
+    full_name: Optional[str] = None
+    username: str
+    profile_picture: Optional[str] = None
+
+
+class HashtagResponse(BaseModel):
+    id: str
+    name: str
+    posts_count: int
+    creators: List[HashtagCreatorSummary] = Field(default_factory=list)
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "id": "b822d64a22b07e7ef8ad4f00",
+                "name": "#tech",
+                "posts_count": 12,
+                "creators": [
+                    {
+                        "user_id": "64f8a9e102f4a56c7d8e9f01",
+                        "full_name": "Sadim Hasan",
+                        "username": "@Sadim3242",
+                        "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg"
+                    }
+                ]
+            }
+        }
+    )
+
+
+class HashtagListResponse(BaseModel):
+    items: List[HashtagResponse]
+    total: int
+
+
+class SharePostResponse(BaseModel):
+    post_id: str
+    share_url: str
+    shares_count: int
+    title: str
+    message: str
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "post_id": "64f8a9e102f4a56c7d8e9f05",
+                "share_url": "http://10.10.28.191:7777/api/v1/posts/64f8a9e102f4a56c7d8e9f05",
+                "shares_count": 1,
+                "title": "Beautiful Sunset at Mohakhali Lake",
+                "message": "Check out this community post on KoolGuy85!"
+            }
+        }
+    )

@@ -66,7 +66,6 @@ class UserDetailsUpdateRequest(BaseModel):
 
 
 class UserDetailsResponse(BaseModel):
-    id: str
     user_id: str
     profile_picture: str
     full_name: str
@@ -81,7 +80,6 @@ class UserDetailsResponse(BaseModel):
         from_attributes=True,
         json_schema_extra={
             "example": {
-                "id": "64f8a9e102f4a56c7d8e9f02",
                 "user_id": "64f8a9e102f4a56c7d8e9f01",
                 "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg",
                 "full_name": "John Doe",

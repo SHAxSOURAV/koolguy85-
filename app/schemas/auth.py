@@ -1,17 +1,36 @@
 from datetime import datetime
 from typing import Any, Dict, Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models.user import UserRole
 
 
 # --- Request Schemas ---
 
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(..., description="Current account password for confirmation")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "password": "Secure123@"
+            }
+        }
+    )
+
+
 class SignupRequest(BaseModel):
     email: EmailStr = Field(..., description="Valid email address")
     password: str = Field(..., min_length=8, max_length=32, description="Secure password (8-32 chars)")
     confirm_password: str = Field(..., min_length=8, max_length=32, description="Password confirmation")
     is_agree: bool = Field(..., description="Must agree to terms and conditions")
+
+    @field_validator("is_agree")
+    @classmethod
+    def validate_is_agree(cls, v: bool) -> bool:
+        if v is not True:
+            raise ValueError("You must agree to the terms and conditions to sign up.")
+        return v
 
     model_config = ConfigDict(
         json_schema_extra={

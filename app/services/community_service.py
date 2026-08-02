@@ -1,0 +1,844 @@
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+from bson import ObjectId
+from fastapi import HTTPException, status
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from app.models.community import CommentModel, PostLikeModel, SavedPostModel, UserBlockModel, UserFollowModel
+from app.services.notification_service import notification_service
+
+
+def format_doc(doc: dict) -> dict:
+    if not doc:
+        return None
+    doc["id"] = str(doc.get("_id"))
+    if "_id" in doc and isinstance(doc["_id"], ObjectId):
+        doc["_id"] = str(doc["_id"])
+    now = datetime.now(timezone.utc)
+    if not doc.get("created_at"):
+        doc["created_at"] = now
+    if not doc.get("updated_at"):
+        doc["updated_at"] = now
+    return doc
+
+
+class CommunityService:
+    async def is_blocked_between(self, db: AsyncIOMotorDatabase, user1_id: str, user2_id: str) -> bool:
+        """
+        Returns True if user1 has blocked user2 or user2 has blocked user1.
+        """
+        if not user1_id or not user2_id or user1_id == user2_id:
+            return False
+        blocks_col = db["user_blocks"]
+        block_exists = await blocks_col.find_one({
+            "$or": [
+                {"blocker_id": user1_id, "blocked_id": user2_id},
+                {"blocker_id": user2_id, "blocked_id": user1_id},
+            ]
+        })
+        return block_exists is not None
+
+    async def get_blocked_user_ids(self, db: AsyncIOMotorDatabase, user_id: str) -> List[str]:
+        """
+        Gets list of user IDs that either blocked user_id or were blocked by user_id.
+        """
+        if not user_id:
+            return []
+        blocks_col = db["user_blocks"]
+        cursor = blocks_col.find({
+            "$or": [
+                {"blocker_id": user_id},
+                {"blocked_id": user_id},
+            ]
+        })
+        blocked_ids = set()
+        async for doc in cursor:
+            if doc.get("blocker_id") == user_id:
+                blocked_ids.add(doc.get("blocked_id"))
+            else:
+                blocked_ids.add(doc.get("blocker_id"))
+        return list(blocked_ids)
+
+    async def toggle_like_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str, reaction_type: str = "like") -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        posts_col = db["posts"]
+        likes_col = db["post_likes"]
+
+        allowed_reactions = {"like", "love", "fire", "haha"}
+        r_type = (reaction_type or "like").strip().lower()
+        if r_type not in allowed_reactions:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid reaction_type. Allowed reactions: {', '.join(sorted(allowed_reactions))}",
+            )
+
+        try:
+            obj_id = ObjectId(post_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid post ID format.",
+            )
+
+        post = await posts_col.find_one({"_id": obj_id})
+        if not post:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Post not found.",
+            )
+
+        # Check blocking status
+        post_author_id = post.get("user_id")
+        if await self.is_blocked_between(db, user_id_str, post_author_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot interact with this post because a user block is active.",
+            )
+
+        existing_like = await likes_col.find_one({"post_id": post_id, "user_id": user_id_str})
+
+        if existing_like:
+            old_reaction = existing_like.get("reaction_type", "like")
+            if old_reaction == r_type:
+                # Same reaction clicked again -> Unreact
+                await likes_col.delete_one({"_id": existing_like["_id"]})
+                await posts_col.update_one(
+                    {"_id": obj_id},
+                    {
+                        "$inc": {
+                            "likes_count": -1,
+                            f"reaction_counts.{old_reaction}": -1,
+                        }
+                    },
+                )
+                is_liked = False
+                user_reaction = None
+            else:
+                # Different reaction -> Update reaction type
+                await likes_col.update_one({"_id": existing_like["_id"]}, {"$set": {"reaction_type": r_type}})
+                await posts_col.update_one(
+                    {"_id": obj_id},
+                    {
+                        "$inc": {
+                            f"reaction_counts.{old_reaction}": -1,
+                            f"reaction_counts.{r_type}": 1,
+                        }
+                    },
+                )
+                is_liked = True
+                user_reaction = r_type
+        else:
+            # New reaction
+            new_like = PostLikeModel(post_id=post_id, user_id=user_id_str, reaction_type=r_type)
+            await likes_col.insert_one(new_like.model_dump(exclude={"id"}))
+            await posts_col.update_one(
+                {"_id": obj_id},
+                {
+                    "$inc": {
+                        "likes_count": 1,
+                        f"reaction_counts.{r_type}": 1,
+                    }
+                },
+            )
+            is_liked = True
+            user_reaction = r_type
+
+        # Fetch updated post counts
+        updated_post = await posts_col.find_one({"_id": obj_id})
+        raw_counts = updated_post.get("reaction_counts", {}) if updated_post else {}
+        reaction_counts = {
+            "like": max(0, raw_counts.get("like", 0)),
+            "love": max(0, raw_counts.get("love", 0)),
+            "fire": max(0, raw_counts.get("fire", 0)),
+            "haha": max(0, raw_counts.get("haha", 0)),
+        }
+        likes_count = max(0, updated_post.get("likes_count", 0)) if updated_post else 0
+
+        # Trigger REACTION notification to post author
+        if is_liked and post_author_id and post_author_id != user_id_str:
+            sender_details = await db["user_details"].find_one({"user_id": user_id_str})
+            sender_name = sender_details.get("full_name") or sender_details.get("username") if sender_details else user.get("email", "").split("@")[0]
+            sender_avatar = sender_details.get("profile_picture") if sender_details else None
+
+            await notification_service.create_and_send_notification(
+                db=db,
+                recipient_user_id=post_author_id,
+                notification_type="REACTION",
+                title="New Post Reaction",
+                message=f"{sender_name} reacted ({user_reaction}) to your post.",
+                target_id=post_id,
+                sender_id=user_id_str,
+                sender_name=sender_name,
+                sender_avatar=sender_avatar,
+            )
+
+        return {
+            "is_liked": is_liked,
+            "user_reaction": user_reaction,
+            "likes_count": likes_count,
+            "reaction_counts": reaction_counts,
+        }
+
+    async def create_comment(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        post_id: str,
+        content: str,
+        parent_comment_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        posts_col = db["posts"]
+        comments_col = db["post_comments"]
+        user_details_col = db["user_details"]
+
+        try:
+            obj_id = ObjectId(post_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid post ID format.",
+            )
+
+        post = await posts_col.find_one({"_id": obj_id})
+        if not post:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Post not found.",
+            )
+
+        # Check block status
+        if await self.is_blocked_between(db, user_id_str, post.get("user_id")):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot comment on this post because a user block is active.",
+            )
+
+        if parent_comment_id:
+            try:
+                parent_obj_id = ObjectId(parent_comment_id)
+            except Exception:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid parent comment ID format.",
+                )
+            parent_comment = await comments_col.find_one({"_id": parent_obj_id, "post_id": post_id})
+            if not parent_comment:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Parent comment not found.",
+                )
+            # Increment replies_count on parent comment
+            await comments_col.update_one({"_id": parent_obj_id}, {"$inc": {"replies_count": 1}})
+
+        # Fetch author user_details to get username (and profile_picture)
+        details = await user_details_col.find_one({"user_id": user_id_str})
+        username = details.get("username") if details and details.get("username") else user.get("email", "").split("@")[0]
+        if not username.startswith("@"):
+            username = f"@{username}"
+        profile_picture = details.get("profile_picture") if details else None
+
+        new_comment = CommentModel(
+            post_id=post_id,
+            user_id=user_id_str,
+            username=username,
+            profile_picture=profile_picture,
+            content=content.strip(),
+            parent_comment_id=parent_comment_id,
+            replies_count=0,
+        )
+
+        comment_dict = new_comment.model_dump(exclude={"id"})
+        res = await comments_col.insert_one(comment_dict)
+        comment_dict["_id"] = res.inserted_id
+
+        # Increment comments_count on post
+        await posts_col.update_one({"_id": obj_id}, {"$inc": {"comments_count": 1}})
+
+        # Trigger COMMENT notification to post author
+        post_author_id = post.get("user_id")
+        if post_author_id and post_author_id != user_id_str:
+            sender_name = details.get("full_name") or username if details else username
+            snippet = content.strip()
+            if len(snippet) > 50:
+                snippet = snippet[:47] + "..."
+
+            await notification_service.create_and_send_notification(
+                db=db,
+                recipient_user_id=post_author_id,
+                notification_type="COMMENT",
+                title="New Comment",
+                message=f"{sender_name} commented on your post: \"{snippet}\"",
+                target_id=post_id,
+                comment_id=str(res.inserted_id),
+                sender_id=user_id_str,
+                sender_name=sender_name,
+                sender_avatar=profile_picture,
+            )
+
+        return format_doc(comment_dict)
+
+    async def get_post_comments(
+        self,
+        db: AsyncIOMotorDatabase,
+        post_id: str,
+        page: int = 1,
+        size: int = 20,
+    ) -> Dict[str, Any]:
+        comments_col = db["post_comments"]
+        query = {"post_id": post_id, "parent_comment_id": {"$in": [None, ""]}}
+
+        total = await comments_col.count_documents(query)
+        skip = (page - 1) * size
+
+        cursor = comments_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        items = []
+        async for doc in cursor:
+            formatted = format_doc(doc)
+            comment_id_str = formatted["id"]
+            formatted["replies_count"] = await comments_col.count_documents({"parent_comment_id": comment_id_str})
+            items.append(formatted)
+
+        has_more = (skip + len(items)) < total
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
+
+    async def get_child_comments(
+        self,
+        db: AsyncIOMotorDatabase,
+        post_id: str,
+        comment_id: str,
+        page: int = 1,
+        size: int = 20,
+    ) -> Dict[str, Any]:
+        comments_col = db["post_comments"]
+
+        try:
+            parent_obj_id = ObjectId(comment_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid parent comment ID format.",
+            )
+
+        parent_comment = await comments_col.find_one({"_id": parent_obj_id, "post_id": post_id})
+        if not parent_comment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Parent comment not found.",
+            )
+
+        query = {"post_id": post_id, "parent_comment_id": comment_id}
+        total = await comments_col.count_documents(query)
+        skip = (page - 1) * size
+
+        cursor = comments_col.find(query).sort("created_at", 1).skip(skip).limit(size)
+        items = []
+        async for doc in cursor:
+            formatted = format_doc(doc)
+            child_id_str = formatted["id"]
+            formatted["replies_count"] = await comments_col.count_documents({"parent_comment_id": child_id_str})
+            items.append(formatted)
+
+        has_more = (skip + len(items)) < total
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
+
+    async def delete_comment(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        comment_id: str,
+    ) -> Dict[str, str]:
+        user_id_str = str(user["_id"])
+        comments_col = db["post_comments"]
+        posts_col = db["posts"]
+
+        try:
+            obj_id = ObjectId(comment_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid comment ID format.",
+            )
+
+        comment = await comments_col.find_one({"_id": obj_id})
+        if not comment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Comment not found.",
+            )
+
+        post_id = comment.get("post_id")
+        post = None
+        post_author_id = None
+        if post_id:
+            try:
+                post = await posts_col.find_one({"_id": ObjectId(post_id)})
+                post_author_id = post.get("user_id") if post else None
+            except Exception:
+                pass
+
+        # Allow comment author, post owner, or admin to delete comment
+        is_comment_author = comment.get("user_id") == user_id_str
+        is_post_owner = post_author_id == user_id_str
+        is_admin = user.get("role") == "Admin"
+
+        if not (is_comment_author or is_post_owner or is_admin):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not authorized to delete this comment.",
+            )
+
+        await comments_col.delete_one({"_id": obj_id})
+        if post_id and post:
+            await posts_col.update_one({"_id": ObjectId(post_id)}, {"$inc": {"comments_count": -1}})
+
+        # Decrement parent comment's replies_count if this was a reply
+        parent_c_id = comment.get("parent_comment_id")
+        if parent_c_id:
+            try:
+                await comments_col.update_one({"_id": ObjectId(parent_c_id)}, {"$inc": {"replies_count": -1}})
+            except Exception:
+                pass
+
+        return {"message": "Comment deleted successfully."}
+
+    async def get_user_profile(
+        self,
+        db: AsyncIOMotorDatabase,
+        current_user: Optional[dict],
+        target_user_id: str,
+    ) -> Dict[str, Any]:
+        users_col = db["users"]
+        user_details_col = db["user_details"]
+        posts_col = db["posts"]
+        follows_col = db["user_follows"]
+        blocks_col = db["user_blocks"]
+
+        try:
+            obj_id = ObjectId(target_user_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid user ID format.",
+            )
+
+        target_user = await users_col.find_one({"_id": obj_id})
+        if not target_user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found.",
+            )
+
+        current_user_id = str(current_user["_id"]) if current_user else None
+
+        # Check block status
+        is_blocked = False
+        is_following = False
+        if current_user_id:
+            if await self.is_blocked_between(db, current_user_id, target_user_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You cannot view this profile because a user block is active.",
+                )
+            is_following = (await follows_col.find_one({"follower_id": current_user_id, "following_id": target_user_id})) is not None
+            is_blocked = (await blocks_col.find_one({"blocker_id": current_user_id, "blocked_id": target_user_id})) is not None
+
+        details = await user_details_col.find_one({"user_id": target_user_id})
+
+        # Calculate statistics
+        followers_count = await follows_col.count_documents({"following_id": target_user_id})
+        following_count = await follows_col.count_documents({"follower_id": target_user_id})
+        total_posts_count = await posts_col.count_documents({"user_id": target_user_id})
+
+        # Calculate total reactions (likes) across all posts of target user
+        pipeline = [
+            {"$match": {"user_id": target_user_id}},
+            {"$group": {"_id": None, "total_likes": {"$sum": "$likes_count"}}},
+        ]
+        agg_res = await posts_col.aggregate(pipeline).to_list(length=1)
+        total_reactions_count = agg_res[0]["total_likes"] if agg_res else 0
+
+        username = details.get("username") if details and details.get("username") else target_user.get("email", "").split("@")[0]
+        if not username.startswith("@"):
+            username = f"@{username}"
+
+        return {
+            "user_id": target_user_id,
+            "full_name": details.get("full_name") if details else None,
+            "username": username,
+            "profile_picture": details.get("profile_picture") if details else None,
+            "city": details.get("city") if details else None,
+            "state": details.get("state") if details else None,
+            "experience_label": details.get("experience_label") if details else None,
+            "followers_count": followers_count,
+            "following_count": following_count,
+            "total_posts_count": total_posts_count,
+            "total_reactions_count": total_reactions_count,
+            "is_following": is_following,
+            "is_blocked": is_blocked,
+        }
+
+    async def get_user_posts(
+        self,
+        db: AsyncIOMotorDatabase,
+        current_user: Optional[dict],
+        target_user_id: str,
+        page: int = 1,
+        size: int = 10,
+    ) -> Dict[str, Any]:
+        posts_col = db["posts"]
+        likes_col = db["post_likes"]
+
+        current_user_id = str(current_user["_id"]) if current_user else None
+
+        # Check block status
+        if current_user_id and await self.is_blocked_between(db, current_user_id, target_user_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot view posts of this user because a user block is active.",
+            )
+
+        query = {"user_id": target_user_id}
+        total = await posts_col.count_documents(query)
+        skip = (page - 1) * size
+
+        cursor = posts_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        items = []
+        async for doc in cursor:
+            formatted = format_doc(doc)
+            post_id = formatted["id"]
+            if current_user_id:
+                liked = await likes_col.find_one({"post_id": post_id, "user_id": current_user_id})
+                formatted["is_liked"] = liked is not None
+            else:
+                formatted["is_liked"] = False
+            items.append(formatted)
+
+        has_more = (skip + len(items)) < total
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
+
+    async def toggle_follow_user(self, db: AsyncIOMotorDatabase, user: dict, target_user_id: str) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        follows_col = db["user_follows"]
+        users_col = db["users"]
+
+        if user_id_str == target_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You cannot follow yourself.",
+            )
+
+        target = await users_col.find_one({"_id": ObjectId(target_user_id)})
+        if not target:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Target user not found.",
+            )
+
+        if await self.is_blocked_between(db, user_id_str, target_user_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot follow this user because a user block is active.",
+            )
+
+        existing_follow = await follows_col.find_one({"follower_id": user_id_str, "following_id": target_user_id})
+
+        if existing_follow:
+            await follows_col.delete_one({"_id": existing_follow["_id"]})
+            followers_count = await follows_col.count_documents({"following_id": target_user_id})
+            return {"is_following": False, "followers_count": followers_count, "message": "Unfollowed user successfully."}
+        else:
+            new_follow = UserFollowModel(follower_id=user_id_str, following_id=target_user_id)
+            await follows_col.insert_one(new_follow.model_dump(exclude={"id"}))
+            followers_count = await follows_col.count_documents({"following_id": target_user_id})
+
+            # Trigger FOLLOW notification to target_user_id
+            sender_details = await db["user_details"].find_one({"user_id": user_id_str})
+            sender_name = sender_details.get("full_name") or sender_details.get("username") if sender_details else user.get("email", "").split("@")[0]
+            sender_avatar = sender_details.get("profile_picture") if sender_details else None
+
+            await notification_service.create_and_send_notification(
+                db=db,
+                recipient_user_id=target_user_id,
+                notification_type="FOLLOW",
+                title="New Follower",
+                message=f"{sender_name} started following you.",
+                target_id=user_id_str,
+                sender_id=user_id_str,
+                sender_name=sender_name,
+                sender_avatar=sender_avatar,
+            )
+
+            return {"is_following": True, "followers_count": followers_count, "message": "Followed user successfully."}
+
+    async def toggle_block_user(self, db: AsyncIOMotorDatabase, user: dict, target_user_id: str) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        blocks_col = db["user_blocks"]
+        follows_col = db["user_follows"]
+        users_col = db["users"]
+
+        if user_id_str == target_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You cannot block yourself.",
+            )
+
+        target = await users_col.find_one({"_id": ObjectId(target_user_id)})
+        if not target:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Target user not found.",
+            )
+
+        existing_block = await blocks_col.find_one({"blocker_id": user_id_str, "blocked_id": target_user_id})
+
+        if existing_block:
+            await blocks_col.delete_one({"_id": existing_block["_id"]})
+            return {"is_blocked": False, "message": "User unblocked successfully."}
+        else:
+            new_block = UserBlockModel(blocker_id=user_id_str, blocked_id=target_user_id)
+            await blocks_col.insert_one(new_block.model_dump(exclude={"id"}))
+
+            # Automatically remove any follow relationships between both users
+            await follows_col.delete_many({
+                "$or": [
+                    {"follower_id": user_id_str, "following_id": target_user_id},
+                    {"follower_id": target_user_id, "following_id": user_id_str},
+                ]
+            })
+
+            return {"is_blocked": True, "message": "User blocked successfully."}
+
+    async def get_post_reactions(
+        self,
+        db: AsyncIOMotorDatabase,
+        post_id: str,
+        reaction_type: Optional[str] = None,
+        page: int = 1,
+        size: int = 20,
+    ) -> Dict[str, Any]:
+        posts_col = db["posts"]
+        likes_col = db["post_likes"]
+        user_details_col = db["user_details"]
+        users_col = db["users"]
+
+        try:
+            obj_id = ObjectId(post_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid post ID format.",
+            )
+
+        post = await posts_col.find_one({"_id": obj_id})
+        if not post:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Post not found.",
+            )
+
+        # Dynamically compute exact reaction_counts from post_likes collection
+        like_count = await likes_col.count_documents({"post_id": post_id, "$or": [{"reaction_type": "like"}, {"reaction_type": {"$exists": False}}]})
+        love_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "love"})
+        fire_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "fire"})
+        haha_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "haha"})
+
+        reaction_counts = {
+            "like": like_count,
+            "love": love_count,
+            "fire": fire_count,
+            "haha": haha_count,
+        }
+        total_reactions = like_count + love_count + fire_count + haha_count
+
+        query: Dict[str, Any] = {"post_id": post_id}
+        if reaction_type and reaction_type.strip():
+            r_type = reaction_type.strip().lower()
+            allowed = {"like", "love", "fire", "haha"}
+            if r_type in allowed:
+                query["reaction_type"] = r_type
+
+        total = await likes_col.count_documents(query)
+        skip = (page - 1) * size
+
+        cursor = likes_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        items = []
+        async for doc in cursor:
+            user_id = doc.get("user_id")
+            r_type = doc.get("reaction_type", "like")
+            created_at = doc.get("created_at")
+
+            details = await user_details_col.find_one({"user_id": user_id})
+            if details:
+                full_name = details.get("full_name")
+                username = details.get("username", "")
+                if username and not username.startswith("@"):
+                    username = f"@{username}"
+                profile_picture = details.get("profile_picture")
+            else:
+                full_name = None
+                profile_picture = None
+                try:
+                    u_doc = await users_col.find_one({"_id": ObjectId(user_id)})
+                    email_name = u_doc.get("email", "").split("@")[0] if u_doc else user_id[:6]
+                    username = f"@{email_name}"
+                except Exception:
+                    username = f"@user_{user_id[:6]}"
+
+            items.append({
+                "user_id": user_id,
+                "username": username,
+                "full_name": full_name,
+                "profile_picture": profile_picture,
+                "reaction_type": r_type,
+                "created_at": created_at,
+            })
+
+        has_more = (skip + len(items)) < total
+        return {
+            "reaction_counts": reaction_counts,
+            "total_reactions": total_reactions,
+            "items": items,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
+
+    async def save_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        posts_col = db["posts"]
+        saved_col = db["saved_posts"]
+
+        try:
+            obj_id = ObjectId(post_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid post ID format.",
+            )
+
+        post = await posts_col.find_one({"_id": obj_id})
+        if not post:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Post not found.",
+            )
+
+        post_author_id = post.get("user_id")
+        if await self.is_blocked_between(db, user_id_str, post_author_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot save this post because a user block is active.",
+            )
+
+        existing = await saved_col.find_one({"user_id": user_id_str, "post_id": post_id})
+        if existing:
+            return {"is_saved": True, "message": "Post is already saved on your profile."}
+
+        new_saved = SavedPostModel(user_id=user_id_str, post_id=post_id)
+        await saved_col.insert_one(new_saved.model_dump(exclude={"id"}))
+        return {"is_saved": True, "message": "Post saved to your profile successfully."}
+
+    async def unsave_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        posts_col = db["posts"]
+        saved_col = db["saved_posts"]
+
+        try:
+            obj_id = ObjectId(post_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid post ID format.",
+            )
+
+        post = await posts_col.find_one({"_id": obj_id})
+        if not post:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Post not found.",
+            )
+
+        await saved_col.delete_one({"user_id": user_id_str, "post_id": post_id})
+        return {"is_saved": False, "message": "Post removed from your saved posts successfully."}
+
+    async def get_saved_posts(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        page: int = 1,
+        size: int = 10,
+    ) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        saved_col = db["saved_posts"]
+        posts_col = db["posts"]
+        likes_col = db["post_likes"]
+        from app.services.post_service import format_post_doc
+
+        blocked_ids = await self.get_blocked_user_ids(db, user_id_str)
+
+        total_saved_docs = await saved_col.count_documents({"user_id": user_id_str})
+        skip = (page - 1) * size
+
+        cursor = saved_col.find({"user_id": user_id_str}).sort("created_at", -1).skip(skip).limit(size)
+        saved_items = [doc async for doc in cursor]
+
+        post_ids = [doc["post_id"] for doc in saved_items if "post_id" in doc]
+
+        items = []
+        for pid in post_ids:
+            try:
+                p_obj_id = ObjectId(pid)
+            except Exception:
+                continue
+
+            post_doc = await posts_col.find_one({"_id": p_obj_id})
+            if not post_doc:
+                continue
+
+            if post_doc.get("user_id") in blocked_ids:
+                continue
+
+            formatted = format_post_doc(post_doc)
+            formatted["is_saved"] = True
+
+            liked = await likes_col.find_one({"post_id": pid, "user_id": user_id_str})
+            if liked:
+                formatted["is_liked"] = True
+                formatted["user_reaction"] = liked.get("reaction_type", "like")
+            else:
+                formatted["is_liked"] = False
+                formatted["user_reaction"] = None
+
+            items.append(formatted)
+
+        has_more = (skip + len(items)) < total_saved_docs
+        return {
+            "items": items,
+            "total": len(items),
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
+
+
+community_service = CommunityService()

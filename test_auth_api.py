@@ -23,6 +23,16 @@ async def run_tests():
         test_email = f"mongo_user_{int(asyncio.get_event_loop().time())}@example.com"
         db = get_db()
 
+        # Test 1.5: POST /api/v1/auth/signup validation (is_agree=False and missing fields)
+        res_disagree = await client.post("/api/v1/auth/signup", json={"email": test_email, "password": "SecurePassword123!", "confirm_password": "SecurePassword123!", "is_agree": False})
+        assert res_disagree.status_code in [400, 422], f"Expected validation failure for is_agree=False: {res_disagree.text}"
+
+        res_missing_email = await client.post("/api/v1/auth/signup", json={"password": "SecurePassword123!", "confirm_password": "SecurePassword123!", "is_agree": True})
+        assert res_missing_email.status_code == 422, f"Expected 422 for missing email: {res_missing_email.text}"
+
+        res_missing_agree = await client.post("/api/v1/auth/signup", json={"email": test_email, "password": "SecurePassword123!", "confirm_password": "SecurePassword123!"})
+        assert res_missing_agree.status_code == 422, f"Expected 422 for missing is_agree: {res_missing_agree.text}"
+
         # Test 2: POST /api/v1/auth/signup (Standard User Signup)
         signup_payload = {
             "email": test_email,
@@ -34,7 +44,7 @@ async def run_tests():
         assert res.status_code == 201, f"Signup failed: {res.text}"
         signup_data = res.json()
         assert signup_data["data"]["email"] == test_email
-        print("[OK] 1. Signup Passed. Response:", signup_data)
+        print("[OK] 1. Signup & Validation Checks Passed. Response:", signup_data)
 
         await asyncio.sleep(0.05)
 
@@ -155,6 +165,10 @@ async def run_tests():
         await asyncio.sleep(0.05)
 
         # Test 12: POST /api/v1/auth/forgot-password & POST /api/v1/auth/reset-password
+        res_forgot_nonexistent = await client.post("/api/v1/auth/forgot-password", json={"email": "nonexistent_email_12345@yopmail.com"})
+        assert res_forgot_nonexistent.status_code == 404
+        assert "Account not found" in res_forgot_nonexistent.json()["detail"]
+
         res_forgot = await client.post("/api/v1/auth/forgot-password", json={"email": test_email})
         assert res_forgot.status_code == 200
 

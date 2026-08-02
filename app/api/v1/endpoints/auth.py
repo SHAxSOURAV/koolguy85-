@@ -12,6 +12,7 @@ from app.models.user import UserRole
 from app.schemas.auth import (
     ChangePasswordRequest,
     CreateAdminRequest,
+    DeleteAccountRequest,
     ForgotPasswordRequest,
     MessageResponse,
     RefreshTokenRequest,
@@ -27,9 +28,21 @@ from app.services.auth_service import auth_service, format_user_doc
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 security = HTTPBearer()
+security_optional = HTTPBearer(auto_error=False)
 
 
 # --- Dependencies ---
+
+async def get_optional_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_optional),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+) -> Optional[dict]:
+    if not credentials:
+        return None
+    try:
+        return await get_current_user(credentials=credentials, db=db)
+    except Exception:
+        return None
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -262,15 +275,16 @@ async def get_me(
     "/me",
     response_model=MessageResponse,
     summary="Delete Me",
-    description="Permanently delete the authenticated user's account.",
+    description="Permanently delete the authenticated user's account by verifying current password.",
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def delete_me(
     request: Request,
+    body: DeleteAccountRequest,
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await auth_service.delete_me(db, current_user)
+    result = await auth_service.delete_me(db, current_user, password=body.password)
     return MessageResponse(message=result["message"])
 
 

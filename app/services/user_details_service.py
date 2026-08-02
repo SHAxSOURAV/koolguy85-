@@ -1,18 +1,59 @@
+import io
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from bson import ObjectId
 from fastapi import UploadFile, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from PIL import Image, UnidentifiedImageError
 
 from app.models.user_details import UserDetailsModel, ExperienceLabel
 from app.services.s3_service import s3_service
+from app.services.admin_notification_service import admin_notification_service
+
+
+def process_and_resize_image(file_bytes: bytes, target_size: int = 1080) -> bytes:
+    """
+    Center-crops an image to 1:1 aspect ratio and resizes it to target_size x target_size (1080x1080).
+    """
+    try:
+        image = Image.open(io.BytesIO(file_bytes))
+    except (UnidentifiedImageError, Exception) as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid image file. Could not process image: {str(e)}",
+        )
+
+    format_name = (image.format or "JPEG").upper()
+    if image.mode in ("RGBA", "P"):
+        background = Image.new("RGB", image.size, (255, 255, 255))
+        if image.mode == "RGBA":
+            background.paste(image, mask=image.split()[3])
+        else:
+            background.paste(image)
+        image = background
+    elif image.mode != "RGB":
+        image = image.convert("RGB")
+
+    width, height = image.size
+    min_dim = min(width, height)
+    left = (width - min_dim) // 2
+    top = (height - min_dim) // 2
+    right = left + min_dim
+    bottom = top + min_dim
+
+    cropped_image = image.crop((left, top, right, bottom))
+    resized_image = cropped_image.resize((target_size, target_size), Image.Resampling.LANCZOS)
+
+    output = io.BytesIO()
+    output_format = "PNG" if format_name == "PNG" else "JPEG"
+    resized_image.save(output, format=output_format, quality=90)
+    return output.getvalue()
 
 
 def format_details_doc(doc: dict) -> dict:
     if not doc:
         return None
-    doc["id"] = str(doc.get("_id"))
     if "_id" in doc and isinstance(doc["_id"], ObjectId):
         doc["_id"] = str(doc["_id"])
     now = datetime.now(timezone.utc)
@@ -59,13 +100,16 @@ class UserDetailsService:
                 detail=f"Username '{username}' is already taken. Please choose another username.",
             )
 
-        # Upload profile picture to AWS S3
+        # Upload profile picture to AWS S3 (Center cropped 1:1 and resized to 1080x1080)
         try:
             file_bytes = await file.read()
+            processed_bytes = process_and_resize_image(file_bytes, target_size=1080)
             filename = file.filename or "profile.jpg"
             object_name = f"profile_pictures/{user_id_str}_{uuid.uuid4().hex[:8]}_{filename}"
             content_type = file.content_type or "image/jpeg"
-            s3_url = s3_service.upload_file(file_bytes=file_bytes, object_name=object_name, content_type=content_type)
+            s3_url = s3_service.upload_file(file_bytes=processed_bytes, object_name=object_name, content_type=content_type)
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -111,6 +155,17 @@ class UserDetailsService:
             {"_id": user["_id"]},
             {"$set": {"is_onboarding_complete": True, "updated_at": now}},
         )
+
+        # Trigger Admin Notification for onboarding event
+        try:
+            await admin_notification_service.create_user_onboarded_notification(
+                db=db,
+                user_id_str=user_id_str,
+                full_name=full_name,
+                username=username,
+            )
+        except Exception as e:
+            print(f"[Warning] Failed to trigger admin notification: {str(e)}")
 
         return format_details_doc(details_doc)
 
@@ -184,11 +239,14 @@ class UserDetailsService:
         if file is not None and file.filename:
             try:
                 file_bytes = await file.read()
+                processed_bytes = process_and_resize_image(file_bytes, target_size=1080)
                 filename = file.filename or "profile.jpg"
                 object_name = f"profile_pictures/{user_id_str}_{uuid.uuid4().hex[:8]}_{filename}"
                 content_type = file.content_type or "image/jpeg"
-                s3_url = s3_service.upload_file(file_bytes=file_bytes, object_name=object_name, content_type=content_type)
+                s3_url = s3_service.upload_file(file_bytes=processed_bytes, object_name=object_name, content_type=content_type)
                 update_fields["profile_picture"] = s3_url
+            except HTTPException:
+                raise
             except Exception as e:
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

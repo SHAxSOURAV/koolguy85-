@@ -1,0 +1,198 @@
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+from bson import ObjectId
+from fastapi import HTTPException, status
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from app.models.admin_notification import AdminNotificationModel
+from app.services.onesignal_service import onesignal_service
+
+
+def format_notification_doc(doc: dict) -> dict:
+    if not doc:
+        return None
+    doc["id"] = str(doc.get("_id"))
+    if "_id" in doc and isinstance(doc["_id"], ObjectId):
+        doc["_id"] = str(doc["_id"])
+    now = datetime.now(timezone.utc)
+    if not doc.get("created_at"):
+        doc["created_at"] = now
+    if not doc.get("updated_at"):
+        doc["updated_at"] = now
+    return doc
+
+
+class AdminNotificationService:
+    async def create_user_onboarded_notification(
+        self,
+        db: AsyncIOMotorDatabase,
+        user_id_str: str,
+        full_name: str,
+        username: str,
+    ) -> Dict[str, Any]:
+        notifications_col = db["admin_notifications"]
+
+        title = "New User Onboarded"
+        message = f"User '{full_name}' ({username}) has successfully completed onboarding."
+
+        new_notification = AdminNotificationModel(
+            type="USER_ONBOARDED",
+            title=title,
+            message=message,
+            user_id=user_id_str,
+            is_read=False,
+        )
+
+        notif_dict = new_notification.model_dump(exclude={"id"})
+        result = await notifications_col.insert_one(notif_dict)
+        notif_dict["_id"] = result.inserted_id
+
+        # Trigger OneSignal push notification to admin users if onesignal_id registered
+        try:
+            users_col = db["users"]
+            admin_users = await users_col.find({"role": "Admin", "onesignal_id": {"$exists": True, "$ne": None}}).to_list(length=100)
+            admin_player_ids = [u["onesignal_id"] for u in admin_users if u.get("onesignal_id")]
+            if admin_player_ids:
+                await onesignal_service.send_notification(
+                    player_ids=admin_player_ids,
+                    title=title,
+                    message=message,
+                )
+        except Exception as e:
+            print(f"[Warning] Failed to send OneSignal admin push notification: {str(e)}")
+
+        return format_notification_doc(notif_dict)
+
+    async def get_notifications(
+        self,
+        db: AsyncIOMotorDatabase,
+        page: int = 1,
+        size: int = 10,
+        is_read: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        notifications_col = db["admin_notifications"]
+        query: Dict[str, Any] = {}
+
+        if is_read is not None:
+            query["is_read"] = is_read
+
+        total = await notifications_col.count_documents(query)
+        unread_count = await notifications_col.count_documents({"is_read": False})
+        skip = (page - 1) * size
+
+        user_details_col = db["user_details"]
+        cursor = notifications_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        items = []
+        async for doc in cursor:
+            formatted = format_notification_doc(doc)
+            user_id_str = formatted.get("user_id")
+            if user_id_str:
+                details = await user_details_col.find_one({"user_id": user_id_str})
+                if details:
+                    formatted["user_details"] = {"profile_picture": details.get("profile_picture")}
+                else:
+                    formatted["user_details"] = None
+            else:
+                formatted["user_details"] = None
+            items.append(formatted)
+
+        has_more = (skip + len(items)) < total
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "size": size,
+            "unread_count": unread_count,
+            "has_more": has_more,
+        }
+
+    async def get_notification_by_id(self, db: AsyncIOMotorDatabase, notification_id: str) -> Dict[str, Any]:
+        notifications_col = db["admin_notifications"]
+        user_details_col = db["user_details"]
+
+        try:
+            obj_id = ObjectId(notification_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid notification ID format.",
+            )
+
+        notification = await notifications_col.find_one({"_id": obj_id})
+        if not notification:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Admin notification not found.",
+            )
+
+        # Mark notification as read when clicked/viewed
+        if not notification.get("is_read"):
+            now = datetime.now(timezone.utc)
+            await notifications_col.update_one({"_id": obj_id}, {"$set": {"is_read": True, "updated_at": now}})
+            notification["is_read"] = True
+            notification["updated_at"] = now
+
+        # Fetch associated user details
+        user_id_str = notification.get("user_id")
+        user_details = await user_details_col.find_one({"user_id": user_id_str})
+        if user_details:
+            if "_id" in user_details and isinstance(user_details["_id"], ObjectId):
+                user_details["_id"] = str(user_details["_id"])
+            notification["user_details"] = user_details
+        else:
+            notification["user_details"] = None
+
+        return format_notification_doc(notification)
+
+    async def mark_as_read(self, db: AsyncIOMotorDatabase, notification_id: str) -> Dict[str, Any]:
+        notifications_col = db["admin_notifications"]
+        try:
+            obj_id = ObjectId(notification_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid notification ID format.",
+            )
+
+        notification = await notifications_col.find_one({"_id": obj_id})
+        if not notification:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Admin notification not found.",
+            )
+
+        now = datetime.now(timezone.utc)
+        await notifications_col.update_one({"_id": obj_id}, {"$set": {"is_read": True, "updated_at": now}})
+        notification["is_read"] = True
+        notification["updated_at"] = now
+
+        return format_notification_doc(notification)
+
+    async def mark_all_as_read(self, db: AsyncIOMotorDatabase) -> Dict[str, str]:
+        notifications_col = db["admin_notifications"]
+        now = datetime.now(timezone.utc)
+        result = await notifications_col.update_many({"is_read": False}, {"$set": {"is_read": True, "updated_at": now}})
+        return {"message": f"Successfully marked {result.modified_count} notifications as read."}
+
+    async def delete_notification(self, db: AsyncIOMotorDatabase, notification_id: str) -> Dict[str, str]:
+        notifications_col = db["admin_notifications"]
+        try:
+            obj_id = ObjectId(notification_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid notification ID format.",
+            )
+
+        notification = await notifications_col.find_one({"_id": obj_id})
+        if not notification:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Admin notification not found.",
+            )
+
+        await notifications_col.delete_one({"_id": obj_id})
+        return {"message": "Admin notification deleted successfully."}
+
+
+admin_notification_service = AdminNotificationService()

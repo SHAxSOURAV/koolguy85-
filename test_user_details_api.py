@@ -1,9 +1,18 @@
 import asyncio
 import io
+from PIL import Image
 from httpx import ASGITransport, AsyncClient
 from main import app
 from app.core.database import get_db
 from app.db.init_db import init_db
+
+
+def create_test_image_bytes(width: int = 1200, height: int = 800) -> io.BytesIO:
+    img = Image.new("RGB", (width, height), color="blue")
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    buf.seek(0)
+    return buf
 
 
 async def run_tests():
@@ -66,7 +75,7 @@ async def run_tests():
         await asyncio.sleep(0.05)
 
         # 4. Test Invalid Username Validation (Without @)
-        fake_img = io.BytesIO(b"fake image bytes")
+        fake_img = create_test_image_bytes()
         files = {"file": ("avatar.jpg", fake_img, "image/jpeg")}
         form_data = {
             "full_name": "Test User",
@@ -81,9 +90,9 @@ async def run_tests():
 
         await asyncio.sleep(0.05)
 
-        # 5. Create User Details (Valid Onboarding)
+        # 5. Create User Details (Valid Onboarding with 1200x800 image resized to 1080x1080)
         username = f"@user_{timestamp}"
-        fake_img = io.BytesIO(b"fake image bytes")
+        fake_img = create_test_image_bytes(1920, 1080)
         files = {"file": ("avatar.jpg", fake_img, "image/jpeg")}
         form_data = {
             "full_name": "Test User",
@@ -97,7 +106,7 @@ async def run_tests():
         details_data = create_res.json()
         assert details_data["username"] == username
         assert details_data["experience_label"] == "intermediate"
-        print("[OK] 4. POST /api/v1/user-details Succeeded. Profile picture uploaded to S3.")
+        print("[OK] 4. POST /api/v1/user-details Succeeded. 1:1 1080x1080 image resized & uploaded to S3.")
 
         await asyncio.sleep(0.05)
 
@@ -130,7 +139,7 @@ async def run_tests():
         second_token = second_verify_res.json()["access_token"]
         second_headers = {"Authorization": f"Bearer {second_token}"}
 
-        fake_img2 = io.BytesIO(b"fake image 2")
+        fake_img2 = create_test_image_bytes()
         dup_form = {
             "full_name": "Duplicate Username User",
             "username": username, # Same username

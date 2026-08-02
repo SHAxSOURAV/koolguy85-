@@ -11,7 +11,7 @@ from app.schemas.auth import MessageResponse
 from app.schemas.user_details import UserDetailsResponse
 from app.services.user_details_service import user_details_service
 
-router = APIRouter(prefix="/user-details", tags=["User Details"])
+router = APIRouter(prefix="/user-details", tags=["User Onboarding Setup"])
 
 
 @router.post(
@@ -50,6 +50,7 @@ async def create_user_details(
     "/me",
     response_model=UserDetailsResponse,
     summary="Get My User Details",
+    tags=["User Onboarding Setup", "User Profile Flow"],
     description="Retrieve current user's profile details.",
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
@@ -66,6 +67,7 @@ async def get_my_user_details(
     "/me",
     response_model=UserDetailsResponse,
     summary="Update My User Details",
+    tags=["User Onboarding Setup", "User Profile Flow"],
     description="Update user profile details and optionally replace profile picture.",
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)

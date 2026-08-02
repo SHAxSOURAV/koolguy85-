@@ -1,0 +1,28 @@
+from datetime import datetime, timezone
+from typing import List, Optional
+from pydantic import BaseModel, Field
+
+
+class PostAuthorSummary(BaseModel):
+    user_id: str
+    full_name: Optional[str] = None
+    username: Optional[str] = None
+    profile_picture: Optional[str] = None
+
+
+class PostModel(BaseModel):
+    id: Optional[str] = Field(default=None, alias="_id")
+    user_id: str
+    author: Optional[PostAuthorSummary] = None
+    title: str
+    images: List[str] = Field(default_factory=list)
+    city: Optional[str] = None
+    hashtags: List[str] = Field(default_factory=list)
+    likes_count: int = 0
+    comments_count: int = 0
+    views_count: int = 0
+    shares_count: int = 0
+    is_pinned: bool = False
+    is_archived: bool = False
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

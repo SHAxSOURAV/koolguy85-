@@ -318,7 +318,10 @@ class AuthService:
         user = await users_col.find_one({"email": request.email})
 
         if not user:
-            return {"message": "If an account with this email exists, a password reset OTP has been sent."}
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Account not found with this email address. Please create an account first.",
+            )
 
         otp_code = email_service.generate_otp()
         reset_otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
@@ -330,7 +333,7 @@ class AuthService:
 
         await email_service.send_reset_password_otp(request.email, otp_code)
         return {
-            "message": "If an account with this email exists, a password reset OTP has been sent.",
+            "message": "Password reset OTP has been sent to your email address.",
             "otp_debug": otp_code,
         }
 
@@ -447,9 +450,38 @@ class AuthService:
 
         return {"message": "Admin user created successfully.", "user": format_user_doc(admin_dict)}
 
-    async def delete_me(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, str]:
+    async def delete_me(self, db: AsyncIOMotorDatabase, user: dict, password: str) -> Dict[str, str]:
         users_col = db["users"]
+        user_details_col = db["user_details"]
+        posts_col = db["posts"]
+        likes_col = db["post_likes"]
+        comments_col = db["post_comments"]
+        follows_col = db["user_follows"]
+        blocks_col = db["user_blocks"]
+        saved_col = db["saved_posts"]
+
+        if not password or not password.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password is required to delete your account.",
+            )
+
+        if not verify_password(password, user.get("hashed_password", "")):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Incorrect password. Account deletion failed.",
+            )
+
+        user_id_str = str(user["_id"])
         await users_col.delete_one({"_id": user["_id"]})
+        await user_details_col.delete_many({"user_id": user_id_str})
+        await posts_col.delete_many({"user_id": user_id_str})
+        await likes_col.delete_many({"user_id": user_id_str})
+        await comments_col.delete_many({"user_id": user_id_str})
+        await follows_col.delete_many({"$or": [{"follower_id": user_id_str}, {"following_id": user_id_str}]})
+        await blocks_col.delete_many({"$or": [{"blocker_id": user_id_str}, {"blocked_id": user_id_str}]})
+        await saved_col.delete_many({"user_id": user_id_str})
+
         return {"message": "User account deleted successfully."}
 
 

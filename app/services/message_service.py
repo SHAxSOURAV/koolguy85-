@@ -1,0 +1,489 @@
+import io
+import logging
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+from bson import ObjectId
+from fastapi import HTTPException, UploadFile, status
+from motor.motor_asyncio import AsyncIOMotorDatabase
+from PIL import Image
+
+from app.models.user_message import UserMessageModel
+from app.services.s3_service import s3_service
+from app.services.notification_service import notification_service
+
+logger = logging.getLogger("user_message_service")
+
+
+def process_and_resize_image(file_bytes: bytes, max_dim: int = 1080) -> bytes:
+    """Converts and resizes uploaded image to maximum 1080px dimension maintaining aspect ratio."""
+    try:
+        img = Image.open(io.BytesIO(file_bytes))
+        if img.mode in ("RGBA", "P"):
+            img = img.convert("RGB")
+        w, h = img.size
+        if w > max_dim or h > max_dim:
+            img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+        out_buf = io.BytesIO()
+        img.save(out_buf, format="JPEG", quality=85)
+        return out_buf.getvalue()
+    except Exception as e:
+        logger.error(f"Image processing failed: {e}")
+        return file_bytes
+
+
+class MessageService:
+    async def is_blocked_between(self, db: AsyncIOMotorDatabase, user_id_a: str, user_id_b: str) -> bool:
+        blocks_col = db["user_blocks"]
+        count = await blocks_col.count_documents({
+            "$or": [
+                {"blocker_id": user_id_a, "blocked_id": user_id_b},
+                {"blocker_id": user_id_b, "blocked_id": user_id_a},
+            ]
+        })
+        return count > 0
+
+    async def get_user_summary(self, db: AsyncIOMotorDatabase, target_user_id: str) -> Dict[str, Any]:
+        users_col = db["users"]
+        user_details_col = db["user_details"]
+
+        try:
+            obj_id = ObjectId(target_user_id)
+            user_doc = await users_col.find_one({"_id": obj_id})
+        except Exception:
+            user_doc = None
+
+        if not user_doc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+        details = await user_details_col.find_one({"user_id": target_user_id})
+        username = details.get("username") if details and details.get("username") else user_doc.get("email", "").split("@")[0]
+        if not username.startswith("@"):
+            username = f"@{username}"
+
+        last_active = user_doc.get("last_active_at")
+        is_online = False
+        if last_active:
+            if last_active.tzinfo is None:
+                last_active = last_active.replace(tzinfo=timezone.utc)
+            is_online = (datetime.now(timezone.utc) - last_active) <= timedelta(minutes=2)
+
+        return {
+            "user_id": target_user_id,
+            "full_name": details.get("full_name") if details else None,
+            "username": username,
+            "profile_picture": details.get("profile_picture") if details else None,
+            "city": details.get("city") if details else None,
+            "state": details.get("state") if details else None,
+            "is_online": is_online,
+            "last_seen": last_active,
+        }
+
+    async def ping_presence(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, Any]:
+        users_col = db["users"]
+        now = datetime.now(timezone.utc)
+        await users_col.update_one({"_id": user["_id"]}, {"$set": {"last_active_at": now}})
+        return {"is_online": True, "last_seen": now, "message": "Presence updated."}
+
+    async def search_users(
+        self,
+        db: AsyncIOMotorDatabase,
+        current_user: dict,
+        query: str,
+        page: int = 1,
+        size: int = 20,
+    ) -> Dict[str, Any]:
+        current_user_id = str(current_user["_id"])
+        user_details_col = db["user_details"]
+        users_col = db["users"]
+
+        # Find blocked user IDs
+        blocks_col = db["user_blocks"]
+        block_cursor = blocks_col.find({
+            "$or": [{"blocker_id": current_user_id}, {"blocked_id": current_user_id}]
+        })
+        blocked_ids = set()
+        async for b_doc in block_cursor:
+            blocked_ids.add(b_doc.get("blocked_id") if b_doc.get("blocker_id") == current_user_id else b_doc.get("blocker_id"))
+
+        q = (query or "").strip().lstrip("@")
+
+        ud_filter: Dict[str, Any] = {"user_id": {"$ne": current_user_id}}
+        if blocked_ids:
+            ud_filter["user_id"]["$nin"] = list(blocked_ids)
+        if q:
+            ud_filter["$or"] = [
+                {"full_name": {"$regex": q, "$options": "i"}},
+                {"username": {"$regex": q, "$options": "i"}},
+            ]
+
+        cursor = user_details_col.find(ud_filter)
+        matched_uids = []
+        async for ud in cursor:
+            matched_uids.append(ud.get("user_id"))
+
+        # Also search email prefix in users collection
+        if q:
+            u_cursor = users_col.find({
+                "email": {"$regex": q, "$options": "i"},
+                "_id": {"$ne": current_user["_id"]}
+            })
+            async for udoc in u_cursor:
+                uid_str = str(udoc["_id"])
+                if uid_str not in blocked_ids and uid_str not in matched_uids:
+                    matched_uids.append(uid_str)
+
+        # If no query provided, return all non-blocked users
+        if not q and not matched_uids:
+            all_u_cursor = users_col.find({"_id": {"$ne": current_user["_id"]}})
+            async for udoc in all_u_cursor:
+                uid_str = str(udoc["_id"])
+                if uid_str not in blocked_ids and uid_str not in matched_uids:
+                    matched_uids.append(uid_str)
+
+        total = len(matched_uids)
+        skip = (page - 1) * size
+        page_uids = matched_uids[skip : skip + size]
+
+        items = []
+        for uid in page_uids:
+            try:
+                summary = await self.get_user_summary(db, uid)
+                items.append(summary)
+            except Exception:
+                pass
+
+        has_more = (skip + len(items)) < total
+        return {"items": items, "total": total, "page": page, "size": size, "has_more": has_more}
+
+    async def send_message(
+        self,
+        db: AsyncIOMotorDatabase,
+        sender: dict,
+        recipient_id: str,
+        content: Optional[str] = None,
+        file: Optional[UploadFile] = None,
+    ) -> Dict[str, Any]:
+        sender_id = str(sender["_id"])
+
+        if sender_id == recipient_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot send a message to yourself.")
+
+        # Check blocking
+        if await self.is_blocked_between(db, sender_id, recipient_id):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot message this user because a block is active.")
+
+        # Verify recipient exists
+        try:
+            r_obj_id = ObjectId(recipient_id)
+            recipient_doc = await db["users"].find_one({"_id": r_obj_id})
+        except Exception:
+            recipient_doc = None
+
+        if not recipient_doc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipient user not found.")
+
+        if not content and not file:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message must contain either text content or an image file.")
+
+        image_url = None
+        if file:
+            file_bytes = await file.read()
+            processed_bytes = process_and_resize_image(file_bytes, max_dim=1080)
+
+            ext = "jpg"
+            if file.filename and "." in file.filename:
+                ext = file.filename.split(".")[-1].lower()
+            filename = f"chat_{sender_id}_{int(datetime.now(timezone.utc).timestamp())}.{ext}"
+
+            image_url = s3_service.upload_file(
+                file_bytes=processed_bytes,
+                object_name=f"chat_images/{filename}",
+                content_type="image/jpeg",
+            )
+
+        new_msg = UserMessageModel(
+            sender_id=sender_id,
+            recipient_id=recipient_id,
+            content=content.strip() if content else None,
+            image_url=image_url,
+            status="sent",
+        )
+
+        messages_col = db["user_messages"]
+        msg_dict = new_msg.model_dump(exclude={"id"})
+        res = await messages_col.insert_one(msg_dict)
+        msg_id = str(res.inserted_id)
+
+        # Trigger notification to recipient
+        sender_details = await db["user_details"].find_one({"user_id": sender_id})
+        sender_name = sender_details.get("full_name") or sender_details.get("username") if sender_details else sender.get("email", "").split("@")[0]
+        sender_avatar = sender_details.get("profile_picture") if sender_details else None
+
+        msg_preview = content.strip() if content else "[Photo]"
+        if len(msg_preview) > 50:
+            msg_preview = msg_preview[:47] + "..."
+
+        await notification_service.create_and_send_notification(
+            db=db,
+            recipient_user_id=recipient_id,
+            notification_type="MESSAGE",
+            title=f"New Message from {sender_name}",
+            message=msg_preview,
+            target_id=sender_id,
+            sender_id=sender_id,
+            sender_name=sender_name,
+            sender_avatar=sender_avatar,
+        )
+
+        return {
+            "id": msg_id,
+            "sender_id": sender_id,
+            "recipient_id": recipient_id,
+            "content": content.strip() if content else None,
+            "image_url": image_url,
+            "status": "sent",
+            "created_at": msg_dict["created_at"],
+            "updated_at": msg_dict["updated_at"],
+        }
+
+    async def get_conversations(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        page: int = 1,
+        size: int = 20,
+    ) -> Dict[str, Any]:
+        user_id = str(user["_id"])
+        messages_col = db["user_messages"]
+
+        pipeline = [
+            {
+                "$match": {
+                    "$or": [{"sender_id": user_id}, {"recipient_id": user_id}],
+                    "deleted_for": {"$ne": user_id},
+                }
+            },
+            {
+                "$project": {
+                    "other_user_id": {
+                        "$cond": [{"$eq": ["$sender_id", user_id]}, "$recipient_id", "$sender_id"]
+                    },
+                    "created_at": 1,
+                }
+            },
+            {"$group": {"_id": "$other_user_id", "last_message_time": {"$max": "$created_at"}}},
+            {"$sort": {"last_message_time": -1}},
+        ]
+
+        conv_agg = await messages_col.aggregate(pipeline).to_list(length=1000)
+        total = len(conv_agg)
+        skip = (page - 1) * size
+        page_convs = conv_agg[skip : skip + size]
+
+        total_unread_conversations = 0
+        items = []
+        for c in page_convs:
+            other_uid = c["_id"]
+
+            unread_count = await messages_col.count_documents({
+                "sender_id": other_uid,
+                "recipient_id": user_id,
+                "status": {"$ne": "seen"},
+                "deleted_for": {"$ne": user_id},
+            })
+            if unread_count > 0:
+                total_unread_conversations += 1
+
+            last_msg_doc = await messages_col.find_one(
+                {
+                    "$or": [
+                        {"sender_id": user_id, "recipient_id": other_uid},
+                        {"sender_id": other_uid, "recipient_id": user_id},
+                    ],
+                    "deleted_for": {"$ne": user_id},
+                },
+                sort=[("created_at", -1)],
+            )
+
+            last_msg = None
+            if last_msg_doc:
+                last_msg = {
+                    "id": str(last_msg_doc["_id"]),
+                    "sender_id": last_msg_doc["sender_id"],
+                    "recipient_id": last_msg_doc["recipient_id"],
+                    "content": last_msg_doc.get("content"),
+                    "image_url": last_msg_doc.get("image_url"),
+                    "status": last_msg_doc.get("status", "sent"),
+                    "created_at": last_msg_doc.get("created_at"),
+                    "updated_at": last_msg_doc.get("updated_at"),
+                }
+
+            other_user_summary = await self.get_user_summary(db, other_uid)
+
+            items.append({
+                "other_user": other_user_summary,
+                "last_message": last_msg,
+                "unread_count": unread_count,
+                "updated_at": c["last_message_time"],
+            })
+
+        has_more = (skip + len(items)) < total
+        return {
+            "total_unread_conversations": total_unread_conversations,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+            "items": items,
+        }
+
+    async def get_messages(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        other_user_id: str,
+        page: int = 1,
+        size: int = 20,
+    ) -> Dict[str, Any]:
+        user_id = str(user["_id"])
+        messages_col = db["user_messages"]
+
+        if await self.is_blocked_between(db, user_id, other_user_id):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot view messages with this user because a block is active.")
+
+        # Mark incoming messages as seen
+        await messages_col.update_many(
+            {"sender_id": other_user_id, "recipient_id": user_id, "status": {"$ne": "seen"}},
+            {"$set": {"status": "seen", "updated_at": datetime.now(timezone.utc)}},
+        )
+
+        query = {
+            "$or": [
+                {"sender_id": user_id, "recipient_id": other_user_id},
+                {"sender_id": other_user_id, "recipient_id": user_id},
+            ],
+            "deleted_for": {"$ne": user_id},
+        }
+
+        total = await messages_col.count_documents(query)
+        skip = (page - 1) * size
+
+        cursor = messages_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        items = []
+        async for doc in cursor:
+            items.append({
+                "id": str(doc["_id"]),
+                "sender_id": doc["sender_id"],
+                "recipient_id": doc["recipient_id"],
+                "content": doc.get("content"),
+                "image_url": doc.get("image_url"),
+                "status": doc.get("status", "sent"),
+                "created_at": doc.get("created_at"),
+                "updated_at": doc.get("updated_at"),
+            })
+
+        items.reverse()
+
+        unread_count = await messages_col.count_documents({
+            "sender_id": other_user_id,
+            "recipient_id": user_id,
+            "status": {"$ne": "seen"},
+            "deleted_for": {"$ne": user_id},
+        })
+
+        other_user_summary = await self.get_user_summary(db, other_user_id)
+        has_more = (skip + len(items)) < total
+
+        return {
+            "other_user": other_user_summary,
+            "unread_count": unread_count,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+            "items": items,
+        }
+
+    async def mark_conversation_seen(self, db: AsyncIOMotorDatabase, user: dict, other_user_id: str) -> Dict[str, str]:
+        user_id = str(user["_id"])
+        messages_col = db["user_messages"]
+
+        await messages_col.update_many(
+            {"sender_id": other_user_id, "recipient_id": user_id, "status": {"$ne": "seen"}},
+            {"$set": {"status": "seen", "updated_at": datetime.now(timezone.utc)}},
+        )
+        return {"message": "Conversation marked as read."}
+
+    async def delete_conversation(self, db: AsyncIOMotorDatabase, user: dict, other_user_id: str) -> Dict[str, str]:
+        user_id = str(user["_id"])
+        messages_col = db["user_messages"]
+
+        query = {
+            "$or": [
+                {"sender_id": user_id, "recipient_id": other_user_id},
+                {"sender_id": other_user_id, "recipient_id": user_id},
+            ]
+        }
+        await messages_col.update_many(query, {"$addToSet": {"deleted_for": user_id}})
+        return {"message": "Conversation deleted successfully."}
+
+    async def delete_message(self, db: AsyncIOMotorDatabase, user: dict, message_id: str) -> Dict[str, str]:
+        user_id = str(user["_id"])
+        messages_col = db["user_messages"]
+
+        try:
+            obj_id = ObjectId(message_id)
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid message ID format.")
+
+        msg = await messages_col.find_one({"_id": obj_id})
+        if not msg:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found.")
+
+        if msg.get("sender_id") != user_id and msg.get("recipient_id") != user_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not authorized to delete this message.")
+
+        await messages_col.update_one({"_id": obj_id}, {"$addToSet": {"deleted_for": user_id}})
+        return {"message": "Message deleted successfully."}
+
+    async def get_blocked_users(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        page: int = 1,
+        size: int = 20,
+    ) -> Dict[str, Any]:
+        user_id = str(user["_id"])
+        blocks_col = db["user_blocks"]
+
+        total = await blocks_col.count_documents({"blocker_id": user_id})
+        skip = (page - 1) * size
+
+        cursor = blocks_col.find({"blocker_id": user_id}).sort("created_at", -1).skip(skip).limit(size)
+        items = []
+        async for doc in cursor:
+            blocked_id = doc.get("blocked_id")
+            if blocked_id:
+                try:
+                    summary = await self.get_user_summary(db, blocked_id)
+                    items.append({
+                        "user_id": blocked_id,
+                        "full_name": summary.get("full_name"),
+                        "username": summary.get("username"),
+                        "profile_picture": summary.get("profile_picture"),
+                        "blocked_at": doc.get("created_at"),
+                    })
+                except Exception:
+                    pass
+
+        has_more = (skip + len(items)) < total
+        return {
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+            "items": items,
+        }
+
+
+message_service = MessageService()
