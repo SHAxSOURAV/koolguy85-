@@ -14,7 +14,7 @@ export function Hero() {
       />
       <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,20,36,0.75)_0%,rgba(0,27,47,0.50)_45%,rgba(0,15,28,0.08)_80%)] max-[600px]:bg-[linear-gradient(180deg,rgba(0,24,42,0.85)_0%,rgba(0,24,42,0.60)_52%,rgba(0,18,32,0.20)_100%)]" />
       <div className="container relative mx-auto grid h-full grid-cols-[1.1fr_1fr] items-center px-6 max-[1100px]:grid-cols-1 max-[1100px]:gap-8 max-[600px]:px-4">
-        <div className="z-[2] max-w-[560px]">
+        <div className="z-[2] max-w-[560px]" data-aos="fade-right">
           <h1 className="m-0 text-[56px] font-black leading-none tracking-normal uppercase max-[1100px]:text-5xl max-[600px]:text-4xl">
             <span className="block text-white">Join the circle</span>
             <span className="block mt-2 text-gradient-g1">Start fishing</span>

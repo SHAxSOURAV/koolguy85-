@@ -8,7 +8,7 @@ export function WhyJoinSection() {
   return (
     <section className="bg-white py-16 text-[#0e2433] max-[600px]:py-10">
       <div className="container mx-auto px-6 max-[600px]:px-4">
-        <div className="mb-12 text-center">
+        <div className="mb-12 text-center" data-aos="fade-up">
           <div className="mb-2 flex items-center justify-center gap-3">
             <span className="h-[2px] w-12 bg-gradient-g1" />
             <span className="text-xs font-black tracking-widest text-gradient-g1 uppercase">
@@ -32,6 +32,8 @@ export function WhyJoinSection() {
             {col1.map((item, index) => (
               <div
                 key={item.id}
+                data-aos="fade-up"
+                data-aos-delay={index * 60}
                 className={`flex items-start gap-4 py-5 ${index < col1.length - 1 ? "border-b border-[#e5e9ec]" : ""}`}
               >
                 <Image
@@ -61,6 +63,8 @@ export function WhyJoinSection() {
             {col2.map((item, index) => (
               <div
                 key={item.id}
+                data-aos="fade-up"
+                data-aos-delay={index * 60}
                 className={`flex items-start gap-4 py-5 ${index < col2.length - 1 ? "border-b border-[#e5e9ec]" : ""}`}
               >
                 <Image

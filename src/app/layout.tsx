@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { Nunito_Sans } from "next/font/google";
+import { AosProvider } from "@/components/providers/AosProvider";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import "./globals.css";
@@ -64,9 +65,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={nunitoSans.variable}>
       <body className="m-0 bg-white font-sans text-[#0e2433]">
         <AntdRegistry>
-          <SiteHeader />
-          <main>{children}</main>
-          <SiteFooter />
+          <AosProvider>
+            <SiteHeader />
+            <main>{children}</main>
+            <SiteFooter />
+          </AosProvider>
         </AntdRegistry>
       </body>
     </html>

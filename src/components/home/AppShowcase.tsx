@@ -31,7 +31,7 @@ export function AppShowcase() {
   return (
     <section className="bg-white py-16 max-[600px]:py-10" id="app">
       <div className="container mx-auto px-6 max-[600px]:px-4">
-        <div className="mb-12 flex items-center justify-center gap-6 max-[600px]:gap-3">
+        <div className="mb-12 flex items-center justify-center gap-6 max-[600px]:gap-3" data-aos="fade-up">
           <span className="h-[2px] w-36 bg-gradient-g1 max-[1100px]:w-20 max-[600px]:w-8 shrink-0" />
           <h2 className="m-0 text-[32px] font-black tracking-tight text-[#081c2a] uppercase max-[600px]:text-center max-[600px]:text-2xl">
             See the app in action
@@ -40,9 +40,11 @@ export function AppShowcase() {
         </div>
 
         <div className="grid grid-cols-4 gap-6 max-[1100px]:grid-cols-2 max-[600px]:grid-cols-1">
-          {apps.map((app) => (
+          {apps.map((app, index) => (
             <article
-              className="flex flex-col items-center rounded-2xl bg-[#f4f6f8] px-5 pt-7 pb-4 text-center transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl max-[600px]:mx-auto max-[600px]:w-full max-[600px]:max-w-[340px]"
+              data-aos="fade-up"
+              data-aos-delay={index * 100}
+              className="flex flex-col items-center rounded-2xl bg-[#f4f6f8] px-5 pt-7 pb-4 text-center hover:shadow-xl duration-500 transition-all max-[600px]:mx-auto max-[600px]:w-full max-[600px]:max-w-[340px]"
               key={app.title}
             >
               <h3 className={`m-0 text-xl font-black uppercase tracking-wide ${app.color}`}>

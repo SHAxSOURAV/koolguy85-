@@ -23,7 +23,7 @@ export function CountdownBanner() {
   }, []);
   return (
     <section className="bg-primary text-white">
-      <div className="container mx-auto flex min-h-[145px] items-center justify-between px-6 max-[1100px]:flex-col max-[1100px]:gap-5 max-[1100px]:py-8 max-[600px]:px-3.5">
+      <div className="container mx-auto flex min-h-[145px] items-center justify-between px-6 max-[1100px]:flex-col max-[1100px]:gap-5 max-[1100px]:py-8 max-[600px]:px-3.5" data-aos="fade-up">
         <div className="flex items-center gap-[22px] uppercase">
           <Image src="/icon/calendar.svg" alt="Calendar" width={48} height={48} className="size-12 max-[600px]:size-10" />
           <p className="text-xl leading-[1.5] font-extrabold max-[600px]:text-base">
