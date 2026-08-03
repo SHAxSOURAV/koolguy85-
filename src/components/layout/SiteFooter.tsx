@@ -35,9 +35,9 @@ export function SiteFooter() {
           <span className="h-[25px] w-px bg-[#777]" />
           <Link href="/terms" className="hover:text-white transition-colors">Terms &amp; Conditions</Link>
         </div>
-        <p className="text-xs text-white">
+        <p className="text-xs text-white text-end">
           <em>
-            © 2026 ReelCircle Fishing LLC. All
+            <span className="text-accent">©</span> 2026 ReelCircle Fishing LLC. All
             <br className="max-[600px]:hidden" /> rights reserved.
           </em>
         </p>

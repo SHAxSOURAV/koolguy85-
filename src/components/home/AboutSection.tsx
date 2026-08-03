@@ -2,7 +2,7 @@ import Image from "next/image";
 
 export function AboutSection() {
   return (
-    <section className="relative w-full overflow-hidden bg-primary text-white py-36 max-[1100px]:py-28 max-[600px]:py-20 min-h-[540px] flex items-center" id="about">
+    <section className="relative w-full overflow-hidden bg-primary text-white py-20 pb-36 max-[1100px]:py-16 max-[600px]:py-12 min-h-[80vh] flex items-center" id="about">
       <Image
         src="/images/banner/secondbanner.png"
         alt="Anglers on boat cruising past lighthouse at sunset"
@@ -15,7 +15,7 @@ export function AboutSection() {
       <div className="container relative z-10 mx-auto px-6 max-[600px]:px-4">
         <div className="max-w-[620px]">
           <h1 className="m-0 text-[52px] font-black leading-tight uppercase max-[1100px]:text-4xl max-[600px]:text-3xl">
-            <span className="block text-accent mb-4 text-2xl">
+            <span className="block text-accent mb-2 text-2xl">
               ABOUT REELCIRCLE
             </span>
             <span className="block text-white">Built By Anglers.</span>
@@ -32,12 +32,12 @@ export function AboutSection() {
 
       <div className="absolute bottom-0 left-0 right-0 z-10 w-full overflow-hidden leading-none pointer-events-none">
         <svg
-          className="relative block w-full h-[45px] max-[600px]:h-[25px]"
+          className="relative block w-full h-[65px] max-[600px]:h-[35px]"
           viewBox="0 0 1200 120"
           preserveAspectRatio="none"
         >
           <path
-            d="M0,20 Q600,100 1200,20 L1200,120 L0,120 Z"
+            d="M0,95 Q600,15 1200,95 L1200,120 L0,120 Z"
             fill="#ffffff"
           />
         </svg>

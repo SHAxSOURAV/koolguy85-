@@ -39,15 +39,15 @@ export function WhyJoinSection() {
                 <Image
                   src="/images/service/Battle Details.png"
                   alt={item.title}
-                  width={160}
-                  height={100}
-                  className="h-[90px] w-[145px] shrink-0 rounded-xl object-cover shadow-sm"
+                  width={240}
+                  height={150}
+                  className="h-[135px] w-[215px] max-[1100px]:w-[180px] max-[1100px]:h-[110px] max-[600px]:w-[130px] max-[600px]:h-[85px] shrink-0 rounded-xl object-cover shadow-md"
                 />
                 <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-gradient-g1 text-xs font-black text-white">
                   {item.id}
                 </span>
                 <div>
-                  <h3 className="m-0 text-[13px] font-black uppercase leading-snug text-[#081c2a]">
+                  <h3 className="m-0 text-[14px] font-black uppercase leading-snug text-[#081c2a]">
                     {item.title}
                   </h3>
                   <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#5c6b73]">
@@ -70,9 +70,9 @@ export function WhyJoinSection() {
                 <Image
                   src="/images/service/Battle Details.png"
                   alt={item.title}
-                  width={160}
-                  height={100}
-                  className="h-[90px] w-[145px] shrink-0 rounded-xl object-cover shadow-sm"
+                  width={240}
+                  height={150}
+                  className="h-[135px] w-[215px] max-[1100px]:w-[180px] max-[1100px]:h-[110px] max-[600px]:w-[130px] max-[600px]:h-[85px] shrink-0 rounded-xl object-cover shadow-md"
                 />
                 <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-gradient-g1 text-xs font-black text-white">
                   {item.id}
