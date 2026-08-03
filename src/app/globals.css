@@ -1,26 +1,45 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --primary: #00223f;
+  --primary-light: #0a3859;
+  --primary-soft: #063554;
+  --surface: #052e4e;
+  --surface-muted: #0b3b5e;
+  --accent: #a5cc25;
+  --accent-hover: #b5dc35;
+  --gradient-g1: linear-gradient(180deg, rgba(165, 204, 37, 1) 0%, rgba(11, 107, 53, 1) 100%);
+  --secondary: #00aeef;
+  --theme-text: #eef6f9;
+  --theme-text-muted: #d2dce1;
+  --footer: #111111;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-primary: var(--primary);
+  --color-primary-light: var(--primary-light);
+  --color-primary-soft: var(--primary-soft);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-secondary: var(--secondary);
+  --color-theme: var(--theme-text);
+  --color-theme-muted: var(--theme-text-muted);
+  --color-footer: var(--footer);
+  --font-sans: var(--font-main);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+.bg-gradient-g1 {
+  background: linear-gradient(180deg, rgba(165, 204, 37, 1) 0%, rgba(11, 107, 53, 1) 100%);
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.text-gradient-g1 {
+  background: linear-gradient(180deg, rgba(165, 204, 37, 1) 0%, rgba(11, 107, 53, 1) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  color: transparent;
 }
+
+

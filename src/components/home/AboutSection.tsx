@@ -1,0 +1,49 @@
+import Image from "next/image";
+
+export function AboutSection() {
+  return (
+    <section className="relative w-full overflow-hidden bg-primary text-white py-36 max-[1100px]:py-28 max-[600px]:py-20 min-h-[540px] flex items-center" id="about">
+      <Image
+        src="/images/banner/secondbanner.png"
+        alt="Anglers on boat cruising past lighthouse at sunset"
+        fill
+        priority
+        className="object-cover object-center"
+      />
+      <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,20,36,0.72)_0%,rgba(0,24,44,0.48)_45%,rgba(0,15,28,0.08)_85%)] max-[600px]:bg-[linear-gradient(180deg,rgba(0,24,42,0.85)_0%,rgba(0,24,42,0.60)_60%,rgba(0,18,32,0.20)_100%)]" />
+
+      <div className="container relative z-10 mx-auto px-6 max-[600px]:px-4">
+        <div className="max-w-[620px]">
+          <h1 className="m-0 text-[52px] font-black leading-tight uppercase max-[1100px]:text-4xl max-[600px]:text-3xl">
+            <span className="block text-accent mb-4 text-2xl">
+              ABOUT REELCIRCLE
+            </span>
+            <span className="block text-white">Built By Anglers.</span>
+            <span className="block mt-1 text-gradient-g1">For Anglers.</span>
+          </h1>
+          <p className="mt-6 text-base leading-relaxed text-[#d4dce0] font-medium max-[600px]:text-sm">
+            REEL CIRCLE is more than a fishing app-it&apos;s a community built to help anglers
+            connect, learn, and spend more time on the water. Whether you&apos;re new to fishing or
+            have years of experience, you&apos;ll find opportunities to improve your skills, meet
+            local anglers, and discover new places to fish.
+          </p>
+        </div>
+      </div>
+
+      <div className="absolute bottom-0 left-0 right-0 z-10 w-full overflow-hidden leading-none pointer-events-none">
+        <svg
+          className="relative block w-full h-[45px] max-[600px]:h-[25px]"
+          viewBox="0 0 1200 120"
+          preserveAspectRatio="none"
+        >
+          <path
+            d="M0,20 Q600,100 1200,20 L1200,120 L0,120 Z"
+            fill="#ffffff"
+          />
+        </svg>
+      </div>
+    </section>
+  );
+}
+
+
