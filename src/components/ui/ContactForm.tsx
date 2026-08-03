@@ -10,15 +10,15 @@ export function ContactForm() {
     form.resetFields();
   };
   return (
-    <div className="overflow-hidden rounded-[13px] border border-white/20 p-4">
-      <div className="border-b border-white/20 px-4 py-3.5">
-        <h1 className="mb-2 text-[22px] font-bold">Contact &amp; Support</h1>
-        <p className="m-0 text-xs text-theme-muted">
+    <div className="overflow-hidden rounded-[13px] border border-white/20 p-6 max-[600px]:p-4 font-sans text-left">
+      <div className="border-b border-white/20 pb-4 mb-5 text-left">
+        <h1 className="mb-2 text-[22px] font-bold text-white font-sans text-left">Contact &amp; Support</h1>
+        <p className="m-0 text-xs text-theme-muted font-sans text-left">
           Send us your questions or concerns, and our team will get back to you.
         </p>
       </div>
       <Form
-        className="p-4 [&_.ant-form-item]:!mb-3 [&_.ant-form-item-label]:!pb-[3px] [&_.ant-form-item-label_label]:!text-[13px] [&_.ant-form-item-label_label]:!text-white"
+        className="m-0 p-0 font-sans text-left [&_.ant-form-item]:!mb-3 [&_.ant-form-item-label]:!pb-[3px] [&_.ant-form-item-label_label]:!text-[13px] [&_.ant-form-item-label_label]:!text-white [&_.ant-form-item-label_label]:!font-sans [&_input]:!font-sans [&_textarea]:!font-sans [&_input::placeholder]:!font-sans [&_textarea::placeholder]:!font-sans"
         form={form}
         layout="vertical"
         onFinish={submit}
@@ -26,43 +26,43 @@ export function ContactForm() {
       >
         <div className="grid grid-cols-2 gap-4 max-[600px]:grid-cols-1">
           <Form.Item
-            label="Full Name"
+            label={<span className="font-sans text-white">Full Name</span>}
             name="name"
             rules={[{ required: true, message: "Please enter your name" }]}
           >
             <Input
-              className="!h-[45px] !border-white/20 !bg-surface !px-3.5 !text-white placeholder:!text-[#bac8d2]"
+              className="!h-[45px] !border-white/20 !bg-surface !px-3.5 !text-white !font-sans placeholder:!text-[#bac8d2] placeholder:!font-sans"
               placeholder="Enter Full Name"
             />
           </Form.Item>
           <Form.Item
-            label="Email Address"
+            label={<span className="font-sans text-white">Email Address</span>}
             name="email"
             rules={[{ required: true, type: "email", message: "Enter a valid email" }]}
           >
             <Input
-              className="!h-[45px] !border-white/20 !bg-surface !px-3.5 !text-white placeholder:!text-[#bac8d2]"
+              className="!h-[45px] !border-white/20 !bg-surface !px-3.5 !text-white !font-sans placeholder:!text-[#bac8d2] placeholder:!font-sans"
               placeholder="Enter Email Address"
             />
           </Form.Item>
         </div>
         <Form.Item
-          label="Contact Topic"
+          label={<span className="font-sans text-white">Contact Topic</span>}
           name="topic"
           rules={[{ required: true, message: "Please add a topic" }]}
         >
           <Input
-            className="!h-[45px] !border-white/20 !bg-surface !px-3.5 !text-white placeholder:!text-[#bac8d2]"
+            className="!h-[45px] !border-white/20 !bg-surface !px-3.5 !text-white !font-sans placeholder:!text-[#bac8d2] placeholder:!font-sans"
             placeholder="Enter the topic of your inquiry"
           />
         </Form.Item>
         <Form.Item
-          label="Message"
+          label={<span className="font-sans text-white">Message</span>}
           name="message"
           rules={[{ required: true, message: "Please enter your message" }]}
         >
           <Input.TextArea
-            className="!h-[110px] !resize-y !border-white/20 !bg-surface !px-3.5 !pt-[13px] !text-white placeholder:!text-[#bac8d2]"
+            className="!h-[110px] !resize-y !border-white/20 !bg-surface !px-3.5 !pt-[13px] !text-white !font-sans placeholder:!text-[#bac8d2] placeholder:!font-sans"
             rows={4}
             placeholder="Please provide as much detail as possible so we can assist you quickly."
           />

@@ -42,4 +42,17 @@
   color: transparent;
 }
 
+input,
+textarea,
+select,
+button,
+label,
+.ant-input,
+.ant-form-item-label label,
+.ant-form-item-control,
+::placeholder,
+.ant-input::placeholder {
+  font-family: var(--font-main), var(--font-sans), sans-serif !important;
+}
+
 
