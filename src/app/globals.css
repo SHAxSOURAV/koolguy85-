@@ -1,0 +1,152 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,200..1000;1,6..12,200..1000&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-nunito: 'Nunito Sans', sans-serif;
+}
+
+* {
+  box-shadow: none !important;
+  outline: none;
+  user-select: text;
+}
+
+body {
+  background-color: #020d18;
+  color: #ffffff;
+  font-family: 'Nunito Sans', sans-serif;
+  overflow-x: hidden;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #020d18;
+}
+::-webkit-scrollbar-thumb {
+  background: #082842;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #0a3452;
+}
+
+/* Ant Design Table dark customization */
+.ant-table {
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+.ant-table-thead > tr > th {
+  background: #021424 !important;
+  color: #94a3b8 !important;
+  border-bottom: 1px solid #082842 !important;
+  font-weight: 600 !important;
+}
+
+.ant-table-tbody > tr > td {
+  background: transparent !important;
+  color: #ffffff !important;
+  border-bottom: 1px solid #082842 !important;
+}
+
+.ant-table-tbody > tr:hover > td {
+  background: #051f34 !important;
+}
+
+.ant-pagination .ant-pagination-item a {
+  color: #94a3b8 !important;
+}
+
+.ant-pagination .ant-pagination-item-active {
+  background: #7ac925 !important;
+  border-color: #7ac925 !important;
+}
+
+.ant-pagination .ant-pagination-item-active a {
+  color: #020d18 !important;
+}
+
+/* Ant Design Select Dropdown Dark Overrides */
+.ant-select-dropdown {
+  background-color: #021424 !important;
+  border: 1px solid #0a3452 !important;
+  border-radius: 16px !important;
+  padding: 6px !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6) !important;
+}
+
+.ant-select-item {
+  color: #cbd5e1 !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  transition: all 0.15s ease !important;
+}
+
+.ant-select-item-option-active {
+  background-color: #082842 !important;
+  color: #ffffff !important;
+}
+
+.ant-select-item-option-selected {
+  background-color: #0c4728 !important;
+  color: #2ce67a !important;
+  font-weight: 700 !important;
+}
+
+.ant-select-item-option-selected.ant-select-item-option-active {
+  background-color: #105932 !important;
+  color: #2ce67a !important;
+}
+
+.ant-select-focused:not(.ant-select-disabled).ant-select-has-feedback .ant-select-selector,
+.ant-select-focused:not(.ant-select-disabled) .ant-select-selector,
+.ant-select-selector:hover {
+  border-color: #7ac925 !important;
+  box-shadow: none !important;
+}
+
+/* React Quill Dark Mode Customization */
+.ql-toolbar.ql-snow {
+  border: 1px solid #0a3452 !important;
+  background-color: #021424 !important;
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+.ql-container.ql-snow {
+  border: 1px solid #0a3452 !important;
+  background-color: #021424 !important;
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+  color: #e2e8f0 !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+}
+.ql-editor {
+  min-height: 250px;
+}
+.ql-snow .ql-stroke {
+  stroke: #94a3b8 !important;
+}
+.ql-snow .ql-fill, .ql-snow .ql-stroke.ql-fill {
+  fill: #94a3b8 !important;
+}
+.ql-snow .ql-picker {
+  color: #94a3b8 !important;
+}
+.ql-snow .ql-picker-options {
+  background-color: #021424 !important;
+  border-color: #0a3452 !important;
+}
+.ql-snow.ql-toolbar button:hover .ql-stroke, 
+.ql-snow .ql-toolbar button:hover .ql-stroke,
+.ql-snow.ql-toolbar button.ql-active .ql-stroke,
+.ql-snow .ql-toolbar button.ql-active .ql-stroke {
+  stroke: #7ac925 !important;
+}
