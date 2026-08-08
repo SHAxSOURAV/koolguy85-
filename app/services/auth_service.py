@@ -40,6 +40,8 @@ def format_user_doc(user_doc: dict) -> dict:
         user_doc["created_at"] = now
     if not user_doc.get("updated_at"):
         user_doc["updated_at"] = now
+    if "is_identity_verified" not in user_doc:
+        user_doc["is_identity_verified"] = False
     if "is_onboarding_complete" not in user_doc:
         user_doc["is_onboarding_complete"] = False
     if "is_blocked" not in user_doc:

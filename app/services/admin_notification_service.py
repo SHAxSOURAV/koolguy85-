@@ -63,6 +63,46 @@ class AdminNotificationService:
 
         return format_notification_doc(notif_dict)
 
+    async def create_verification_submitted_notification(
+        self,
+        db: AsyncIOMotorDatabase,
+        user_id_str: str,
+        full_name: Optional[str] = None,
+        username: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        notifications_col = db["admin_notifications"]
+
+        display_name = full_name or username or user_id_str[:6]
+        title = "New Verification Request"
+        message = f"User '{display_name}' has submitted an identity verification request for review."
+
+        new_notification = AdminNotificationModel(
+            type="VERIFICATION_SUBMITTED",
+            title=title,
+            message=message,
+            user_id=user_id_str,
+            is_read=False,
+        )
+
+        notif_dict = new_notification.model_dump(exclude={"id"})
+        result = await notifications_col.insert_one(notif_dict)
+        notif_dict["_id"] = result.inserted_id
+
+        try:
+            users_col = db["users"]
+            admin_users = await users_col.find({"role": "Admin", "onesignal_id": {"$exists": True, "$ne": None}}).to_list(length=100)
+            admin_player_ids = [u["onesignal_id"] for u in admin_users if u.get("onesignal_id")]
+            if admin_player_ids:
+                await onesignal_service.send_notification(
+                    player_ids=admin_player_ids,
+                    title=title,
+                    message=message,
+                )
+        except Exception as e:
+            print(f"[Warning] Failed to send OneSignal admin push notification: {str(e)}")
+
+        return format_notification_doc(notif_dict)
+
     async def get_notifications(
         self,
         db: AsyncIOMotorDatabase,

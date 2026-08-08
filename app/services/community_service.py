@@ -563,11 +563,37 @@ class CommunityService:
 
         if existing_follow:
             await follows_col.delete_one({"_id": existing_follow["_id"]})
+            # Remove buddy relationship from user_buddies document
+            now = datetime.now(timezone.utc)
+            await db["user_buddies"].update_one(
+                {"user_id": user_id_str},
+                {"$pull": {"buddies": {"buddy_user_id": target_user_id}}, "$set": {"updated_at": now}}
+            )
             followers_count = await follows_col.count_documents({"following_id": target_user_id})
             return {"is_following": False, "followers_count": followers_count, "message": "Unfollowed user successfully."}
         else:
             new_follow = UserFollowModel(follower_id=user_id_str, following_id=target_user_id)
             await follows_col.insert_one(new_follow.model_dump(exclude={"id"}))
+            
+            # Add buddy relationship to user_buddies document
+            now = datetime.now(timezone.utc)
+            await db["user_buddies"].update_one(
+                {"user_id": user_id_str},
+                {
+                    "$pull": {"buddies": {"buddy_user_id": target_user_id}},
+                    "$set": {"updated_at": now}
+                },
+                upsert=True
+            )
+            await db["user_buddies"].update_one(
+                {"user_id": user_id_str},
+                {
+                    "$push": {"buddies": {"buddy_user_id": target_user_id, "created_at": now}},
+                    "$set": {"updated_at": now}
+                },
+                upsert=True
+            )
+
             followers_count = await follows_col.count_documents({"following_id": target_user_id})
 
             # Trigger FOLLOW notification to target_user_id
@@ -624,6 +650,17 @@ class CommunityService:
                     {"follower_id": target_user_id, "following_id": user_id_str},
                 ]
             })
+
+            # Automatically remove buddy relationships from user_buddies document for both users
+            now = datetime.now(timezone.utc)
+            await db["user_buddies"].update_one(
+                {"user_id": user_id_str},
+                {"$pull": {"buddies": {"buddy_user_id": target_user_id}}, "$set": {"updated_at": now}}
+            )
+            await db["user_buddies"].update_one(
+                {"user_id": target_user_id},
+                {"$pull": {"buddies": {"buddy_user_id": user_id_str}}, "$set": {"updated_at": now}}
+            )
 
             return {"is_blocked": True, "message": "User blocked successfully."}
 

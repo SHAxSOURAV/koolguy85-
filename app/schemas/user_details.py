@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.models.user_details import ExperienceLabel
 
@@ -10,6 +10,7 @@ class UserDetailsCreateRequest(BaseModel):
     city: str = Field(..., description="City name")
     state: str = Field(..., description="State name")
     experience_label: ExperienceLabel = Field(..., description="Experience level: beginner, intermediate, advanced")
+    favorite_fishing: Optional[List[str]] = Field(default=None, description="Optional list of favorite fishing styles/spots")
 
     @field_validator("username")
     @classmethod
@@ -28,7 +29,8 @@ class UserDetailsCreateRequest(BaseModel):
                 "username": "@johndoe",
                 "city": "New York",
                 "state": "NY",
-                "experience_label": "intermediate"
+                "experience_label": "intermediate",
+                "favorite_fishing": ["Fly Fishing", "Bass Fishing"]
             }
         }
     )
@@ -40,6 +42,7 @@ class UserDetailsUpdateRequest(BaseModel):
     city: Optional[str] = Field(None, description="Optional updated city")
     state: Optional[str] = Field(None, description="Optional updated state")
     experience_label: Optional[ExperienceLabel] = Field(None, description="Optional updated experience level")
+    favorite_fishing: Optional[List[str]] = Field(None, description="Optional updated list of favorite fishing styles/spots")
 
     @field_validator("username")
     @classmethod
@@ -59,7 +62,8 @@ class UserDetailsUpdateRequest(BaseModel):
                 "username": "@johndoe_updated",
                 "city": "Los Angeles",
                 "state": "CA",
-                "experience_label": "advanced"
+                "experience_label": "advanced",
+                "favorite_fishing": ["Deep Sea Fishing", "Ice Fishing"]
             }
         }
     )
@@ -73,6 +77,7 @@ class UserDetailsResponse(BaseModel):
     city: str
     state: str
     experience_label: ExperienceLabel
+    favorite_fishing: List[str] = Field(default_factory=list)
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -87,6 +92,7 @@ class UserDetailsResponse(BaseModel):
                 "city": "New York",
                 "state": "NY",
                 "experience_label": "intermediate",
+                "favorite_fishing": ["Fly Fishing", "Bass Fishing"],
                 "created_at": "2026-08-01T10:00:00Z",
                 "updated_at": "2026-08-01T10:00:00Z"
             }

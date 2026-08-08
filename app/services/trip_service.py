@@ -1,0 +1,1124 @@
+import json
+import re
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+from bson import ObjectId
+from fastapi import HTTPException, UploadFile, status
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from app.models.trip import FishingFrom, JoinRequestStatus, SkillLevel, TripJoinRequestModel, TripModel, TripReviewModel, WaterType
+from app.services.s3_service import s3_service
+from app.services.notification_service import notification_service
+
+
+def parse_what_to_bring(what_to_bring_input: Optional[Any]) -> List[str]:
+    """
+    Parses what_to_bring input (Python list, JSON string, or comma-separated string) into a list of strings.
+    """
+    if not what_to_bring_input:
+        return []
+
+    if isinstance(what_to_bring_input, str):
+        s = what_to_bring_input.strip()
+        if not s:
+            return []
+        if s.startswith("[") and s.endswith("]"):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    return [str(item).strip() for item in parsed if str(item).strip()]
+            except Exception:
+                pass
+        return [item.strip() for item in s.split(",") if item.strip()]
+
+    if isinstance(what_to_bring_input, list):
+        result = []
+        for item in what_to_bring_input:
+            if isinstance(item, str):
+                s = item.strip()
+                if s.startswith("[") and s.endswith("]"):
+                    try:
+                        parsed = json.loads(s)
+                        if isinstance(parsed, list):
+                            result.extend([str(sub).strip() for sub in parsed if str(sub).strip()])
+                            continue
+                    except Exception:
+                        pass
+                result.extend([sub.strip() for sub in s.split(",") if sub.strip()])
+            elif item is not None:
+                result.append(str(item).strip())
+        return result
+
+    return []
+
+
+class TripService:
+    def verify_user_identity_check(self, user: dict) -> None:
+        """
+        Enforces identity verification gate check.
+        If user is not identity verified, raises 403 Forbidden with exact instruction message.
+        """
+        if not user.get("is_identity_verified"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not verified yet. Please complete identity verification before creating or joining a trip.",
+            )
+
+    async def _format_trip_response(
+        self,
+        db: AsyncIOMotorDatabase,
+        trip_doc: dict,
+        current_user_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Helper method to format a MongoDB trip document into a complete, enriched TripResponse dictionary.
+        """
+        trip_id = str(trip_doc["_id"])
+        owner_id = str(trip_doc["owner_id"])
+
+        users_col = db["users"]
+        user_details_col = db["user_details"]
+
+        # Fetch Owner info
+        owner_user = await users_col.find_one({"_id": ObjectId(owner_id)}) if owner_id else None
+        owner_details = await user_details_col.find_one({"user_id": owner_id}) if owner_id else None
+
+        owner_summary = {
+            "owner_id": owner_id,
+            "owner_name": owner_details.get("full_name") if owner_details else None,
+            "owner_username": owner_details.get("username") if owner_details else None,
+            "owner_profile_picture": owner_details.get("profile_picture") if owner_details else None,
+            "owner_is_verified": owner_user.get("is_identity_verified", False) if owner_user else False,
+        }
+
+        # Process join requests to filter accepted members and detect current user's join status
+        join_requests_raw: List[dict] = trip_doc.get("join_requests", [])
+        joined_members: List[dict] = []
+        my_join_status = "none"
+
+        for req in join_requests_raw:
+            req_user_id = str(req.get("user_id"))
+            req_status = req.get("status")
+
+            if current_user_id and req_user_id == current_user_id:
+                my_join_status = req_status
+
+            if req_status == JoinRequestStatus.ACCEPTED.value or req_status == JoinRequestStatus.ACCEPTED:
+                m_user = await users_col.find_one({"_id": ObjectId(req_user_id)})
+                m_details = await user_details_col.find_one({"user_id": req_user_id})
+                joined_members.append({
+                    "user_id": req_user_id,
+                    "email": m_user.get("email") if m_user else None,
+                    "full_name": m_details.get("full_name") if m_details else None,
+                    "username": m_details.get("username") if m_details else None,
+                    "profile_picture": m_details.get("profile_picture") if m_details else None,
+                    "city": m_details.get("city") if m_details else None,
+                    "state": m_details.get("state") if m_details else None,
+                    "joined_at": req.get("responded_at") or req.get("requested_at"),
+                })
+
+        is_owner = (current_user_id == owner_id) if current_user_id else False
+
+        what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
+
+        return {
+            "id": trip_id,
+            "trip_name": trip_doc.get("trip_name"),
+            "trip_cover_photo": trip_doc.get("trip_cover_photo"),
+            "water_type": trip_doc.get("water_type"),
+            "fishing_from": trip_doc.get("fishing_from"),
+            "boat_type": trip_doc.get("boat_type"),
+            "required_skill_level": trip_doc.get("required_skill_level"),
+            "description": trip_doc.get("description"),
+            "what_to_bring": what_to_bring_parsed,
+            "date": trip_doc.get("date"),
+            "time": trip_doc.get("time"),
+            "rsvp_deadline": str(trip_doc.get("rsvp_deadline")) if trip_doc.get("rsvp_deadline") else None,
+            "open_spots": trip_doc.get("open_spots", 0),
+            "meeting_address": trip_doc.get("meeting_address"),
+            "status": trip_doc.get("status", "upcoming"),
+            "completed_at": trip_doc.get("completed_at"),
+            "owner": owner_summary,
+            "joined_members": joined_members,
+            "total_member_already_join": len(joined_members),
+            "is_owner": is_owner,
+            "my_join_status": my_join_status,
+            "created_at": trip_doc.get("created_at"),
+            "updated_at": trip_doc.get("updated_at"),
+        }
+
+    async def create_trip(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        file: UploadFile,
+        trip_name: str,
+        water_type: WaterType,
+        fishing_from: FishingFrom,
+        boat_type: Optional[str],
+        required_skill_level: SkillLevel,
+        description: str,
+        what_to_bring: Optional[Any],
+        date: str,
+        time: str,
+        rsvp_deadline: Optional[str],
+        open_spots: int,
+        meeting_address: str,
+    ) -> Dict[str, Any]:
+        """
+        Creates a new fishing trip. Requires user to be identity verified.
+        Uploads trip cover photo to AWS S3. Parses what_to_bring into a list of strings.
+        """
+        self.verify_user_identity_check(user)
+
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+
+        if fishing_from == FishingFrom.BOAT and not (boat_type and boat_type.strip()):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Boat type is required when fishing from boat.",
+            )
+
+        # Upload trip cover photo to AWS S3
+        try:
+            file_bytes = await file.read()
+            filename = file.filename or "trip_cover.jpg"
+            object_name = f"trips/{user_id_str}_cover_{uuid.uuid4().hex[:8]}_{filename}"
+            content_type = file.content_type or "image/jpeg"
+            s3_url = s3_service.upload_file(file_bytes=file_bytes, object_name=object_name, content_type=content_type)
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to upload trip cover photo: {str(e)}",
+            )
+
+        what_to_bring_list = parse_what_to_bring(what_to_bring)
+
+        new_trip = TripModel(
+            owner_id=user_id_str,
+            trip_cover_photo=s3_url,
+            trip_name=trip_name.strip(),
+            water_type=water_type,
+            fishing_from=fishing_from,
+            boat_type=boat_type.strip() if boat_type else None,
+            required_skill_level=required_skill_level,
+            description=description.strip(),
+            what_to_bring=what_to_bring_list,
+            date=date.strip(),
+            time=time.strip(),
+            rsvp_deadline=rsvp_deadline.strip() if rsvp_deadline else None,
+            open_spots=open_spots,
+            meeting_address=meeting_address.strip(),
+            status="upcoming",
+        )
+
+        trip_dict = new_trip.model_dump(exclude={"id"})
+        trip_dict["water_type"] = water_type.value if isinstance(water_type, WaterType) else water_type
+        trip_dict["fishing_from"] = fishing_from.value if isinstance(fishing_from, FishingFrom) else fishing_from
+        trip_dict["required_skill_level"] = required_skill_level.value if isinstance(required_skill_level, SkillLevel) else required_skill_level
+
+        res = await trips_col.insert_one(trip_dict)
+        trip_dict["_id"] = res.inserted_id
+
+        return await self._format_trip_response(db, trip_dict, current_user_id=user_id_str)
+
+    async def get_trips_feed(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        filter_type: str = "browse",
+        search: Optional[str] = None,
+        page: int = 1,
+        size: int = 10,
+    ) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+        user_buddies_col = db["user_buddies"]
+        user_details_col = db["user_details"]
+
+        query: Dict[str, Any] = {}
+        filter_clean = (filter_type or "browse").strip().lower()
+
+        if filter_clean in ("buddies", "my_buddies"):
+            buddy_doc = await user_buddies_col.find_one({"user_id": user_id_str})
+            buddy_ids = [b["buddy_user_id"] for b in buddy_doc.get("buddies", [])] if buddy_doc else []
+
+            query["$or"] = [
+                {"owner_id": {"$in": buddy_ids}},
+                {"join_requests": {"$elemMatch": {"user_id": {"$in": buddy_ids}, "status": JoinRequestStatus.ACCEPTED.value}}},
+            ]
+        elif filter_clean == "my_trips":
+            query["$or"] = [
+                {"owner_id": user_id_str},
+                {"join_requests.user_id": user_id_str},
+            ]
+
+        # Multi-field search
+        if search and search.strip():
+            s_term = search.strip()
+            regex = re.compile(re.escape(s_term), re.IGNORECASE)
+
+            matching_users = await user_details_col.find(
+                {"$or": [{"full_name": regex}, {"username": regex}]}
+            ).to_list(length=100)
+            matching_uids = [str(u["user_id"]) for u in matching_users if u.get("user_id")]
+
+            search_conditions = [
+                {"trip_name": regex},
+                {"meeting_address": regex},
+                {"description": regex},
+                {"owner_id": {"$in": matching_uids}},
+                {"join_requests.user_id": {"$in": matching_uids}},
+            ]
+
+            if "$or" in query:
+                query = {"$and": [query, {"$or": search_conditions}]}
+            else:
+                query["$or"] = search_conditions
+
+        total = await trips_col.count_documents(query)
+        skip = (page - 1) * size
+
+        cursor = trips_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        items = []
+        async for doc in cursor:
+            formatted = await self._format_trip_response(db, doc, current_user_id=user_id_str)
+            items.append(formatted)
+
+        has_more = (skip + len(items)) < total
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
+
+    async def get_trip_by_id(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        return await self._format_trip_response(db, trip, current_user_id=user_id_str)
+
+    async def update_trip(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        trip_id: str,
+        trip_name: Optional[str] = None,
+        water_type: Optional[WaterType] = None,
+        fishing_from: Optional[FishingFrom] = None,
+        boat_type: Optional[str] = None,
+        required_skill_level: Optional[SkillLevel] = None,
+        description: Optional[str] = None,
+        what_to_bring: Optional[Any] = None,
+        date: Optional[str] = None,
+        time: Optional[str] = None,
+        rsvp_deadline: Optional[str] = None,
+        open_spots: Optional[int] = None,
+        meeting_address: Optional[str] = None,
+        file: Optional[UploadFile] = None,
+    ) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        if str(trip["owner_id"]) != user_id_str:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the owner of this trip can update it.",
+            )
+
+        now = datetime.now(timezone.utc)
+        update_fields: Dict[str, Any] = {"updated_at": now}
+
+        if trip_name:
+            update_fields["trip_name"] = trip_name.strip()
+        if water_type:
+            update_fields["water_type"] = water_type.value if isinstance(water_type, WaterType) else water_type
+        if fishing_from:
+            update_fields["fishing_from"] = fishing_from.value if isinstance(fishing_from, FishingFrom) else fishing_from
+        if boat_type is not None:
+            update_fields["boat_type"] = boat_type.strip()
+        if required_skill_level:
+            update_fields["required_skill_level"] = required_skill_level.value if isinstance(required_skill_level, SkillLevel) else required_skill_level
+        if description:
+            update_fields["description"] = description.strip()
+        if what_to_bring is not None:
+            update_fields["what_to_bring"] = parse_what_to_bring(what_to_bring)
+        if date:
+            update_fields["date"] = date.strip()
+        if time:
+            update_fields["time"] = time.strip()
+        if rsvp_deadline is not None:
+            update_fields["rsvp_deadline"] = rsvp_deadline.strip()
+        if open_spots is not None:
+            update_fields["open_spots"] = max(1, open_spots)
+        if meeting_address:
+            update_fields["meeting_address"] = meeting_address.strip()
+
+        if file and file.filename:
+            file_bytes = await file.read()
+            filename = file.filename or "trip_cover.jpg"
+            object_name = f"trips/{user_id_str}_cover_{uuid.uuid4().hex[:8]}_{filename}"
+            content_type = file.content_type or "image/jpeg"
+            update_fields["trip_cover_photo"] = s3_service.upload_file(file_bytes=file_bytes, object_name=object_name, content_type=content_type)
+
+        await trips_col.update_one({"_id": obj_id}, {"$set": update_fields})
+        trip.update(update_fields)
+
+        return await self._format_trip_response(db, trip, current_user_id=user_id_str)
+
+    async def delete_trip(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, str]:
+        """
+        Deletes a trip. Owner only.
+        Sends a push notification with deep-link supported data to all confirmed participants.
+        """
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        if str(trip["owner_id"]) != user_id_str:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the owner of this trip can delete it.",
+            )
+
+        # Notify all confirmed participants before deleting
+        join_requests = trip.get("join_requests", [])
+        confirmed_user_ids = [
+            str(r.get("user_id")) for r in join_requests if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED)
+        ]
+
+        trip_title = trip.get("trip_name", "Fishing Trip")
+        for participant_id in confirmed_user_ids:
+            try:
+                await notification_service.create_and_send_notification(
+                    db=db,
+                    recipient_user_id=participant_id,
+                    notification_type="SYSTEM",
+                    title="Trip Cancelled",
+                    message=f"The fishing trip '{trip_title}' has been cancelled by the owner.",
+                    target_id=trip_id,
+                    sender_id=user_id_str,
+                )
+            except Exception as e:
+                print(f"[Warning] Failed to send trip deletion notification to participant {participant_id}: {str(e)}")
+
+        await trips_col.delete_one({"_id": obj_id})
+        return {"message": f"Fishing trip '{trip_title}' deleted successfully and participants notified."}
+
+    # --- Join Request & Member Management Operations ---
+
+    async def request_to_join_trip(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, Any]:
+        self.verify_user_identity_check(user)
+
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        if str(trip["owner_id"]) == user_id_str:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You are the owner of this trip.",
+            )
+
+        if trip.get("open_spots", 0) <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No open spots available for this trip.",
+            )
+
+        join_requests = trip.get("join_requests", [])
+        for req in join_requests:
+            if str(req.get("user_id")) == user_id_str:
+                req_status = req.get("status")
+                if req_status == JoinRequestStatus.PENDING.value:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="You have already submitted a pending request to join this trip.",
+                    )
+                elif req_status == JoinRequestStatus.ACCEPTED.value:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="You have already joined this trip.",
+                    )
+
+        now = datetime.now(timezone.utc)
+        req_id = uuid.uuid4().hex
+        new_req = TripJoinRequestModel(
+            request_id=req_id,
+            user_id=user_id_str,
+            status=JoinRequestStatus.PENDING,
+            requested_at=now,
+        )
+
+        req_dict = new_req.model_dump()
+        req_dict["status"] = JoinRequestStatus.PENDING.value
+
+        await trips_col.update_one({"_id": obj_id}, {"$push": {"join_requests": req_dict}, "$set": {"updated_at": now}})
+
+        try:
+            sender_details = await db["user_details"].find_one({"user_id": user_id_str})
+            sender_name = sender_details.get("full_name") or sender_details.get("username") if sender_details else user_id_str[:6]
+            await notification_service.create_and_send_notification(
+                db=db,
+                recipient_user_id=str(trip["owner_id"]),
+                notification_type="SYSTEM",
+                title="New Trip Join Request",
+                message=f"{sender_name} has requested to join your trip '{trip.get('trip_name')}'.",
+                target_id=trip_id,
+                sender_id=user_id_str,
+            )
+        except Exception as e:
+            print(f"[Warning] Failed to send trip join request notification: {str(e)}")
+
+        from app.core.websocket import ws_manager
+        await ws_manager.broadcast_to_room(
+            {
+                "event": "trip_join_requested",
+                "trip_id": trip_id,
+                "request_id": req_id,
+                "user_id": user_id_str,
+                "status": "pending",
+            },
+            f"trip_{trip_id}",
+        )
+
+
+        updated_trip = await trips_col.find_one({"_id": obj_id})
+        return await self._format_trip_response(db, updated_trip, current_user_id=user_id_str)
+
+    async def get_trip_join_requests(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        trip_id: str,
+        page: int = 1,
+        size: int = 10,
+        status_filter: Optional[JoinRequestStatus] = None,
+    ) -> Dict[str, Any]:
+        """
+        Owner-only paginated view of join requests for a trip.
+        """
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+        user_details_col = db["user_details"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        if str(trip["owner_id"]) != user_id_str:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the trip owner can view join requests.",
+            )
+
+        requests_raw: List[dict] = trip.get("join_requests", [])
+        if status_filter is not None:
+            filter_val = status_filter.value if isinstance(status_filter, JoinRequestStatus) else status_filter
+            requests_raw = [r for r in requests_raw if r.get("status") == filter_val]
+
+        total = len(requests_raw)
+        skip = (page - 1) * size
+        paged = requests_raw[skip : skip + size]
+
+        items = []
+        for req in paged:
+            req_user_id = str(req.get("user_id"))
+            details = await user_details_col.find_one({"user_id": req_user_id})
+            items.append({
+                "request_id": req.get("request_id"),
+                "user": {
+                    "user_id": req_user_id,
+                    "full_name": details.get("full_name") if details else None,
+                    "username": details.get("username") if details else None,
+                    "profile_picture": details.get("profile_picture") if details else None,
+                    "joined_at": req.get("requested_at"),
+                },
+                "status": req.get("status"),
+                "requested_at": req.get("requested_at"),
+            })
+
+        has_more = (skip + len(items)) < total
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
+
+    async def get_trip_confirmed_members(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        trip_id: str,
+        page: int = 1,
+        size: int = 10,
+    ) -> Dict[str, Any]:
+        """
+        Owner-only endpoint retrieving paginated confirmed/accepted member list of a trip.
+        """
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+        users_col = db["users"]
+        user_details_col = db["user_details"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        if str(trip["owner_id"]) != user_id_str:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the trip owner can view confirmed members.",
+            )
+
+        requests_raw: List[dict] = trip.get("join_requests", [])
+        accepted_reqs = [
+            r for r in requests_raw if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED)
+        ]
+
+        total = len(accepted_reqs)
+        skip = (page - 1) * size
+        paged = accepted_reqs[skip : skip + size]
+
+        items = []
+        for req in paged:
+            m_user_id = str(req.get("user_id"))
+            m_user = await users_col.find_one({"_id": ObjectId(m_user_id)})
+            details = await user_details_col.find_one({"user_id": m_user_id})
+            items.append({
+                "user_id": m_user_id,
+                "email": m_user.get("email") if m_user else None,
+                "full_name": details.get("full_name") if details else None,
+                "username": details.get("username") if details else None,
+                "profile_picture": details.get("profile_picture") if details else None,
+                "city": details.get("city") if details else None,
+                "state": details.get("state") if details else None,
+                "joined_at": req.get("responded_at") or req.get("requested_at"),
+            })
+
+        has_more = (skip + len(items)) < total
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
+
+    async def respond_to_join_request(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        trip_id: str,
+        request_id: str,
+        new_status: JoinRequestStatus,
+    ) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        if str(trip["owner_id"]) != user_id_str:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the owner of this trip can manage join requests.",
+            )
+
+        status_val = new_status.value if isinstance(new_status, JoinRequestStatus) else new_status
+        now = datetime.now(timezone.utc)
+
+        requests = trip.get("join_requests", [])
+        target_req = None
+        for r in requests:
+            if r.get("request_id") == request_id:
+                target_req = r
+                break
+
+        if not target_req:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Join request not found.",
+            )
+
+        target_user_id = str(target_req.get("user_id"))
+
+        if status_val == JoinRequestStatus.ACCEPTED.value:
+            if trip.get("open_spots", 0) <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cannot accept join request. No open spots available.",
+                )
+
+            await trips_col.update_one(
+                {"_id": obj_id, "join_requests.request_id": request_id},
+                {
+                    "$set": {"join_requests.$.status": JoinRequestStatus.ACCEPTED.value, "join_requests.$.responded_at": now, "updated_at": now},
+                    "$inc": {"open_spots": -1},
+                },
+            )
+
+            await notification_service.create_and_send_notification(
+                db=db,
+                recipient_user_id=target_user_id,
+                notification_type="SYSTEM",
+                title="Trip Join Request Accepted!",
+                message=f"Your request to join trip '{trip.get('trip_name')}' has been accepted by the owner!",
+                target_id=trip_id,
+                sender_id=user_id_str,
+            )
+        elif status_val == JoinRequestStatus.REJECTED.value:
+            await trips_col.update_one(
+                {"_id": obj_id, "join_requests.request_id": request_id},
+                {
+                    "$set": {"join_requests.$.status": JoinRequestStatus.REJECTED.value, "join_requests.$.responded_at": now, "updated_at": now},
+                },
+            )
+
+            await notification_service.create_and_send_notification(
+                db=db,
+                recipient_user_id=target_user_id,
+                notification_type="SYSTEM",
+                title="Trip Join Request Status",
+                message=f"Your request to join trip '{trip.get('trip_name')}' was not accepted by the owner.",
+                target_id=trip_id,
+                sender_id=user_id_str,
+            )
+
+        updated_trip = await trips_col.find_one({"_id": obj_id})
+        return await self._format_trip_response(db, updated_trip, current_user_id=user_id_str)
+
+    async def cancel_or_leave_trip(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, str]:
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        now = datetime.now(timezone.utc)
+        requests = trip.get("join_requests", [])
+        was_accepted = False
+        target_req = None
+
+        for r in requests:
+            if str(r.get("user_id")) == user_id_str:
+                target_req = r
+                if r.get("status") == JoinRequestStatus.ACCEPTED.value:
+                    was_accepted = True
+                break
+
+        if not target_req:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="You have not requested to join this trip.",
+            )
+
+        update_op: Dict[str, Any] = {
+            "$pull": {"join_requests": {"user_id": user_id_str}},
+            "$set": {"updated_at": now},
+        }
+        if was_accepted:
+            update_op["$inc"] = {"open_spots": 1}
+
+        await trips_col.update_one({"_id": obj_id}, update_op)
+        return {"message": "Successfully left/cancelled trip request."}
+
+    # --- Status, Timer, Completion & Review Operations ---
+
+    async def get_trip_status_details(self, db: AsyncIOMotorDatabase, trip_id: str) -> Dict[str, Any]:
+        """
+        Calculates trip status and countdown timer until start date/time.
+        """
+        trips_col = db["trips"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        trip_status = trip.get("status", "upcoming")
+        completed_at = trip.get("completed_at")
+
+        if trip_status == "completed":
+            return {
+                "trip_id": trip_id,
+                "status": "completed",
+                "is_completed": True,
+                "start_datetime": None,
+                "remaining_seconds": 0,
+                "formatted_time_remaining": "Completed",
+                "completed_at": completed_at,
+            }
+        elif trip_status == "cancelled":
+            return {
+                "trip_id": trip_id,
+                "status": "cancelled",
+                "is_completed": False,
+                "start_datetime": None,
+                "remaining_seconds": 0,
+                "formatted_time_remaining": "Cancelled",
+                "completed_at": None,
+            }
+
+        # Calculate countdown timer for upcoming trips
+        date_str = trip.get("date", "")
+        time_str = trip.get("time", "")
+        combined_str = f"{date_str} {time_str}".strip()
+
+        start_dt: Optional[datetime] = None
+        for fmt in ("%Y-%m-%d %I:%M %p", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+            try:
+                start_dt = datetime.strptime(combined_str, fmt).replace(tzinfo=timezone.utc)
+                break
+            except Exception:
+                pass
+
+        now = datetime.now(timezone.utc)
+        remaining_seconds = 0
+        formatted_timer = "0 mins"
+
+        if start_dt:
+            diff = (start_dt - now).total_seconds()
+            remaining_seconds = max(0, int(diff))
+            if remaining_seconds > 0:
+                days = remaining_seconds // 86400
+                hours = (remaining_seconds % 86400) // 3600
+                mins = (remaining_seconds % 3600) // 60
+                parts = []
+                if days > 0:
+                    parts.append(f"{days} days")
+                if hours > 0:
+                    parts.append(f"{hours} hours")
+                parts.append(f"{mins} mins")
+                formatted_timer = ", ".join(parts)
+
+        return {
+            "trip_id": trip_id,
+            "status": "upcoming",
+            "is_completed": False,
+            "start_datetime": start_dt.isoformat() if start_dt else None,
+            "remaining_seconds": remaining_seconds,
+            "formatted_time_remaining": formatted_timer,
+            "completed_at": None,
+        }
+
+    async def mark_trip_completed(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, Any]:
+        """
+        Owner-only patch API marking trip completed.
+        """
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        if str(trip["owner_id"]) != user_id_str:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the trip owner can mark this trip as completed.",
+            )
+
+        now = datetime.now(timezone.utc)
+        update_fields = {
+            "status": "completed",
+            "completed_at": now,
+            "updated_at": now,
+        }
+
+        await trips_col.update_one({"_id": obj_id}, {"$set": update_fields})
+        trip.update(update_fields)
+
+        return await self._format_trip_response(db, trip, current_user_id=user_id_str)
+
+    async def create_trip_review(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        trip_id: str,
+        rating: float,
+        review_text: str,
+    ) -> Dict[str, Any]:
+        """
+        Confirmed trip members or owner submit a 1-5 star review for a completed trip.
+        """
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+        user_details_col = db["user_details"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        # Check membership: must be owner OR accepted participant
+        owner_id = str(trip["owner_id"])
+        join_reqs = trip.get("join_requests", [])
+        is_accepted = any(
+            str(r.get("user_id")) == user_id_str and r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED)
+            for r in join_reqs
+        )
+
+        if user_id_str != owner_id and not is_accepted:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only confirmed members or the owner of this trip can submit a review.",
+            )
+
+        if trip.get("status") != "completed":
+            # Allow review if trip date has passed
+            date_str = trip.get("date", "")
+            try:
+                trip_date = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                if datetime.now(timezone.utc) < trip_date:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Reviews can only be submitted after the trip is marked completed or trip date has passed.",
+                    )
+            except HTTPException:
+                raise
+            except Exception:
+                pass
+
+        now = datetime.now(timezone.utc)
+        review_id = uuid.uuid4().hex
+
+        # Replace existing review by same user if present, else append
+        reviews_raw: List[dict] = trip.get("reviews", [])
+        updated_reviews = [r for r in reviews_raw if str(r.get("user_id")) != user_id_str]
+
+        new_review = TripReviewModel(
+            review_id=review_id,
+            user_id=user_id_str,
+            rating=rating,
+            review_text=review_text.strip(),
+            created_at=now,
+        )
+
+        updated_reviews.append(new_review.model_dump())
+        await trips_col.update_one({"_id": obj_id}, {"$set": {"reviews": updated_reviews, "updated_at": now}})
+
+        m_details = await user_details_col.find_one({"user_id": user_id_str})
+        return {
+            "review_id": review_id,
+            "trip_id": trip_id,
+            "user": {
+                "user_id": user_id_str,
+                "full_name": m_details.get("full_name") if m_details else None,
+                "username": m_details.get("username") if m_details else None,
+                "profile_picture": m_details.get("profile_picture") if m_details else None,
+            },
+            "rating": rating,
+            "review_text": review_text.strip(),
+            "created_at": now,
+        }
+
+    async def get_trip_reviews(
+        self,
+        db: AsyncIOMotorDatabase,
+        trip_id: str,
+        page: int = 1,
+        size: int = 10,
+    ) -> Dict[str, Any]:
+        """
+        Retrieves paginated list of reviews for a trip with overall average rating.
+        """
+        trips_col = db["trips"]
+        user_details_col = db["user_details"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        reviews_raw: List[dict] = trip.get("reviews", [])
+        total = len(reviews_raw)
+
+        avg_rating = 0.0
+        if total > 0:
+            avg_rating = round(sum(float(r.get("rating", 0)) for r in reviews_raw) / total, 1)
+
+        skip = (page - 1) * size
+        paged = reviews_raw[skip : skip + size]
+
+        items = []
+        for r in paged:
+            rev_user_id = str(r.get("user_id"))
+            details = await user_details_col.find_one({"user_id": rev_user_id})
+            items.append({
+                "review_id": r.get("review_id"),
+                "trip_id": trip_id,
+                "user": {
+                    "user_id": rev_user_id,
+                    "full_name": details.get("full_name") if details else None,
+                    "username": details.get("username") if details else None,
+                    "profile_picture": details.get("profile_picture") if details else None,
+                },
+                "rating": r.get("rating"),
+                "review_text": r.get("review_text"),
+                "created_at": r.get("created_at"),
+            })
+
+        has_more = (skip + len(items)) < total
+        return {
+            "items": items,
+            "total": total,
+            "average_rating": avg_rating,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
+
+
+trip_service = TripService()

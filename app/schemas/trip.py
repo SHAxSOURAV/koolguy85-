@@ -1,0 +1,216 @@
+from datetime import datetime
+from typing import List, Optional
+from pydantic import BaseModel, ConfigDict, Field
+from app.models.trip import FishingFrom, JoinRequestStatus, SkillLevel, WaterType
+
+
+class TripOwnerSummary(BaseModel):
+    owner_id: str = Field(..., description="Trip creator user ID")
+    owner_name: Optional[str] = Field(None, description="Trip creator full name")
+    owner_username: Optional[str] = Field(None, description="Trip creator username (@username)")
+    owner_profile_picture: Optional[str] = Field(None, description="Trip creator profile picture S3 URL")
+    owner_is_verified: bool = Field(False, description="Whether creator is identity verified")
+
+
+class TripMemberSummary(BaseModel):
+    user_id: str = Field(..., description="Joined user ID")
+    email: Optional[str] = Field(None, description="User email address")
+    full_name: Optional[str] = Field(None, description="Joined user full name")
+    username: Optional[str] = Field(None, description="Joined user username")
+    profile_picture: Optional[str] = Field(None, description="Joined user profile picture URL")
+    city: Optional[str] = Field(None, description="User city")
+    state: Optional[str] = Field(None, description="User state")
+    joined_at: Optional[datetime] = Field(None, description="Timestamp when request was accepted")
+
+
+class TripJoinRequestResponse(BaseModel):
+    request_id: str = Field(..., description="Unique join request ID")
+    user: TripMemberSummary = Field(..., description="User info submitting join request")
+    status: JoinRequestStatus = Field(..., description="Join request status (pending, accepted, rejected)")
+    requested_at: Optional[datetime] = None
+
+
+class TripJoinRequestListResponse(BaseModel):
+    items: List[TripJoinRequestResponse] = Field(default_factory=list, description="Paginated list of join requests")
+    total: int = Field(0, description="Total join requests count")
+    page: int = Field(1, description="Current page number")
+    size: int = Field(10, description="Page size")
+    has_more: bool = Field(False, description="Whether more requests exist")
+
+
+class TripMemberListResponse(BaseModel):
+    items: List[TripMemberSummary] = Field(default_factory=list, description="Paginated list of confirmed trip members")
+    total: int = Field(0, description="Total confirmed member count")
+    page: int = Field(1, description="Current page number")
+    size: int = Field(10, description="Page size")
+    has_more: bool = Field(False, description="Whether more members exist")
+
+
+class TripResponse(BaseModel):
+    id: str = Field(..., description="Unique trip document ID")
+    trip_name: str = Field(..., description="Trip name/title")
+    trip_cover_photo: str = Field(..., description="Trip cover photo S3 URL")
+    water_type: WaterType = Field(..., description="Water type: fresh, salt, brackish")
+    fishing_from: FishingFrom = Field(..., description="Fishing from: land or boat")
+    boat_type: Optional[str] = Field(None, description="Boat type (if fishing_from == boat)")
+    required_skill_level: SkillLevel = Field(..., description="Required skill level: all, beginner, intermediate, advanced")
+    description: str = Field(..., description="Detailed description")
+    what_to_bring: List[str] = Field(default_factory=list, description="List of equipment/items participants should bring")
+    date: str = Field(..., description="Date of trip")
+    time: str = Field(..., description="Start time of trip")
+    rsvp_deadline: Optional[str] = Field(None, description="Deadline to join request")
+    open_spots: int = Field(..., description="Available remaining spots count")
+    meeting_address: str = Field(..., description="Meeting location address")
+    status: str = Field("upcoming", description="Trip status: upcoming, completed, cancelled")
+    completed_at: Optional[datetime] = Field(None, description="Timestamp when trip was marked completed")
+    owner: TripOwnerSummary = Field(..., description="Trip creator details")
+    joined_members: List[TripMemberSummary] = Field(default_factory=list, description="List of accepted participants")
+    total_member_already_join: int = Field(0, description="Count of accepted participants already joined")
+    is_owner: bool = Field(False, description="Whether current authenticated user is the owner of this trip")
+    my_join_status: Optional[str] = Field("none", description="Current user's join request status (none, pending, accepted, rejected)")
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "id": "64f8a9e102f4a56c7d8e9f55",
+                "trip_name": "Florida Keys Bass Fishing Trip",
+                "trip_cover_photo": "https://s3.amazonaws.com/trips/cover.jpg",
+                "water_type": "fresh",
+                "fishing_from": "boat",
+                "boat_type": "Bass Boat 21ft",
+                "required_skill_level": "all",
+                "description": "Join us for an exciting early morning bass fishing trip!",
+                "what_to_bring": ["Fishing rod", "Tackle box", "Life vest", "Sunblock"],
+                "date": "2026-08-20",
+                "time": "06:30 AM",
+                "rsvp_deadline": "2026-08-18T23:59:59Z",
+                "open_spots": 3,
+                "meeting_address": "123 Marina Bay Way, Key Largo, FL",
+                "status": "upcoming",
+                "completed_at": None,
+                "owner": {
+                    "owner_id": "64f8a9e102f4a56c7d8e9f01",
+                    "owner_name": "John Angler",
+                    "owner_username": "@johnangler",
+                    "owner_profile_picture": "https://s3.amazonaws.com/profile.jpg",
+                    "owner_is_verified": True
+                },
+                "joined_members": [],
+                "total_member_already_join": 0,
+                "is_owner": True,
+                "my_join_status": "none",
+                "created_at": "2026-08-05T10:00:00Z",
+                "updated_at": "2026-08-05T10:00:00Z"
+            }
+        }
+    )
+
+
+class TripStatusDetailResponse(BaseModel):
+    trip_id: str = Field(..., description="Trip ID")
+    status: str = Field(..., description="Status: upcoming, completed, cancelled")
+    is_completed: bool = Field(False, description="Whether trip has been marked completed")
+    start_datetime: Optional[str] = Field(None, description="Parsed ISO start datetime if available")
+    remaining_seconds: int = Field(0, description="Countdown remaining seconds until trip start date/time (0 if past or completed)")
+    formatted_time_remaining: Optional[str] = Field(None, description="Human readable remaining time countdown string")
+    completed_at: Optional[datetime] = Field(None, description="Completion timestamp if completed")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "trip_id": "64f8a9e102f4a56c7d8e9f55",
+                "status": "upcoming",
+                "is_completed": False,
+                "start_datetime": "2026-08-20T06:30:00Z",
+                "remaining_seconds": 1285200,
+                "formatted_time_remaining": "14 days, 20 hours, 30 mins",
+                "completed_at": None
+            }
+        }
+    )
+
+
+class TripReviewRequest(BaseModel):
+    rating: float = Field(..., ge=1, le=5, description="Star rating from 1 to 5")
+    review_text: str = Field(..., min_length=2, description="Detailed review comment text")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "rating": 5.0,
+                "review_text": "Awesome fishing trip! Great boat, smooth organization, and caught plenty of bass."
+            }
+        }
+    )
+
+
+class TripReviewResponse(BaseModel):
+    review_id: str = Field(..., description="Unique review ID")
+    trip_id: str = Field(..., description="Trip ID")
+    user: TripMemberSummary = Field(..., description="Reviewer profile summary")
+    rating: float = Field(..., description="Star rating (1 to 5)")
+    review_text: str = Field(..., description="Review text comment")
+    created_at: Optional[datetime] = None
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "review_id": "r123456",
+                "trip_id": "64f8a9e102f4a56c7d8e9f55",
+                "user": {
+                    "user_id": "64f8a9e102f4a56c7d8e9f02",
+                    "full_name": "Ben Angler",
+                    "username": "@ben_angler",
+                    "profile_picture": "https://s3.amazonaws.com/profile2.jpg"
+                },
+                "rating": 5.0,
+                "review_text": "Awesome fishing trip! Great boat, smooth organization.",
+                "created_at": "2026-08-21T10:00:00Z"
+            }
+        }
+    )
+
+
+class TripReviewListResponse(BaseModel):
+    items: List[TripReviewResponse] = Field(default_factory=list, description="Paginated list of trip reviews")
+    total: int = Field(0, description="Total review count")
+    average_rating: float = Field(0.0, description="Overall average star rating of trip")
+    page: int = Field(1, description="Current page number")
+    size: int = Field(10, description="Page size")
+    has_more: bool = Field(False, description="Whether more reviews exist")
+
+
+class TripJoinStatusUpdateRequest(BaseModel):
+    status: JoinRequestStatus = Field(..., description="Action: accepted or rejected")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "status": "accepted"
+            }
+        }
+    )
+
+
+class TripListResponse(BaseModel):
+    items: List[TripResponse] = Field(default_factory=list, description="Paginated list of trips")
+    total: int = Field(0, description="Total trip count")
+    page: int = Field(1, description="Current page number")
+    size: int = Field(10, description="Page size")
+    has_more: bool = Field(False, description="Whether more trips exist on subsequent pages")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "items": [],
+                "total": 0,
+                "page": 1,
+                "size": 10,
+                "has_more": False
+            }
+        }
+    )

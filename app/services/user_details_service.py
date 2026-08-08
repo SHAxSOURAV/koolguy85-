@@ -1,7 +1,8 @@
 import io
+import json
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from bson import ObjectId
 from fastapi import UploadFile, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -10,6 +11,47 @@ from PIL import Image, UnidentifiedImageError
 from app.models.user_details import UserDetailsModel, ExperienceLabel
 from app.services.s3_service import s3_service
 from app.services.admin_notification_service import admin_notification_service
+
+
+def parse_favorite_fishing(favorite_fishing_input: Optional[Any]) -> List[str]:
+    """
+    Parses favorite_fishing input (Python list, JSON string, or comma-separated string) into a list of strings.
+    """
+    if not favorite_fishing_input:
+        return []
+
+    if isinstance(favorite_fishing_input, str):
+        s = favorite_fishing_input.strip()
+        if not s:
+            return []
+        if s.startswith("[") and s.endswith("]"):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    return [str(item).strip() for item in parsed if str(item).strip()]
+            except Exception:
+                pass
+        return [item.strip() for item in s.split(",") if item.strip()]
+
+    if isinstance(favorite_fishing_input, list):
+        result = []
+        for item in favorite_fishing_input:
+            if isinstance(item, str):
+                s = item.strip()
+                if s.startswith("[") and s.endswith("]"):
+                    try:
+                        parsed = json.loads(s)
+                        if isinstance(parsed, list):
+                            result.extend([str(sub).strip() for sub in parsed if str(sub).strip()])
+                            continue
+                    except Exception:
+                        pass
+                result.extend([sub.strip() for sub in s.split(",") if sub.strip()])
+            elif item is not None:
+                result.append(str(item).strip())
+        return result
+
+    return []
 
 
 def process_and_resize_image(file_bytes: bytes, target_size: int = 1080) -> bytes:
@@ -61,6 +103,8 @@ def format_details_doc(doc: dict) -> dict:
         doc["created_at"] = now
     if not doc.get("updated_at"):
         doc["updated_at"] = now
+    if "favorite_fishing" not in doc or doc["favorite_fishing"] is None:
+        doc["favorite_fishing"] = []
     return doc
 
 
@@ -75,6 +119,7 @@ class UserDetailsService:
         city: str,
         state: str,
         experience_label: ExperienceLabel,
+        favorite_fishing: Optional[Any] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         user_details_col = db["user_details"]
@@ -119,6 +164,8 @@ class UserDetailsService:
         now = datetime.now(timezone.utc)
         existing_details = await user_details_col.find_one({"user_id": user_id_str})
 
+        favorite_fishing_list = parse_favorite_fishing(favorite_fishing)
+
         if existing_details:
             # Update existing user details
             update_data = {
@@ -128,6 +175,7 @@ class UserDetailsService:
                 "city": city,
                 "state": state,
                 "experience_label": experience_label.value if isinstance(experience_label, ExperienceLabel) else experience_label,
+                "favorite_fishing": favorite_fishing_list,
                 "updated_at": now,
             }
             await user_details_col.update_one({"_id": existing_details["_id"]}, {"$set": update_data})
@@ -143,6 +191,7 @@ class UserDetailsService:
                 city=city,
                 state=state,
                 experience_label=experience_label,
+                favorite_fishing=favorite_fishing_list,
             )
             details_dict = new_details.model_dump(exclude={"id"})
             details_dict["experience_label"] = experience_label.value if isinstance(experience_label, ExperienceLabel) else experience_label
@@ -192,6 +241,7 @@ class UserDetailsService:
         city: Optional[str] = None,
         state: Optional[str] = None,
         experience_label: Optional[ExperienceLabel] = None,
+        favorite_fishing: Optional[Any] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         user_details_col = db["user_details"]
@@ -235,6 +285,8 @@ class UserDetailsService:
             update_fields["experience_label"] = (
                 experience_label.value if isinstance(experience_label, ExperienceLabel) else experience_label
             )
+        if favorite_fishing is not None:
+            update_fields["favorite_fishing"] = parse_favorite_fishing(favorite_fishing)
 
         if file is not None and file.filename:
             try:

@@ -75,7 +75,31 @@ class NotificationService:
                 data=push_data,
             )
 
+        # Broadcast real-time notification over WebSocket if user is connected
+        from app.core.websocket import ws_manager
+        formatted_notif = {
+            "id": doc["id"],
+            "type": doc.get("type"),
+            "title": doc.get("title"),
+            "message": doc.get("message"),
+            "target_id": doc.get("target_id"),
+            "comment_id": doc.get("comment_id"),
+            "sender_id": doc.get("sender_id"),
+            "sender_name": doc.get("sender_name"),
+            "sender_avatar": doc.get("sender_avatar"),
+            "is_read": doc.get("is_read", False),
+            "created_at": doc.get("created_at").isoformat() if doc.get("created_at") else None,
+        }
+        await ws_manager.send_personal_message(
+            {
+                "event": "new_notification",
+                "notification": formatted_notif,
+            },
+            recipient_user_id,
+        )
+
         return doc
+
 
     async def get_user_notifications(
         self,

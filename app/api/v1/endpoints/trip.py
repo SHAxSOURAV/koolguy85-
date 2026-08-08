@@ -1,0 +1,388 @@
+from typing import List, Optional
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from app.core.config import settings
+from app.core.database import get_db
+from app.core.rate_limiter import limiter
+from app.api.v1.endpoints.auth import get_current_user
+from app.models.trip import FishingFrom, JoinRequestStatus, SkillLevel, WaterType
+from app.schemas.auth import MessageResponse
+from app.schemas.trip import (
+    TripJoinRequestListResponse,
+    TripJoinStatusUpdateRequest,
+    TripListResponse,
+    TripMemberListResponse,
+    TripResponse,
+    TripReviewListResponse,
+    TripReviewRequest,
+    TripReviewResponse,
+    TripStatusDetailResponse,
+)
+from app.services.trip_service import trip_service
+
+router = APIRouter(prefix="/trips", tags=["User Buddy Operation Flow"])
+
+
+@router.post(
+    "",
+    response_model=TripResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Fishing Trip (Buddy Up)",
+    description=(
+        "Create a new fishing trip / invitation. "
+        "REQUIRES USER TO BE IDENTITY VERIFIED (is_identity_verified == true). "
+        "If not verified, returns 403 Forbidden with instruction message. Uploads trip cover photo to AWS S3. "
+        "what_to_bring accepts a list of items or comma-separated string."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def create_trip(
+    request: Request,
+    file: UploadFile = File(..., description="Trip cover image file"),
+    trip_name: str = Form(..., description="Trip name/title"),
+    water_type: WaterType = Form(..., description="Water type: fresh, salt, brackish"),
+    fishing_from: FishingFrom = Form(..., description="Fishing from: land or boat"),
+    boat_type: Optional[str] = Form(None, description="Boat type (required if fishing_from == boat)"),
+    required_skill_level: SkillLevel = Form(..., description="Required skill level: all, beginner, intermediate, advanced"),
+    description: str = Form(..., description="Trip detailed description"),
+    what_to_bring: Optional[List[str]] = Form(None, description="List of items to bring (or comma-separated string e.g. 'Rods, Sunblock, Tackle')"),
+    date: str = Form(..., description="Trip date (e.g. 2026-08-20)"),
+    time: str = Form(..., description="Start time (e.g. 06:30 AM)"),
+    rsvp_deadline: Optional[str] = Form(None, description="Optional RSVP deadline to join request"),
+    open_spots: int = Form(..., ge=1, description="Number of available participant spots"),
+    meeting_address: str = Form(..., description="Meeting point location address"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.create_trip(
+        db=db,
+        user=current_user,
+        file=file,
+        trip_name=trip_name,
+        water_type=water_type,
+        fishing_from=fishing_from,
+        boat_type=boat_type,
+        required_skill_level=required_skill_level,
+        description=description,
+        what_to_bring=what_to_bring,
+        date=date,
+        time=time,
+        rsvp_deadline=rsvp_deadline,
+        open_spots=open_spots,
+        meeting_address=meeting_address,
+    )
+    return TripResponse(**result)
+
+
+@router.get(
+    "",
+    response_model=TripListResponse,
+    summary="Get Fishing Trips Feed (Buddy Up Screen)",
+    description=(
+        "Retrieve paginated list of fishing trips for mobile screens. "
+        "Supports filter_type parameter: 'browse' (all public trips), 'buddies' / 'my_buddies' (trips created by buddies or joined by buddies), and 'my_trips' (trips created by current user or requested/joined). "
+        "Supports multi-field keyword search across trip name, meeting address, creator name/username, or joined member name."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_trips_feed(
+    request: Request,
+    filter_type: str = Query("browse", description="Filter tab: browse, buddies (or my_buddies), my_trips"),
+    search: Optional[str] = Query(None, description="Optional search term by trip name, address, owner name, or joined member name"),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Page size"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.get_trips_feed(
+        db=db,
+        user=current_user,
+        filter_type=filter_type,
+        search=search,
+        page=page,
+        size=size,
+    )
+    return TripListResponse(**result)
+
+
+@router.get(
+    "/{trip_id}",
+    response_model=TripResponse,
+    summary="Get Single Trip Details",
+    description="Retrieve full details of a specific fishing trip including owner info, joined members list, open spots, and current user's join status.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_trip_by_id(
+    request: Request,
+    trip_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.get_trip_by_id(db=db, user=current_user, trip_id=trip_id)
+    return TripResponse(**result)
+
+
+@router.put(
+    "/{trip_id}",
+    response_model=TripResponse,
+    summary="Update Trip Details (Owner Only)",
+    description="Update trip parameters or cover photo. Only allowed for the trip creator/owner.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def update_trip(
+    request: Request,
+    trip_id: str,
+    trip_name: Optional[str] = Form(None, description="Optional updated trip name"),
+    water_type: Optional[WaterType] = Form(None, description="Optional updated water type"),
+    fishing_from: Optional[FishingFrom] = Form(None, description="Optional updated fishing from"),
+    boat_type: Optional[str] = Form(None, description="Optional updated boat type"),
+    required_skill_level: Optional[SkillLevel] = Form(None, description="Optional updated skill level"),
+    description: Optional[str] = Form(None, description="Optional updated description"),
+    what_to_bring: Optional[List[str]] = Form(None, description="Optional updated list of items to bring"),
+    date: Optional[str] = Form(None, description="Optional updated date"),
+    time: Optional[str] = Form(None, description="Optional updated time"),
+    rsvp_deadline: Optional[str] = Form(None, description="Optional updated RSVP deadline"),
+    open_spots: Optional[int] = Form(None, ge=1, description="Optional updated open spots count"),
+    meeting_address: Optional[str] = Form(None, description="Optional updated meeting address"),
+    file: Optional[UploadFile] = File(None, description="Optional new trip cover photo file"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.update_trip(
+        db=db,
+        user=current_user,
+        trip_id=trip_id,
+        trip_name=trip_name,
+        water_type=water_type,
+        fishing_from=fishing_from,
+        boat_type=boat_type,
+        required_skill_level=required_skill_level,
+        description=description,
+        what_to_bring=what_to_bring,
+        date=date,
+        time=time,
+        rsvp_deadline=rsvp_deadline,
+        open_spots=open_spots,
+        meeting_address=meeting_address,
+        file=file,
+    )
+    return TripResponse(**result)
+
+
+@router.delete(
+    "/{trip_id}",
+    response_model=MessageResponse,
+    summary="Delete Trip (Owner Only)",
+    description="Delete a fishing trip. Only allowed for the trip owner. Sends push notifications with deep link payload to all confirmed participants.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def delete_trip(
+    request: Request,
+    trip_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.delete_trip(db=db, user=current_user, trip_id=trip_id)
+    return MessageResponse(message=result["message"])
+
+
+# --- Join Requests & Member Management Endpoints ---
+
+@router.post(
+    "/{trip_id}/join-requests",
+    response_model=TripResponse,
+    summary="Request to Join Trip",
+    description=(
+        "Submit a request to join a fishing trip. "
+        "REQUIRES USER TO BE IDENTITY VERIFIED (is_identity_verified == true). "
+        "If not verified, returns 403 Forbidden. Sends notification to trip owner."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def request_to_join_trip(
+    request: Request,
+    trip_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.request_to_join_trip(db=db, user=current_user, trip_id=trip_id)
+    return TripResponse(**result)
+
+
+@router.get(
+    "/{trip_id}/join-requests",
+    response_model=TripJoinRequestListResponse,
+    summary="Get Trip Join Requests (Owner Only - Paginated)",
+    description="Retrieve paginated list of join requests for a trip. Accessible only by the trip owner.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_trip_join_requests(
+    request: Request,
+    trip_id: str,
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Page size"),
+    status_filter: Optional[JoinRequestStatus] = Query(None, alias="status", description="Optional filter by request status: pending, accepted, rejected"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.get_trip_join_requests(
+        db=db,
+        user=current_user,
+        trip_id=trip_id,
+        page=page,
+        size=size,
+        status_filter=status_filter,
+    )
+    return TripJoinRequestListResponse(**result)
+
+
+@router.get(
+    "/{trip_id}/members",
+    response_model=TripMemberListResponse,
+    summary="Get Confirmed Member List of a Trip (Owner Only)",
+    description="Retrieve paginated list of confirmed/accepted participants of a trip mapped with user profile details.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_trip_confirmed_members(
+    request: Request,
+    trip_id: str,
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Page size"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.get_trip_confirmed_members(
+        db=db,
+        user=current_user,
+        trip_id=trip_id,
+        page=page,
+        size=size,
+    )
+    return TripMemberListResponse(**result)
+
+
+@router.patch(
+    "/{trip_id}/join-requests/{request_id}",
+    response_model=TripResponse,
+    summary="Accept or Reject Join Request (Owner Only)",
+    description=(
+        "Trip owner accepts or rejects a join request. "
+        "If accepted, open_spots is reduced by 1 and user becomes an accepted joined member. Sends notification to user."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def respond_to_join_request(
+    request: Request,
+    trip_id: str,
+    request_id: str,
+    body: TripJoinStatusUpdateRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.respond_to_join_request(
+        db=db,
+        user=current_user,
+        trip_id=trip_id,
+        request_id=request_id,
+        new_status=body.status,
+    )
+    return TripResponse(**result)
+
+
+@router.delete(
+    "/{trip_id}/join-requests/me",
+    response_model=MessageResponse,
+    summary="Cancel / Leave Trip Request",
+    description="Current user cancels their pending join request or leaves an accepted trip (restoring open_spots by 1).",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def cancel_or_leave_trip(
+    request: Request,
+    trip_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.cancel_or_leave_trip(db=db, user=current_user, trip_id=trip_id)
+    return MessageResponse(message=result["message"])
+
+
+# --- Trip Status, Completion & Review Endpoints ---
+
+@router.get(
+    "/{trip_id}/show-status",
+    response_model=TripStatusDetailResponse,
+    summary="Get Trip Status & Countdown Timer",
+    description=(
+        "Retrieve current trip status (upcoming, completed, cancelled) and countdown timer. "
+        "Calculates remaining seconds and formatted countdown time string for upcoming trips."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_trip_status_details(
+    request: Request,
+    trip_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.get_trip_status_details(db=db, trip_id=trip_id)
+    return TripStatusDetailResponse(**result)
+
+
+@router.patch(
+    "/{trip_id}/complete",
+    response_model=TripResponse,
+    summary="Mark Trip as Completed (Owner Only)",
+    description="Trip owner marks the fishing trip as completed.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def mark_trip_completed(
+    request: Request,
+    trip_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.mark_trip_completed(db=db, user=current_user, trip_id=trip_id)
+    return TripResponse(**result)
+
+
+@router.post(
+    "/{trip_id}/reviews",
+    response_model=TripReviewResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit Trip Review",
+    description="Confirmed trip members or owner submit a 1 to 5 star rating and review comment for a completed trip.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def create_trip_review(
+    request: Request,
+    trip_id: str,
+    body: TripReviewRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.create_trip_review(
+        db=db,
+        user=current_user,
+        trip_id=trip_id,
+        rating=body.rating,
+        review_text=body.review_text,
+    )
+    return TripReviewResponse(**result)
+
+
+@router.get(
+    "/{trip_id}/reviews",
+    response_model=TripReviewListResponse,
+    summary="Get Trip Reviews (Paginated)",
+    description="Retrieve paginated list of reviews submitted for a trip along with overall average rating.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_trip_reviews(
+    request: Request,
+    trip_id: str,
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Page size"),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.get_trip_reviews(db=db, trip_id=trip_id, page=page, size=size)
+    return TripReviewListResponse(**result)

@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     ONESIGNAL_APP_ID: str = ""
     ONESIGNAL_REST_API_KEY: str = ""
 
+    # AI Computer Vision Fish Identification Configuration
+    FISHIAL_API_KEY: str = ""
+    OPENAI_API_KEY: str = ""
+    FISHRULES_API_KEY: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

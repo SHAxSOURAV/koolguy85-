@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -30,6 +30,7 @@ async def create_user_details(
     city: str = Form(..., description="City"),
     state: str = Form(..., description="State"),
     experience_label: ExperienceLabel = Form(..., description="Experience level: beginner, intermediate, advanced"),
+    favorite_fishing: Optional[List[str]] = Form(None, description="Optional list of favorite fishing styles/spots"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -42,6 +43,7 @@ async def create_user_details(
         city=city,
         state=state,
         experience_label=experience_label,
+        favorite_fishing=favorite_fishing,
     )
     return UserDetailsResponse(**result)
 
@@ -79,6 +81,7 @@ async def update_my_user_details(
     city: Optional[str] = Form(None, description="Optional updated city"),
     state: Optional[str] = Form(None, description="Optional updated state"),
     experience_label: Optional[ExperienceLabel] = Form(None, description="Optional updated experience level"),
+    favorite_fishing: Optional[List[str]] = Form(None, description="Optional updated list of favorite fishing styles/spots"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -91,6 +94,7 @@ async def update_my_user_details(
         city=city,
         state=state,
         experience_label=experience_label,
+        favorite_fishing=favorite_fishing,
     )
     return UserDetailsResponse(**result)
 

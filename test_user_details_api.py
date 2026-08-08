@@ -90,7 +90,7 @@ async def run_tests():
 
         await asyncio.sleep(0.05)
 
-        # 5. Create User Details (Valid Onboarding with 1200x800 image resized to 1080x1080)
+        # 5. Create User Details (Valid Onboarding with 1200x800 image resized to 1080x1080 & optional favorite_fishing list)
         username = f"@user_{timestamp}"
         fake_img = create_test_image_bytes(1920, 1080)
         files = {"file": ("avatar.jpg", fake_img, "image/jpeg")}
@@ -100,13 +100,15 @@ async def run_tests():
             "city": "New York",
             "state": "NY",
             "experience_label": "intermediate",
+            "favorite_fishing": '["Fly Fishing", "Bass Fishing"]',
         }
         create_res = await client.post("/api/v1/user-details", headers=headers, data=form_data, files=files)
         assert create_res.status_code == 201, f"Create details failed: {create_res.text}"
         details_data = create_res.json()
         assert details_data["username"] == username
         assert details_data["experience_label"] == "intermediate"
-        print("[OK] 4. POST /api/v1/user-details Succeeded. 1:1 1080x1080 image resized & uploaded to S3.")
+        assert details_data["favorite_fishing"] == ["Fly Fishing", "Bass Fishing"]
+        print("[OK] 4. POST /api/v1/user-details Succeeded with favorite_fishing. 1:1 1080x1080 image resized & uploaded to S3.")
 
         await asyncio.sleep(0.05)
 
@@ -158,7 +160,8 @@ async def run_tests():
         get_details_res = await client.get("/api/v1/user-details/me", headers=headers)
         assert get_details_res.status_code == 200
         assert get_details_res.json()["username"] == username
-        print("[OK] 7. GET /api/v1/user-details/me Succeeded")
+        assert get_details_res.json()["favorite_fishing"] == ["Fly Fishing", "Bass Fishing"]
+        print("[OK] 7. GET /api/v1/user-details/me Succeeded with favorite_fishing")
 
         await asyncio.sleep(0.05)
 
@@ -166,12 +169,14 @@ async def run_tests():
         update_form = {
             "full_name": "Test User Updated",
             "experience_label": "advanced",
+            "favorite_fishing": '["Deep Sea Fishing", "Ice Fishing"]',
         }
         put_res = await client.put("/api/v1/user-details/me", headers=headers, data=update_form)
         assert put_res.status_code == 200
         assert put_res.json()["full_name"] == "Test User Updated"
         assert put_res.json()["experience_label"] == "advanced"
-        print("[OK] 8. PUT /api/v1/user-details/me Succeeded")
+        assert put_res.json()["favorite_fishing"] == ["Deep Sea Fishing", "Ice Fishing"]
+        print("[OK] 8. PUT /api/v1/user-details/me Succeeded with updated favorite_fishing")
 
         await asyncio.sleep(0.05)
 
