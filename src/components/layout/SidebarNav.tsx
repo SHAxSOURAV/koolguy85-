@@ -25,6 +25,7 @@ export default function SidebarNav({ onItemClick, isCollapsed = false }: { onIte
       case "dashboard": src = "/dashboard.svg"; break;
       case "users": src = "/user.svg"; break;
       case "verification": src = "/verfication.svg"; break;
+      case "reported-posts": src = "/reported-post.svg"; break;
       case "advertisement": src = "/advertisement.svg"; break;
       case "support": src = "/help-support.svg"; break;
       case "terms-conditions": src = "/terms-condition.svg"; break;
@@ -52,7 +53,7 @@ export default function SidebarNav({ onItemClick, isCollapsed = false }: { onIte
               ${isCollapsed ? 'px-0 justify-center gap-0' : 'px-4 gap-3'}
               ${
                 isActive
-                  ? "bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-dark-main font-bold shadow-none"
+                  ? "bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-white font-bold shadow-none"
                   : "text-slate-300 hover:text-white hover:bg-dark-hover"
               }
             `}

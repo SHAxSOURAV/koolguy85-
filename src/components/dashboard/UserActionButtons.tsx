@@ -19,8 +19,8 @@ export default function UserActionButtons({
         title=""
         href={`/users/${userId}`}
         variant="secondary"
-        icon={<Image src="/user-view.svg" alt="View User" width={16} height={16} className="w-4 h-4" />}
-        className="!p-2.5 !rounded-xl border-[#16693d] bg-[#0c4728]/50 hover:bg-[#0c4728]"
+        icon={<Image src="/eye.svg" alt="View User" width={16} height={16} className="w-4 h-4" />}
+        className="table-eye-action !p-2.5"
       />
       <CustomButton
         title=""

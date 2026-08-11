@@ -20,6 +20,12 @@ export const NAV_ITEMS: NavItem[] = [
     icon: "verification",
   },
   {
+    key: "reported-posts",
+    label: "Reported Posts",
+    href: "/reported-posts",
+    icon: "reported-posts",
+  },
+  {
     key: "advertisement",
     label: "Advertisement",
     href: "/advertisement",

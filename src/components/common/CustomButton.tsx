@@ -26,7 +26,7 @@ export default function CustomButton({
   const getVariantStyles = () => {
     switch (variant) {
       case "primary":
-        return "bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-dark-main font-bold hover:opacity-90 active:scale-[0.98]";
+        return "bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-white font-bold hover:opacity-90 active:scale-[0.98]";
       case "secondary":
         return "bg-dark-hover border border-dark-borderLight text-white font-medium hover:bg-dark-border hover:border-primary-lime/40";
       case "danger":

@@ -4,9 +4,11 @@ import React, { useState } from "react";
 import PageHeader from "@/components/common/PageHeader";
 import CustomButton from "@/components/common/CustomButton";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { WarningToaster } from "@/components/toaster";
 
 export default function LegalInfoPage() {
+  const router = useRouter();
   const [isEditing, setIsEditing] = useState(false);
   const [toasterOpen, setToasterOpen] = useState(false);
 
@@ -27,7 +29,7 @@ export default function LegalInfoPage() {
       <h1 className="text-xl font-bold text-white flex items-center gap-2 mb-6">
         <span 
           className="flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity" 
-          onClick={() => { if (isEditing) setIsEditing(false); }}
+          onClick={() => router.back()}
         >
           <Image src="/back-array.svg" alt="Back" width={32} height={32} className="w-8 h-8" />
         </span>

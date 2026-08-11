@@ -2,6 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import Link from "next/link";
@@ -10,6 +11,7 @@ import { SupportTicketItem } from "@/types";
 import { MOCK_HELP_SUPPORT_TICKETS } from "@/constants/mockData";
 
 export default function HelpSupportPage() {
+  const router = useRouter();
   const columns: ColumnsType<SupportTicketItem> = [
     {
       title: "Users Info",
@@ -62,10 +64,10 @@ export default function HelpSupportPage() {
         <div className="flex items-center justify-end">
           <Link
             href={`/help-support/${record.id}`}
-            className="w-8 h-8 rounded-lg bg-[#082e1d] border border-[#0e5c38] text-[#2ce67a] flex items-center justify-center hover:scale-105 transition-transform"
+            className="table-eye-action w-9 h-9 text-[#2ce67a] flex items-center justify-center transition-colors"
             title="View Details"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+            <Image src="/eye.svg" alt="View Ticket" width={16} height={16} />
           </Link>
         </div>
       ),
@@ -76,7 +78,7 @@ export default function HelpSupportPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-white flex items-center gap-2">
-          <span className="flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity"><Image src="/back-array.svg" alt="Back" width={32} height={32} className="w-8 h-8" /></span> Help & support
+          <span onClick={() => router.back()} className="flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity"><Image src="/back-array.svg" alt="Back" width={32} height={32} className="w-8 h-8" /></span> Help & support
         </h1>
       </div>
 
@@ -89,11 +91,7 @@ export default function HelpSupportPage() {
             pagination={{
               pageSize: 9,
               position: ["bottomCenter"],
-              itemRender: (page, type, originalElement) => {
-                if (type === "prev") return <button className="w-8 h-8 rounded-lg bg-[#2ce67a]/20 border border-[#2ce67a]/40 text-[#2ce67a] flex items-center justify-center font-bold">‹</button>;
-                if (type === "next") return <button className="w-8 h-8 rounded-lg bg-[#009ce3]/20 border border-[#009ce3]/40 text-[#009ce3] flex items-center justify-center font-bold">›</button>;
-                return originalElement;
-              },
+              showSizeChanger: false,
             }}
             className="w-full min-w-[650px]"
           />

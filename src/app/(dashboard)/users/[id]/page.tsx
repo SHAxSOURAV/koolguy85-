@@ -79,14 +79,16 @@ export default function UserDetailPage() {
             title="Block this User"
             function={() => setToasterOpen(true)}
             variant="danger"
-            className="!py-3.5 !px-8 font-bold !rounded-xl"
+            icon={<Image src="/block-user.svg" alt="" width={17} height={17} />}
+            className="!py-3.5 !px-7 font-bold !rounded-xl !bg-[#f83f45] !border-[#f83f45] !text-white"
           />
         ) : (
           <CustomButton
             title="Unblock this User"
             function={() => setToasterOpen(true)}
             variant="primary"
-            className="!py-3.5 !px-8 font-bold !rounded-xl"
+            icon={<Image src="/unblock-user.svg" alt="" width={17} height={17} />}
+            className="!py-3.5 !px-7 font-bold !rounded-xl"
           />
         )}
       </div>

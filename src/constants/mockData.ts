@@ -18,11 +18,11 @@ export const MOCK_RECENT_USERS: DashboardUser[] = [
   { id: "u-2", name: "Michael Smith", email: "sakib.cse@gmail.com", joinedOn: "Jul 16, 2025", status: "Blocked" },
   { id: "u-3", name: "Linda Perez", email: "sajid.bd@gmail.com", joinedOn: "Jul 14, 2025", status: "Active" },
   { id: "u-4", name: "John Miller", email: "asif.cmt@gmail.com", joinedOn: "Jul 20, 2025", status: "Active" },
-  { id: "u-5", name: "Michael Smith", email: "mamun.dev@gmail.com", joinedOn: "Jul 20, 2025", status: "Active" },
-  { id: "u-6", name: "James Anderson", email: "nahid.dev@gmail.com", joinedOn: "Jul 18, 2025", status: "Active" },
-  { id: "u-7", name: "Sophia White", email: "asif.cmt@gmail.com", joinedOn: "Jul 18, 2025", status: "Active" },
-  { id: "u-8", name: "Ayesha Rahman", email: "fahim.tech@gmail.com", joinedOn: "Jul 10, 2025", status: "Active" },
-  { id: "u-9", name: "Karen Thompson", email: "tanvir.ui@gmail.com", joinedOn: "Jul 19, 2025", status: "Active" },
+  // { id: "u-5", name: "Michael Smith", email: "mamun.dev@gmail.com", joinedOn: "Jul 20, 2025", status: "Active" },
+  // { id: "u-6", name: "James Anderson", email: "nahid.dev@gmail.com", joinedOn: "Jul 18, 2025", status: "Active" },
+  // { id: "u-7", name: "Sophia White", email: "asif.cmt@gmail.com", joinedOn: "Jul 18, 2025", status: "Active" },
+  // { id: "u-8", name: "Ayesha Rahman", email: "fahim.tech@gmail.com", joinedOn: "Jul 10, 2025", status: "Active" },
+  // { id: "u-9", name: "Karen Thompson", email: "tanvir.ui@gmail.com", joinedOn: "Jul 19, 2025", status: "Active" },
 ];
 
 export const MOCK_VERIFICATIONS: VerificationItem[] = [

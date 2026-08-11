@@ -111,11 +111,7 @@ export default function UsersPage() {
             pagination={{
               pageSize: 9,
               position: ["bottomCenter"],
-              itemRender: (page, type, originalElement) => {
-                if (type === "prev") return <button className="w-8 h-8 rounded-lg bg-[#2ce67a]/20 border border-[#2ce67a]/40 text-[#2ce67a] flex items-center justify-center font-bold">‹</button>;
-                if (type === "next") return <button className="w-8 h-8 rounded-lg bg-[#009ce3]/20 border border-[#009ce3]/40 text-[#009ce3] flex items-center justify-center font-bold">›</button>;
-                return originalElement;
-              },
+              showSizeChanger: false,
             }}
             className="w-full min-w-[650px]"
           />

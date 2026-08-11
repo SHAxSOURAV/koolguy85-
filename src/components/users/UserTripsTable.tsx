@@ -17,11 +17,14 @@ interface TripItem {
   status: string;
 }
 
-const mockTrips: TripItem[] = Array(6).fill(null).map((_, i) => ({
-  id: `trip-${i}`,
-  title: "Morning Bass Fishing",
-  host: "Emily Carter",
-  date: "Jul 12, 2025",
+const tripTitles = ["Sunrise Fishing Adventure", "Early Morning Angling", "Dawn Bass Expedition", "Morning Fishing Challenge", "Daybreak Bass Quest", "First Light Fishing Experience", "Morning Angling Excursion", "Sunrise Bass Fishing Trip", "Early Morning Fishing"];
+const hosts = ["Hannah Wagner", "Finn Richter", "Jonas Weber", "Maximilian Becker", "Emma Braun", "Leon Schäfer", "Alex Müller", "Sophie Schneider", "Mia Krämer"];
+
+const mockTrips: TripItem[] = tripTitles.map((title, i) => ({
+  id: `trip-${i + 1}`,
+  title,
+  host: hosts[i],
+  date: "Aug 15, 2025",
   participants: "3 / 5",
   status: "Upcoming",
 }));
@@ -42,9 +45,9 @@ export default function UserTripsTable() {
       title: "Host",
       dataIndex: "host",
       key: "host",
-      align: "center",
+      align: "left",
       render: (text) => (
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center gap-2">
           <UserAvatar name={text} size="sm" />
           <span className="text-slate-200 text-xs font-medium">{text}</span>
         </div>
@@ -78,15 +81,15 @@ export default function UserTripsTable() {
     {
       title: "Actions",
       key: "actions",
-      align: "right",
+      align: "center",
       render: (_, record) => (
-        <div className="flex items-center justify-end">
+        <div className="flex items-center justify-center">
           <CustomButton
             title=""
             href={`/trips/${record.id}`}
             variant="secondary"
-            icon={<Image src="/view-doc.svg" alt="View Trip" width={16} height={16} className="w-4 h-4" />}
-            className="!p-2.5 !rounded-xl"
+            icon={<Image src="/eye.svg" alt="View Trip" width={16} height={16} className="w-4 h-4" />}
+            className="table-eye-action !p-2.5"
           />
         </div>
       ),
@@ -94,13 +97,13 @@ export default function UserTripsTable() {
   ];
 
   return (
-    <div className="bg-dark-card border border-dark-borderLight rounded-2xl p-5  shadow-none overflow-x-auto">
+    <div className="bg-dark-card border border-dark-borderLight rounded-2xl shadow-none overflow-x-auto">
       <Table
         columns={columns}
         dataSource={mockTrips}
         rowKey="id"
-        pagination={{ pageSize: 5 }}
-        className="w-full min-w-[700px]"
+        pagination={{ pageSize: 9, showSizeChanger: false, position: ["bottomCenter"] }}
+        className="community-post-table w-full min-w-[700px]"
       />
     </div>
   );

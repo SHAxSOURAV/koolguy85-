@@ -12,7 +12,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Dashboard"
-        description="Overview of activities, metrics and recent user registrations"
+        description=""
         icon={<DashboardIcon className="w-5 h-5" />}
       />
 

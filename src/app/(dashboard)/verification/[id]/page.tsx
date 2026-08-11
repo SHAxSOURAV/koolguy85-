@@ -9,6 +9,7 @@ import VerificationInfoCard from "@/components/verification/VerificationInfoCard
 import { WarningToaster } from "@/components/toaster";
 import { UserStatus } from "@/types";
 import { MOCK_VERIFICATIONS } from "@/constants/mockData";
+import IdPhotoModal from "@/components/verification/IdPhotoModal";
 
 export default function VerificationDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
@@ -17,6 +18,13 @@ export default function VerificationDetailPage({ params }: { params: { id: strin
   const [verificationStatus, setVerificationStatus] = useState<UserStatus>(foundUser.status);
   const [pendingAction, setPendingAction] = useState<"Approve" | "Reject" | null>(null);
   const [toasterOpen, setToasterOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [activeProfile, setActiveProfile] = useState("/images/profile.png");
+
+  const handleOpenProfile = (imageSrc: string) => {
+    setActiveProfile(imageSrc);
+    setProfileModalOpen(true);
+  };
 
   const handleOpenApprove = () => {
     setPendingAction("Approve");
@@ -55,15 +63,27 @@ export default function VerificationDetailPage({ params }: { params: { id: strin
       </button>
 
       <div className="space-y-6 w-full ">
-        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-[28px] bg-[#09263e] border border-[#11426b] flex items-center justify-center shadow-xl overflow-hidden relative">
+        <button
+          type="button"
+          onClick={() => handleOpenProfile("/images/profile.png")}
+          aria-label={`View ${currentUser.name} profile photo`}
+          className="group w-20 h-20 sm:w-24 sm:h-24 rounded-[28px] bg-[#09263e] border border-[#11426b] hover:border-primary-lime flex items-center justify-center shadow-xl overflow-hidden relative cursor-pointer transition-colors"
+        >
           <Image src="/images/profile.png" alt={currentUser.name} fill className="object-cover rounded-[28px]" />
-        </div>
+          <span className="absolute inset-0 z-10 bg-black/0 group-hover:bg-black/20 transition-colors" />
+        </button>
 
         <VerificationUserCard user={currentUser} />
 
-        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-[28px] bg-[#09263e] border border-[#11426b] flex items-center justify-center shadow-xl overflow-hidden relative">
+        <button
+          type="button"
+          onClick={() => handleOpenProfile("/images/profile2.png")}
+          aria-label="View verification profile photo"
+          className="group w-20 h-20 sm:w-24 sm:h-24 rounded-[28px] bg-[#09263e] border border-[#11426b] hover:border-primary-lime flex items-center justify-center shadow-xl overflow-hidden relative cursor-pointer transition-colors"
+        >
           <Image src="/images/profile2.png" alt={currentUser.name} fill className="object-cover rounded-[28px]" />
-        </div>
+          <span className="absolute inset-0 z-10 bg-black/0 group-hover:bg-black/20 transition-colors" />
+        </button>
 
         <VerificationInfoCard status={verificationStatus} identificationType={currentUser.name} />
 
@@ -115,6 +135,12 @@ export default function VerificationDetailPage({ params }: { params: { id: strin
             ? `Are you sure you want to approve verification for ${currentUser.name}?`
             : `Are you sure you want to reject verification for ${currentUser.name}?`
         }
+      />
+
+      <IdPhotoModal
+        isOpen={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        imageSrc={activeProfile}
       />
     </div>
   );

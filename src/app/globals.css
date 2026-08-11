@@ -60,17 +60,93 @@ body {
   background: #051f34 !important;
 }
 
+.community-post-table .ant-table-thead > tr > th {
+  padding: 18px 20px !important;
+  color: #f1f5f9 !important;
+  font-size: 14px !important;
+}
+
+.community-post-table .ant-table-tbody > tr > td {
+  padding: 16px 20px !important;
+}
+
+.ant-table-wrapper .ant-table-pagination {
+  margin: 0 !important;
+  padding: 12px !important;
+  background: #032541;
+  gap: 8px;
+}
+
+.ant-pagination .ant-pagination-prev,
+.ant-pagination .ant-pagination-next,
+.ant-pagination .ant-pagination-item {
+  min-width: 38px !important;
+  height: 38px !important;
+  margin-inline-end: 0 !important;
+  line-height: 36px !important;
+  border-radius: 10px !important;
+}
+
+.ant-pagination .ant-pagination-prev .ant-pagination-item-link,
+.ant-pagination .ant-pagination-next .ant-pagination-item-link,
+.ant-pagination .ant-pagination-prev > button,
+.ant-pagination .ant-pagination-next > button {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  height: 38px !important;
+  color: #fff !important;
+  font-size: 17px !important;
+  background: linear-gradient(90deg, #7ac925 0%, #00a0e4 100%) !important;
+  border: 1px solid #36b7ca !important;
+  border-radius: 10px !important;
+}
+
+.ant-pagination .ant-pagination-item {
+  background: #032541 !important;
+  border: 2px solid #31516b !important;
+}
+
 .ant-pagination .ant-pagination-item a {
-  color: #94a3b8 !important;
+  color: #fff !important;
+  font-size: 16px;
+}
+
+.ant-pagination .ant-pagination-disabled .ant-pagination-item-link {
+  color: rgba(255, 255, 255, 0.55) !important;
+  opacity: 0.65;
+}
+
+/* Remove Ant Design's outer frame around confirmation modals. */
+.warning-toaster-modal .ant-modal-content {
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.warning-toaster-modal .ant-modal-body {
+  padding: 0 !important;
+}
+
+.table-eye-action {
+  background: #092f22 !important;
+  border: 1px solid #155b3a !important;
+  border-radius: 9px !important;
+}
+
+.table-eye-action:hover {
+  background: #0d402d !important;
+  border-color: #1b7149 !important;
 }
 
 .ant-pagination .ant-pagination-item-active {
-  background: #7ac925 !important;
-  border-color: #7ac925 !important;
+  background: #032541 !important;
+  border-color: #31516b !important;
 }
 
 .ant-pagination .ant-pagination-item-active a {
-  color: #020d18 !important;
+  color: #ffffff !important;
 }
 
 /* Ant Design Select Dropdown Dark Overrides */

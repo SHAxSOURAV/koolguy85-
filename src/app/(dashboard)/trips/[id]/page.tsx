@@ -1,14 +1,23 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import TripInfoCards from "@/components/trips/TripInfoCards";
 import TripTimelineCard from "@/components/trips/TripTimelineCard";
 import ConfirmedBuddiesTable from "@/components/trips/ConfirmedBuddiesTable";
+import CustomButton from "@/components/common/CustomButton";
+import { WarningToaster } from "@/components/toaster";
 
 export default function TripDetailPage() {
   const router = useRouter();
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const [isRemoved, setIsRemoved] = useState(false);
+
+  const handleRemove = () => {
+    setIsRemoved(true);
+    setRemoveOpen(false);
+  };
   
   const requirements = [
     "Fishing rod & reel",
@@ -62,12 +71,38 @@ export default function TripDetailPage() {
           </div>
 
           <ConfirmedBuddiesTable />
+
+          <CustomButton
+            title={isRemoved ? "Trip Removed" : "Remove Trip"}
+            function={() => setRemoveOpen(true)}
+            variant="danger"
+            disabled={isRemoved}
+            icon={!isRemoved ? <TrashIcon /> : undefined}
+            className={`!px-8 !py-3.5 !rounded-xl font-bold ${isRemoved ? "!bg-[#713435] !border-transparent !text-[#ff6267] !cursor-default !opacity-100" : "!bg-[#f83f45] !border-[#f83f45] !text-white"}`}
+          />
         </div>
 
         <div>
           <TripTimelineCard />
         </div>
       </div>
+
+      <WarningToaster
+        isOpen={removeOpen}
+        onClose={() => setRemoveOpen(false)}
+        onConfirm={handleRemove}
+        title="Remove Trip?"
+        message="Are you sure you want to remove this trip? This action cannot be undone."
+        confirmText="Remove Trip"
+      />
     </div>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v5M14 11v5" />
+    </svg>
   );
 }

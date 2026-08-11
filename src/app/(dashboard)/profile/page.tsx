@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import CustomButton from "@/components/common/CustomButton";
 import { WarningToaster } from "@/components/toaster";
 import UserAvatar from "@/components/common/UserAvatar";
@@ -9,6 +10,7 @@ import UserAvatar from "@/components/common/UserAvatar";
 type ViewState = "main" | "edit-profile" | "edit-password";
 
 export default function ProfilePage() {
+  const router = useRouter();
   const [view, setView] = useState<ViewState>("main");
   
   const [profileToasterOpen, setProfileToasterOpen] = useState(false);
@@ -32,7 +34,7 @@ export default function ProfilePage() {
       <h1 className="text-xl font-bold text-white flex items-center gap-2 mb-6">
         <span 
           className="flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity" 
-          onClick={() => { if (view !== "main") setView("main"); }}
+          onClick={() => router.back()}   
         >
           <Image src="/back-array.svg" alt="Back" width={32} height={32} className="w-8 h-8" />
         </span>
@@ -66,20 +68,20 @@ export default function ProfilePage() {
           </div>
 
           <div className="flex gap-4">
-            <button 
+            <div 
               onClick={() => setView("edit-profile")}
               className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-white font-bold rounded-xl hover:opacity-90 transition-colors"
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+              <Image src="/update-profile.svg" alt="Edit Profile" width={16} height={16} className="w-4 h-4" />
               Update profile
-            </button>
-            <button 
+            </div>
+            <div 
               onClick={() => setView("edit-password")}
               className="flex items-center gap-2 px-6 py-3 bg-[#ef4444] text-white font-bold rounded-xl hover:bg-[#ef4444]/90 transition-colors"
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+              <Image src="/update-pass.svg" alt="Edit Password" width={16} height={16} className="w-4 h-4" />
               Update password
-            </button>
+            </div>
           </div>
         </>
       )}
