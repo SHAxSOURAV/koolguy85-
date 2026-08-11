@@ -1,55 +1,16 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import Image from "next/image";
 import { CustomButton } from "@/components/ui/CustomButton";
 
-const bannerImages = [
-  "/images/banner/firstbanner.png",
-  "/images/banner/banner2.png",
-  "/images/banner/secondbanner.png",
-];
-
 export function Hero() {
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [prevSlide, setPrevSlide] = useState(0);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setPrevSlide(currentSlide);
-      setCurrentSlide((prev) => (prev + 1) % bannerImages.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [currentSlide]);
-
   return (
     <section className="bg-primary relative min-h-[calc(100svh-120px)] w-full overflow-hidden border-b-2 border-accent text-white max-[1100px]:min-h-[calc(100svh-92px)] max-[600px]:min-h-[calc(100svh-76px)] flex items-center py-10">
-      {bannerImages.map((src, index) => {
-        const isCurrent = index === currentSlide;
-        const isPrev = index === prevSlide;
-        return (
-          <div
-            key={index}
-            className="absolute inset-0"
-            style={{
-              clipPath: isCurrent ? "inset(0 0% 0 0)" : isPrev ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
-              opacity: isCurrent || isPrev ? 1 : 0,
-              transition: isCurrent
-                ? "clip-path 1300ms cubic-bezier(0.4, 0, 0.2, 1), opacity 600ms ease-in-out"
-                : "none",
-              zIndex: isCurrent ? 2 : isPrev ? 1 : 0,
-            }}
-          >
-            <Image
-              src={src}
-              alt={`Anglers heading offshore at sunset ${index + 1}`}
-              fill
-              priority={index === 0}
-              className="object-cover object-center max-[600px]:object-top"
-            />
-          </div>
-        );
-      })}
+      <Image
+        src="/images/banner/firstbanner.png"
+        alt="Anglers heading offshore at sunset"
+        fill
+        priority
+        className="object-cover object-center max-[600px]:object-top"
+      />
       <div className="absolute inset-0 z-[5] bg-[linear-gradient(90deg,rgba(0,20,36,0.62)_0%,rgba(0,24,44,0.36)_45%,rgba(0,15,28,0.04)_80%)] max-[600px]:bg-[linear-gradient(180deg,rgba(0,24,42,0.78)_0%,rgba(0,24,42,0.48)_52%,rgba(0,18,32,0.12)_100%)]" />
       <div className="container relative z-[10] mx-auto grid h-full grid-cols-[1.1fr_1fr] items-center px-6 max-[1100px]:grid-cols-1 max-[1100px]:gap-8 max-[600px]:px-4">
         <div className="z-[2] max-w-[560px]" data-aos="fade-right">
@@ -115,5 +76,4 @@ export function Hero() {
     </section>
   );
 }
-
 

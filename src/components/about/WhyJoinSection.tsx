@@ -2,8 +2,7 @@ import Image from "next/image";
 import { whyJoinItems } from "./whyJoinData";
 
 export function WhyJoinSection() {
-  const col1 = whyJoinItems.slice(0, 6);
-  const col2 = whyJoinItems.slice(6, 12);
+  const columns = [whyJoinItems.slice(0, 5), whyJoinItems.slice(5)];
 
   return (
     <section className="bg-white py-16 text-[#0e2433] max-[600px]:py-10">
@@ -27,70 +26,46 @@ export function WhyJoinSection() {
         </div>
 
         <div className="grid grid-cols-2 gap-x-12 max-[1100px]:grid-cols-1">
-          {/* Left Column */}
-          <div className="flex flex-col border-r border-[#e5e9ec] pr-12 max-[1100px]:border-r-0 max-[1100px]:pr-0">
-            {col1.map((item, index) => (
-              <div
-                key={item.id}
-                data-aos="fade-up"
-                data-aos-delay={index * 60}
-                className={`flex items-start gap-4 py-5 ${index < col1.length - 1 ? "border-b border-[#e5e9ec]" : ""}`}
-              >
-                <Image
-                  src="/images/service/Battle Details.png"
-                  alt={item.title}
-                  width={240}
-                  height={150}
-                  className="h-[135px] w-[215px] max-[1100px]:w-[180px] max-[1100px]:h-[110px] max-[600px]:w-[130px] max-[600px]:h-[85px] shrink-0 rounded-xl object-cover shadow-md"
-                />
-                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-gradient-g1 text-xs font-black text-white">
-                  {item.id}
-                </span>
-                <div>
-                  <h3 className="m-0 text-[14px] font-black uppercase leading-snug text-[#081c2a]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#5c6b73]">
-                    {item.text}
-                  </p>
+          {columns.map((items, columnIndex) => (
+            <div
+              key={columnIndex}
+              className={
+                columnIndex === 0
+                  ? "flex flex-col border-r border-[#e5e9ec] pr-12 max-[1100px]:border-r-0 max-[1100px]:pr-0"
+                  : "flex flex-col pl-4 max-[1100px]:pl-0"
+              }
+            >
+              {items.map((item, index) => (
+                <div
+                  key={item.id}
+                  data-aos="fade-up"
+                  data-aos-delay={index * 60}
+                  className={`flex items-start gap-4 py-5 ${index < items.length - 1 ? "border-b border-[#e5e9ec]" : ""}`}
+                >
+                  <Image
+                    src={item.image}
+                    alt={item.title}
+                    width={240}
+                    height={150}
+                    className="h-[135px] w-[215px] max-[1100px]:h-[110px] max-[1100px]:w-[180px] max-[600px]:h-[85px] max-[600px]:w-[130px] shrink-0 rounded-xl object-cover shadow-md"
+                  />
+                  <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-gradient-g1 text-xs font-black text-white">
+                    {item.id}
+                  </span>
+                  <div>
+                    <h3 className="m-0 text-[13px] leading-snug font-black text-[#081c2a] uppercase">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs leading-relaxed font-medium text-[#5c6b73]">
+                      {item.text}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Right Column */}
-          <div className="flex flex-col pl-4 max-[1100px]:pl-0 max-[1100px]:mt-0">
-            {col2.map((item, index) => (
-              <div
-                key={item.id}
-                data-aos="fade-up"
-                data-aos-delay={index * 60}
-                className={`flex items-start gap-4 py-5 ${index < col2.length - 1 ? "border-b border-[#e5e9ec]" : ""}`}
-              >
-                <Image
-                  src="/images/service/Battle Details.png"
-                  alt={item.title}
-                  width={240}
-                  height={150}
-                  className="h-[135px] w-[215px] max-[1100px]:w-[180px] max-[1100px]:h-[110px] max-[600px]:w-[130px] max-[600px]:h-[85px] shrink-0 rounded-xl object-cover shadow-md"
-                />
-                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-gradient-g1 text-xs font-black text-white">
-                  {item.id}
-                </span>
-                <div>
-                  <h3 className="m-0 text-[13px] font-black uppercase leading-snug text-[#081c2a]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#5c6b73]">
-                    {item.text}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ))}
         </div>
       </div>
     </section>
   );
 }
-

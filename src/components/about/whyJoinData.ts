@@ -1,5 +1,6 @@
 export interface WhyJoinItem {
   id: number;
+  image: string;
   title: string;
   text: string;
 }
@@ -7,62 +8,62 @@ export interface WhyJoinItem {
 export const whyJoinItems: WhyJoinItem[] = [
   {
     id: 1,
-    title: "CONNECT WITH LOCAL ANGLERS",
-    text: "Meet fishing buddies near you, join trips, and build lasting friendships on and off the water.",
+    image: "/images/service/connect1.jpg",
+    title: "MEET LOCAL ANGLERS",
+    text: "Connect with people who share your passion for fishing and build lasting friendships.",
   },
   {
     id: 2,
-    title: "LEARN GEAR & TACKLE",
-    text: "Discover the best rods, reels, lures, rigs, and tackle setups for different species and conditions.",
+    image: "/images/service/gear2.jpg",
+    title: "LEARN FROM EXPERIENCED ANGLERS",
+    text: "Pick up tips, techniques, and real-world knowledge by fishing with others.",
   },
   {
     id: 3,
-    title: "IMPROVE YOUR FISHING KNOWLEDGE",
-    text: "Learn proven baits, techniques, and productive locations that get results.",
+    image: "/images/service/Discover3.jpg",
+    title: "DISCOVER BETTER GEAR & TACKLE",
+    text: "See what experienced anglers use and learn which setups work best.",
   },
   {
     id: 4,
-    title: "GAIN BOATING EXPERIENCE",
-    text: "Learn from experienced boat owners about vessel operation, maintenance, and repairs.",
+    image: "/images/service/Improve4.jpg",
+    title: "IMPROVE YOUR FISHING SKILLS",
+    text: "Learn proven baits, presentations, and techniques from people who fish regularly.",
   },
   {
     id: 5,
-    title: "BUILD CONFIDENCE BEHIND THE HELM",
-    text: "Gain hands-on experience safely operating different types of vessels.",
+    image: "/images/service/Build5.jpg",
+    title: "BUILD BOATING CONFIDENCE",
+    text: "Spend time on the water with experienced captains and learn safe boat handling, navigation, and on-the-water skills.",
   },
   {
     id: 6,
-    title: "MASTER MARINE ELECTRONICS",
-    text: "Learn how to use GPS, fish finders, depth finders, VHF radios, and other onboard electronics.",
+    image: "/images/service/Electronics6.jpg",
+    title: "LEARN MARINE ELECTRONICS",
+    text: "Discover how anglers use GPS, fish finders, chartplotters, VHF radios, weather forecasts, tide charts, and marine conditions to fish smarter and stay safer on the water.",
   },
   {
     id: 7,
-    title: "LEARN BOAT LAUNCHING & TRAILERING",
-    text: "Understand the proper and safe way to launch, load, retrieve, and trailer a boat.",
+    image: "/images/service/Launching7.jpg",
+    title: "MASTER BOAT LAUNCHING & LOADING",
+    text: "Learn proper launching, retrieving, and trailering techniques from experienced anglers.",
   },
   {
     id: 8,
-    title: "PRACTICE SAFE BOATING",
-    text: "Learn boating etiquette, navigation rules, and safe practices to protect yourself and others.",
+    image: "/images/service/Anchor8.jpg",
+    title: "ANCHOR LIKE A PRO",
+    text: "Learn effective anchoring, positioning, and retrieval techniques from experienced anglers.",
   },
   {
     id: 9,
-    title: "ANCHOR WITH CONFIDENCE",
-    text: "Pick up practical tips for anchoring, including anchor selection, proper scope, and safe retrieval.",
+    image: "/images/service/Discover9.jpg",
+    title: "DISCOVER NEW FISHING SPOTS",
+    text: "Explore new lakes, reefs, waterways, and hidden local favorites with the community.",
   },
   {
     id: 10,
-    title: "DISCOVER NEW FISHING TECHNIQUES",
-    text: "Learn effective methods for targeting freshwater and saltwater species year-round.",
-  },
-  {
-    id: 11,
-    title: "FISH MORE OFTEN",
-    text: "Never miss a day on the water because your usual fishing partner isn't available. Find local anglers who are ready to fish.",
-  },
-  {
-    id: 12,
-    title: "LEARN WEATHER & WATER CONDITIONS",
-    text: "Understand how tides, wind, weather, currents, moon phases, and water conditions affect fishing success and help you plan better trips.",
+    image: "/images/service/Fish10.jpg",
+    title: "NEVER FISH ALONE AGAIN",
+    text: "Find fishing buddies whenever your usual fishing partner isn't available.",
   },
 ];
