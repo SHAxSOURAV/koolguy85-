@@ -3,13 +3,16 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
-const launch = new Date("2026-09-08T12:00:00");
+const COUNTDOWN_DAYS = 30;
 
 export function CountdownBanner() {
-  const [left, setLeft] = useState({ days: 35, hours: 10, min: 24, sec: 55 });
+  const [left, setLeft] = useState({ days: COUNTDOWN_DAYS, hours: 0, min: 0, sec: 0 });
+
   useEffect(() => {
+    const launchTime = Date.now() + COUNTDOWN_DAYS * 24 * 60 * 60 * 1000;
+
     const tick = () => {
-      const d = Math.max(0, launch.getTime() - Date.now());
+      const d = Math.max(0, launchTime - Date.now());
       setLeft({
         days: Math.floor(d / 86400000),
         hours: Math.floor(d / 3600000) % 24,
@@ -21,11 +24,21 @@ export function CountdownBanner() {
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, []);
+
   return (
     <section className="bg-primary text-white">
-      <div className="container mx-auto flex min-h-[145px] items-center justify-between px-6 max-[1100px]:flex-col max-[1100px]:gap-5 max-[1100px]:py-8 max-[600px]:px-3.5" data-aos="fade-up">
+      <div
+        className="container mx-auto flex min-h-[145px] items-center justify-between px-6 max-[1100px]:flex-col max-[1100px]:gap-5 max-[1100px]:py-8 max-[600px]:px-3.5"
+        data-aos="fade-up"
+      >
         <div className="flex items-center gap-[22px] uppercase">
-          <Image src="/icon/calendar.svg" alt="Calendar" width={48} height={48} className="size-12 max-[600px]:size-10" />
+          <Image
+            src="/icon/calendar.svg"
+            alt="Calendar"
+            width={48}
+            height={48}
+            className="size-12 max-[600px]:size-10"
+          />
           <p className="text-xl leading-[1.5] font-extrabold max-[600px]:text-base">
             The ultimate fishing app is
             <br />
