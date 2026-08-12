@@ -10,7 +10,7 @@ export function Hero() {
         priority
         className="object-cover object-center max-[600px]:object-top"
       />
-      <div className="absolute inset-0 z-[5] bg-[linear-gradient(90deg,rgba(0,20,36,0.62)_0%,rgba(0,24,44,0.36)_45%,rgba(0,15,28,0.04)_80%)] max-[600px]:bg-[linear-gradient(180deg,rgba(0,24,42,0.78)_0%,rgba(0,24,42,0.48)_52%,rgba(0,18,32,0.12)_100%)]" />
+      <div className="absolute inset-0 z-[5] bg-[linear-gradient(90deg,rgba(0,20,36,0.68)_0%,rgba(0,24,44,0.48)_70%,rgba(0,15,28,0.08)_95%)] max-[600px]:bg-[linear-gradient(180deg,rgba(0,24,42,0.78)_0%,rgba(0,24,42,0.48)_52%,rgba(0,18,32,0.12)_100%)]" />
       <div className="container relative z-[10] mx-auto grid h-full grid-cols-[1.1fr_1fr] items-center px-6 max-[1100px]:grid-cols-1 max-[1100px]:gap-8 max-[600px]:px-4">
         <div className="z-[2] max-w-[560px]" data-aos="fade-right">
           <h1 className="m-0 text-[56px] font-black leading-none tracking-normal uppercase max-[1100px]:text-5xl max-[600px]:text-4xl">
@@ -39,9 +39,9 @@ export function Hero() {
             trip your best one yet.
           </p>
 
-          <div className="mt-4">
-            <p className="m-0  font-semibold text-[#9be72b]">Coming Soon......</p>
-            <div className="mt-5 flex items-center gap-3">
+          <div className="mt-5">
+            <p className="m-0 text-4xl font-bold text-[#7ec90f]">Coming Soon......</p>
+            <div className="mt-6 flex items-center gap-3">
               <a
                 href="https://www.apple.com/app-store/"
                 target="_blank"

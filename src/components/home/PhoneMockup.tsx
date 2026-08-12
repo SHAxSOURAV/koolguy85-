@@ -17,7 +17,7 @@ export function PhoneMockup({
 }) {
   const title =
     type === "map"
-      ? "LIVE MAPS"
+      ? " MAPS"
       : type === "fish"
         ? "FISH ID"
         : type === "buddy"

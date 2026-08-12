@@ -14,7 +14,7 @@ const apps = [
     color: "text-gradient-g1",
   },
   {
-    title: "Live Maps",
+    title: "Maps",
     text: "Real-time reports, hazards, and fish activity.",
     image: "/images/app-in-action/livemaps.png",
     color: "text-[#00aeef]",
