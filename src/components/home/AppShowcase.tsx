@@ -15,7 +15,7 @@ const apps = [
   },
   {
     title: "Maps",
-    text: "Real-time reports, hazards, and fish activity.",
+    text: "Real-time hazard reports & save fishing spots.",
     image: "/images/app-in-action/livemaps.png",
     color: "text-[#00aeef]",
   },

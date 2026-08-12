@@ -2,26 +2,26 @@ import Image from "next/image";
 
 const features = [
   {
+    title: "Social Feed",
+    text: "Share catches and connect with the community.",
+    icon: "/icon/socialfeed.svg",
+  },
+  {
     title: "Buddy Up",
     text: "Find local anglers and join fishing trips.",
     icon: "/icon/bodyup.svg",
     green: true,
   },
   {
-    title: "Social Feed",
-    text: "Share catches and connect with the community.",
-    icon: "/icon/socialfeed.svg",
-  },
-  {
     title: "Maps",
     text: "View live reports, hazards, and fishing activity.",
     icon: "/icon/livemaps.svg",
-    green: true,
   },
   {
     title: "Fish ID",
     text: "Identify fish instantly and view regulations.",
     icon: "/icon/fishid.svg",
+    green: true,
   },
 ];
 
