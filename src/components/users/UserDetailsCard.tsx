@@ -1,5 +1,4 @@
 import React from "react";
-import UserAvatar from "@/components/common/UserAvatar";
 import StatusBadge from "@/components/common/StatusBadge";
 import { UserStatus } from "@/types";
 
@@ -32,16 +31,7 @@ export default function UserDetailsCard({
         </h2>
       </div>
 
-      <div className="p-6 space-y-6">
-        <div className="flex items-center gap-4">
-          <UserAvatar 
-            name={name} 
-            size="lg" 
-            className="w-14 h-14 text-lg" 
-            src="https://img.freepik.com/free-photo/handsome-young-man-with-new-stylish-haircut_176420-19637.jpg"
-          />
-        </div>
-
+      <div className="p-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8 text-sm">
           <div>
             <span className="text-xs font-medium text-slate-400 block mb-0.5 ">Name</span>

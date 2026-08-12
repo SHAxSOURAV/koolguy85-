@@ -70,14 +70,14 @@ export default function ProfilePage() {
           <div className="flex gap-4">
             <div 
               onClick={() => setView("edit-profile")}
-              className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-white font-bold rounded-xl hover:opacity-90 transition-colors"
+              className="flex items-center cursor-pointer gap-2 px-6 py-3 bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-white font-bold rounded-xl hover:opacity-90 transition-colors"
             >
               <Image src="/update-profile.svg" alt="Edit Profile" width={16} height={16} className="w-4 h-4" />
               Update profile
             </div>
             <div 
               onClick={() => setView("edit-password")}
-              className="flex items-center gap-2 px-6 py-3 bg-[#ef4444] text-white font-bold rounded-xl hover:bg-[#ef4444]/90 transition-colors"
+              className="flex items-center cursor-pointer gap-2 px-6 py-3 bg-[#ef4444] text-white font-bold rounded-xl hover:bg-[#ef4444]/90 transition-colors"
             >
               <Image src="/update-pass.svg" alt="Edit Password" width={16} height={16} className="w-4 h-4" />
               Update password
@@ -104,21 +104,21 @@ export default function ProfilePage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <label className="text-slate-300 font-semibold block mb-2 text-xs">Full Name</label>
+                  <label className="text-slate-300 font-semibold block mb-2">Full Name</label>
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full h-11 px-4 rounded-xl bg-[#021424] border border-[#0a3452] text-white focus:border-primary-lime outline-none"
+                    className="w-full h-11 px-4 rounded-xl text-sm bg-[#021424] border border-[#0a3452] text-white focus:border-primary-lime outline-none"
                   />
                 </div>
                 <div>
-                  <label className="text-slate-300 font-semibold block mb-2 text-xs">Contact Phone / WhatsApp</label>
+                  <label className="text-slate-300 font-semibold block mb-2">Contact Phone / WhatsApp</label>
                   <input
                     type="text"
                     value={contactPhone}
                     onChange={(e) => setContactPhone(e.target.value)}
-                    className="w-full h-11 px-4 rounded-xl bg-[#021424] border border-[#0a3452] text-white focus:border-primary-lime outline-none"
+                    className="w-full h-11 px-4 rounded-xl text-sm bg-[#021424] border border-[#0a3452] text-white focus:border-primary-lime outline-none"
                   />
                 </div>
               </div>

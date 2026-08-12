@@ -4,6 +4,7 @@ export const MOCK_METRICS: MetricCardData[] = [
   { id: "total-users", title: "Total Users", value: 277, iconType: "users", valueColor: "#7ac925" },
   { id: "verified-anglers", title: "Verified Anglers", value: 112, iconType: "anglers", valueColor: "#7ac925" },
   { id: "pending-verify", title: "Pending Verify", value: 112, iconType: "pending", valueColor: "#ff5252" },
+  { id: "reports", title: "Reported Posts", value: 16, iconType: "reports", valueColor: "#ff5252" },
   { id: "help-support", title: "Help & support", value: 16, iconType: "support", valueColor: "#7ac925" },
 ];
 

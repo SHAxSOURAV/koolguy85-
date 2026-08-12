@@ -37,24 +37,25 @@ export default function AdvertisementPage() {
   };
 
   const columns: ColumnsType<AdvertisementItem> = [
-    { title: "Sl", dataIndex: "sl", key: "sl", render: (text) => <span className="font-bold text-white text-xs">{text}</span> },
+    { title: "Sl", dataIndex: "sl", key: "sl", align: "start", render: (text) => <span className="font-bold text-white text-xs">{text}</span> },
     {
       title: "Banner",
       dataIndex: "bannerUrl",
       key: "banner",
-      align: "center",
+      align: "start",
       render: (url) => (
-        <div className="w-14 h-9 rounded-lg border border-dark-borderLight overflow-hidden relative bg-[#09263e] mx-auto">
+        <div className="w-14 h-9 rounded-lg border border-dark-borderLight overflow-hidden relative bg-[#09263e]">
           <Image src={url} alt="Ad Banner" fill className="object-cover" />
         </div>
       ),
     },
-    { title: "Schedule", dataIndex: "schedule", key: "schedule", align: "center", render: (text) => <span className="text-slate-300 text-xs">{text}</span> },
-    { title: "Status", dataIndex: "status", key: "status", align: "center", render: (status) => renderStatusBadge(status) },
+    { title: "Schedule", dataIndex: "schedule", key: "schedule", align: "start", render: (text) => <span className="text-slate-300 text-xs">{text}</span> },
+    { title: "Status", dataIndex: "status", key: "status", align: "start", render: (status) => renderStatusBadge(status) },
     {
       title: "Actions",
       key: "actions",
-      align: "right",
+      align: "start",
+      width: 150,
       render: (_, record) => (
         <AdvertisementActionButtons advertisementId={record.id} onDelete={handleDeleteClick} />
       ),
@@ -79,7 +80,7 @@ export default function AdvertisementPage() {
               position: ["bottomCenter"],
               showSizeChanger: false,
             }}
-            className="w-full min-w-[650px]"
+            className="table-border-dividers w-full min-w-[650px]"
           />
         </div>
       </div>

@@ -57,21 +57,21 @@ export default function UserTripsTable() {
       title: "Date",
       dataIndex: "date",
       key: "date",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-slate-300 text-xs">{text}</span>,
     },
     {
       title: "Participants",
       dataIndex: "participants",
       key: "participants",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-slate-300 text-xs font-semibold">{text}</span>,
     },
     {
       title: "Status",
       dataIndex: "status",
       key: "status",
-      align: "center",
+      align: "start",
       render: (text) => (
         <span className="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-[#0c4728]/70 text-[#2ce67a] border border-[#16693d]">
           {text}
@@ -81,7 +81,7 @@ export default function UserTripsTable() {
     {
       title: "Actions",
       key: "actions",
-      align: "center",
+      align: "start",
       render: (_, record) => (
         <div className="flex items-center justify-center">
           <CustomButton

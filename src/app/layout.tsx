@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 import AntdProvider from "@/providers/AntdProvider";
+// @ts-ignore: side-effect import for global CSS
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Koolguy85 Admin Dashboard",
+  title: "Reel Circle Fishing",
   description: "Modern Admin Dashboard built with Next.js, TypeScript, Ant Design, and Tailwind CSS",
+  icons: {
+    icon: [{ url: "/favicon.ico?v=2", type: "image/x-icon" }],
+    shortcut: "/favicon.ico?v=2",
+  },
 };
 
 export default function RootLayout({

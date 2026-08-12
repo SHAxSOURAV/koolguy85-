@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import UserAvatar from "@/components/common/UserAvatar";
 import UserDetailsCard from "@/components/users/UserDetailsCard";
 import UserCommunityPostsTable from "@/components/users/UserCommunityPostsTable";
 import UserTripsTable from "@/components/users/UserTripsTable";
@@ -31,9 +32,16 @@ export default function UserDetailPage() {
           <span className="flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity">
             <Image src="/back-array.svg" alt="Back" width={32} height={32} className="w-8 h-8" />
           </span>
-          <span>User Details</span>
+          <span>Users</span>
         </button>
       </div>
+
+      <UserAvatar
+        name="Roberts Junior"
+        size="lg"
+        className="!h-20 !w-20 rounded-2xl text-lg"
+        src="https://img.freepik.com/free-photo/handsome-young-man-with-new-stylish-haircut_176420-19637.jpg"
+      />
 
       <UserDetailsCard
         name="Roberts Junior"

@@ -50,6 +50,7 @@ export default function UsersPage() {
       title: "User Name",
       dataIndex: "name",
       key: "name",
+      align: "start",
       render: (text, record) => (
         <Link href={`/users/${record.id}`} className="flex items-center gap-3 group">
           <UserAvatar name={record.name} size="sm" />
@@ -63,27 +64,28 @@ export default function UsersPage() {
       title: "Email",
       dataIndex: "email",
       key: "email",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-slate-300 text-xs">{text}</span>,
     },
     {
       title: "Joined On",
       dataIndex: "joinedOn",
       key: "joinedOn",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-[#94a3b8] text-xs">{text}</span>,
     },
     {
       title: "Status",
       dataIndex: "status",
       key: "status",
-      align: "center",
+      align: "start",
       render: (status) => <StatusBadge status={status} />,
     },
     {
       title: "Actions",
       key: "actions",
-      align: "right",
+      align: "start",
+      width: 110,
       render: (_, record) => (
         <UserActionButtons
           userId={record.id}
@@ -113,7 +115,7 @@ export default function UsersPage() {
               position: ["bottomCenter"],
               showSizeChanger: false,
             }}
-            className="w-full min-w-[650px]"
+            className="table-border-dividers w-full min-w-[650px]"
           />
         </div>
       </div>

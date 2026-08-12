@@ -16,6 +16,7 @@ export default function RecentUsersTable() {
       title: "User Name",
       dataIndex: "name",
       key: "name",
+      align: "start",
       render: (text, record) => (
         <Link href={`/users/${record.id}`} className="flex items-center gap-3 hover:text-primary-lime transition-colors">
           <UserAvatar name={record.name} size="sm" />
@@ -27,27 +28,28 @@ export default function RecentUsersTable() {
       title: "Email",
       dataIndex: "email",
       key: "email",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-slate-300 text-sm">{text}</span>,
     },
     {
       title: "Joined On",
       dataIndex: "joinedOn",
       key: "joinedOn",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-slate-400 text-sm">{text}</span>,
     },
     {
       title: "Status",
       dataIndex: "status",
       key: "status",
-      align: "center",
+      align: "start",
       render: (status) => <StatusBadge status={status} />,
     },
     {
       title: "Actions",
       key: "actions",
-      align: "right",
+      align: "start",
+      width: 110,
       render: (_, record) => <UserActionButtons userId={record.id} />,
     },
   ];
@@ -72,7 +74,7 @@ export default function RecentUsersTable() {
           dataSource={MOCK_RECENT_USERS}
           rowKey="id"
           pagination={false}
-          className="w-full min-w-[600px]"
+          className="table-border-dividers w-full min-w-[600px]"
         />
       </div>
     </div>

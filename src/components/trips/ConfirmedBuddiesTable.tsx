@@ -25,20 +25,20 @@ export default function ConfirmedBuddiesTable() {
       title: "Email",
       dataIndex: "email",
       key: "email",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-slate-300 text-xs">{text}</span>,
     },
     {
       title: "Joined On",
       dataIndex: "joinedOn",
       key: "joinedOn",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-slate-400 text-xs">{text}</span>,
     },
     {
       title: "Status",
       key: "status",
-      align: "center",
+      align: "start",
       render: () => (
         <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#0c4728]/80 text-[#2ce67a] border border-[#16693d]">
           Verified
@@ -48,7 +48,7 @@ export default function ConfirmedBuddiesTable() {
     {
       title: "Actions",
       key: "actions",
-      align: "right",
+      align: "start",
       render: (_, record) => <UserActionButtons userId={record.id} />,
     },
   ];

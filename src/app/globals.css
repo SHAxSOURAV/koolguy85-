@@ -60,6 +60,10 @@ body {
   background: #051f34 !important;
 }
 
+.table-border-dividers .ant-table-thead > tr > th:not(:last-child)::before {
+  background-color: #082842 !important;
+}
+
 .community-post-table .ant-table-thead > tr > th {
   padding: 18px 20px !important;
   color: #f1f5f9 !important;

@@ -52,6 +52,7 @@ export default function VerificationPage() {
       title: "User Name",
       dataIndex: "name",
       key: "name",
+      align: "start",
       render: (text, record) => (
         <Link href={`/verification/${record.id}`} className="flex items-center gap-3 group">
           <UserAvatar name={record.name} size="sm" />
@@ -63,27 +64,28 @@ export default function VerificationPage() {
       title: "Email",
       dataIndex: "email",
       key: "email",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-slate-300 text-xs">{text}</span>,
     },
     {
       title: "Submitted On",
       dataIndex: "submittedOn",
       key: "submittedOn",
-      align: "center",
+      align: "start",
       render: (text) => <span className="text-slate-300 text-xs">{text}</span>,
     },
     {
       title: "Status",
       dataIndex: "status",
       key: "status",
-      align: "center",
+      align: "start",
       render: (status) => <StatusBadge status={status} />,
     },
     {
       title: "Actions",
       key: "actions",
-      align: "right",
+      align: "start",
+      width: 150,
       render: (_, record) => (
         <VerificationActionButtons
           userId={record.id}
@@ -114,7 +116,7 @@ export default function VerificationPage() {
               position: ["bottomCenter"],
               showSizeChanger: false,
             }}
-            className="w-full min-w-[650px]"
+            className="table-border-dividers w-full min-w-[650px]"
           />
         </div>
       </div>

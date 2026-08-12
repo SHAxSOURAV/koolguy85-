@@ -64,7 +64,7 @@ export default function UserCommunityPostsTable() {
     { title: "Comments", dataIndex: "comments", key: "comments", width: 120, render: (value) => <span className="text-slate-200">{value}</span> },
     { title: "Posted On", dataIndex: "postedOn", key: "postedOn", width: 150, render: (value) => <span className="text-slate-200 whitespace-nowrap">{value}</span> },
     {
-      title: "Actions", key: "actions", width: 90, align: "center",
+      title: "Actions", key: "actions", width: 90, align: "start",
       render: (_, record) => (
         <CustomButton title="" href={`/posts/${record.id}`} variant="secondary"
           icon={<Image src="/eye.svg" alt="View Post" width={18} height={18} className="h-[18px] w-[18px]" />}

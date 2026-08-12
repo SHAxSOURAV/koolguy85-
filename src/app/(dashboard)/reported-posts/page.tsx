@@ -23,7 +23,7 @@ export default function ReportedPostsPage() {
 
   const columns: ColumnsType<ReportedPostItem> = [
     {
-      title: "Reported Post", key: "post", width: 330,
+      title: "Reported Post", key: "post", align: "start", width: 330,
       render: (_, record) => (
         <div className="flex items-center gap-3">
           <img src={record.image} alt="Reported post" className="h-12 w-16 rounded-lg object-cover shrink-0" />
@@ -32,7 +32,7 @@ export default function ReportedPostsPage() {
       ),
     },
     {
-      title: "Reported By", dataIndex: "reportedBy", key: "reportedBy", width: 210,
+      title: "Reported By", dataIndex: "reportedBy", key: "reportedBy", align: "start", width: 210,
       render: (name) => <div className="flex items-center gap-3"><UserAvatar name={name} size="sm" /><span className="text-sm text-white whitespace-nowrap">{name}</span></div>,
     },
     { title: "Report Type", dataIndex: "reportType", key: "reportType", width: 160, render: (value) => <span className="text-xs text-slate-300">{value}</span> },
@@ -42,9 +42,9 @@ export default function ReportedPostsPage() {
       render: (value) => <ReportBadge status={value} />,
     },
     {
-      title: "Actions", key: "actions", align: "center", width: 80,
+      title: "Actions", key: "actions", align: "start", width: 80,
       render: (_, record) => (
-        <Link href={`/reported-posts/${record.id}`} title="View report details" className="table-eye-action mx-auto flex h-9 w-9 items-center justify-center text-primary-lime">
+        <Link href={`/reported-posts/${record.id}`} title="View report details" className="table-eye-action flex h-9 w-9 items-center justify-center text-primary-lime">
           <Image src="/eye.svg" alt="View Report" width={17} height={17} />
         </Link>
       ),
@@ -66,7 +66,7 @@ export default function ReportedPostsPage() {
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-dark-borderLight bg-dark-card">
-        <Table columns={columns} dataSource={rows} rowKey="id" pagination={{ pageSize: 9, showSizeChanger: false, position: ["bottomCenter"] }} className="community-post-table min-w-[980px]" />
+        <Table columns={columns} dataSource={rows} rowKey="id" pagination={{ pageSize: 9, showSizeChanger: false, position: ["bottomCenter"] }} className="community-post-table table-border-dividers min-w-[980px]" />
       </div>
     </div>
   );

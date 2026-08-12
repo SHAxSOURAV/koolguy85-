@@ -5,17 +5,22 @@ import {
   ClipboardCheckIcon,
   HourglassIcon,
   HelpSquareIcon,
+  ReportIcon,
 } from "@/components/icons/MetricIcons";
 
 export default function StatCard({ data }: { data: MetricCardData }) {
   const renderIcon = () => {
-    switch (data.iconType) {
+    const iconType = data.iconType as string;
+
+    switch (iconType) {
       case "users":
         return <UserSquareIcon className="w-5 h-5 text-primary-lime" />;
-      case "anglers":
+      case "anglers": 
         return <ClipboardCheckIcon className="w-5 h-5 text-primary-lime" />;
       case "pending":
         return <HourglassIcon className="w-5 h-5 text-[#ff5252]" />;
+      case "reports":
+          return <ReportIcon className="w-5 h-5 text-[#ff5252]" />;
       case "support":
         return <HelpSquareIcon className="w-5 h-5 text-primary-lime" />;
     }
