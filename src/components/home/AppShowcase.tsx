@@ -50,7 +50,7 @@ export function AppShowcase() {
               <h3 className={`m-0 text-xl font-black uppercase tracking-wide ${app.color}`}>
                 {app.title}
               </h3>
-              <p className="mt-2 mb-4 min-h-[42px] text-sm font-semibold leading-snug text-[#4a5568]">
+              <p className="mt-2 max-w-[245px] mb-4 text-[16px] leading-[1.25] font-bold text-[#4a5568]">
                 {app.text}
               </p>
               <div className="relative w-full flex justify-center mt-auto ">
