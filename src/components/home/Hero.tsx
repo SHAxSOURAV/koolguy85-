@@ -1,5 +1,4 @@
 import Image from "next/image";
-import { CustomButton } from "@/components/ui/CustomButton";
 
 export function Hero() {
   return (
@@ -40,19 +39,24 @@ export function Hero() {
             trip your best one yet.
           </p>
 
-          <div className="mt-7 flex items-center gap-4 max-[600px]:flex-wrap">
-            <CustomButton
-              variant="gradient"
-              icon={<Image src="/icon/calendar.svg" alt="" width={18} height={18} />}
-            >
-              Coming Soon
-            </CustomButton>
-            <CustomButton
-              variant="secondary"
-              icon={<Image src="/icon/play.svg" alt="" width={16} height={16} />}
-            >
-              See The App
-            </CustomButton>
+          <div className="mt-4">
+            <p className="m-0  font-semibold text-[#9be72b]">Coming Soon......</p>
+            <div className="mt-5 flex items-center gap-3">
+              <div className="flex h-12 min-w-[142px] items-center gap-2 rounded-lg border border-white/35 bg-black px-3 text-white">
+                <Image src="/icon/app-store.svg" alt="" width={28} height={28} />
+                <span className="leading-none">
+                  <small className="block text-[8px] font-medium">Download on the</small>
+                  <strong className="mt-1 block text-sm font-semibold">App Store</strong>
+                </span>
+              </div>
+              <div className="flex h-12 min-w-[142px] items-center gap-2 rounded-lg border border-white/35 bg-black px-3 text-white">
+                <Image src="/icon/play-store.svg" alt="" width={28} height={28} />
+                <span className="leading-none">
+                  <small className="block text-[8px] font-medium uppercase">Get it on</small>
+                  <strong className="mt-1 block text-sm font-semibold">Google Play</strong>
+                </span>
+              </div>
+            </div>
           </div>
 
           <p className="mt-8 flex items-center gap-2.5 text-sm font-semibold text-[#c4d0d6]">
@@ -76,4 +80,3 @@ export function Hero() {
     </section>
   );
 }
-

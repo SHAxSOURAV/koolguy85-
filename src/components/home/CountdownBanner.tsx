@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
-const COUNTDOWN_DAYS = 30;
+const COUNTDOWN_DAYS = 35;
 
 export function CountdownBanner() {
   const [left, setLeft] = useState({ days: COUNTDOWN_DAYS, hours: 0, min: 0, sec: 0 });
