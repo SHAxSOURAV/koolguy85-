@@ -31,7 +31,7 @@ export function FeatureStrip() {
       <div className="container mx-auto grid min-h-[220px] grid-cols-4 items-center px-6 max-[1100px]:grid-cols-2 max-[600px]:grid-cols-1 max-[600px]:px-3.5">
         {features.map(({ title, text, icon, green }, index) => (
           <article
-            className={`flex min-h-40 flex-col items-center justify-center border-[#466076] px-[34px] text-center max-[1100px]:border-b max-[600px]:min-h-[180px] max-[600px]:border-r-0 ${index < features.length - 1 ? "border-r" : "border-r-0"}`}
+            className={`flex min-h-40 flex-col items-center justify-center border-[#466076] px-[34px] text-center max-[1100px]:border-b max-[600px]:min-h-[180px] max-[600px]:border-r-0 ${index < features.length - 1 ? "border-r" : "border-r-0"} ${index % 2 === 1 ? "max-[1100px]:border-r-0" : ""}`}
             key={title}
           >
             <div
@@ -47,4 +47,3 @@ export function FeatureStrip() {
     </section>
   );
 }
-
