@@ -42,20 +42,32 @@ export function Hero() {
           <div className="mt-4">
             <p className="m-0  font-semibold text-[#9be72b]">Coming Soon......</p>
             <div className="mt-5 flex items-center gap-3">
-              <div className="flex h-12 min-w-[142px] items-center gap-2 rounded-lg border border-white/35 bg-black px-3 text-white">
+              <a
+                href="https://www.apple.com/app-store/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Download ReelCircle Fishing on the App Store"
+                className="flex h-12 min-w-[142px] items-center gap-2 rounded-lg border border-white/35 bg-black px-3 text-white transition-transform hover:-translate-y-0.5"
+              >
                 <Image src="/icon/app-store.svg" alt="" width={28} height={28} />
                 <span className="leading-none">
                   <small className="block text-[8px] font-medium">Download on the</small>
                   <strong className="mt-1 block text-sm font-semibold">App Store</strong>
                 </span>
-              </div>
-              <div className="flex h-12 min-w-[142px] items-center gap-2 rounded-lg border border-white/35 bg-black px-3 text-white">
+              </a>
+              <a
+                href="https://play.google.com/store"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Get ReelCircle Fishing on Google Play"
+                className="flex h-12 min-w-[142px] items-center gap-2 rounded-lg border border-white/35 bg-black px-3 text-white transition-transform hover:-translate-y-0.5"
+              >
                 <Image src="/icon/play-store.svg" alt="" width={28} height={28} />
                 <span className="leading-none">
                   <small className="block text-[8px] font-medium uppercase">Get it on</small>
                   <strong className="mt-1 block text-sm font-semibold">Google Play</strong>
                 </span>
-              </div>
+              </a>
             </div>
           </div>
 
