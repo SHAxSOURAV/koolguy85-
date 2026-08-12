@@ -14,7 +14,7 @@ const features = [
   },
   {
     title: "Maps",
-    text: "View live reports, hazards, and fishing activity.",
+    text: "Live reports, location alerts, saved spots, and easy sharing.",
     icon: "/icon/livemaps.svg",
   },
   {
