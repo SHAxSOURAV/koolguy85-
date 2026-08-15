@@ -10,7 +10,7 @@ export function AboutSection() {
         priority
         className="object-cover object-center"
       />
-      <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,20,36,0.72)_0%,rgba(0,24,44,0.48)_45%,rgba(0,15,28,0.08)_85%)] max-[600px]:bg-[linear-gradient(180deg,rgba(0,24,42,0.85)_0%,rgba(0,24,42,0.60)_60%,rgba(0,18,32,0.20)_100%)]" />
+      <div className="absolute inset-0 z-[5] bg-[linear-gradient(90deg,rgba(0,18,32,0.84)_0%,rgba(0,21,39,0.68)_70%,rgba(0,13,25,0.3)_95%)] max-[600px]:bg-[linear-gradient(180deg,rgba(0,21,38,0.9)_0%,rgba(0,21,38,0.67)_52%,rgba(0,15,28,0.3)_100%)]" />
 
       <div className="container relative z-10 mx-auto px-6 max-[600px]:px-4">
         <div className="max-w-[620px]">
@@ -45,5 +45,3 @@ export function AboutSection() {
     </section>
   );
 }
-
-

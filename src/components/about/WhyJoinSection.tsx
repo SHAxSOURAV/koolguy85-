@@ -8,20 +8,22 @@ export function WhyJoinSection() {
     <section className="bg-white py-16 text-[#0e2433] max-[600px]:py-10">
       <div className="container mx-auto px-6 max-[600px]:px-4">
         <div className="mb-12 text-center" data-aos="fade-up">
-          <div className="mb-2 flex items-center justify-center gap-3">
-            <span className="h-[2px] w-12 bg-gradient-g1" />
-            <span className="text-xs font-black tracking-widest text-gradient-g1 uppercase">
+          <div className="mb-4 flex items-center justify-center gap-3.5">
+            <span className="h-[2px] w-[76px] bg-gradient-g1 max-[600px]:w-12" />
+            <span className="text-lg leading-none font-bold text-gradient-g1 uppercase max-[600px]:text-sm">
               WHY JOIN
             </span>
-            <span className="h-[2px] w-12 bg-gradient-g1" />
+            <span className="h-[2px] w-[76px] bg-gradient-g1 max-[600px]:w-12" />
           </div>
-          <h2 className="m-0 text-5xl font-black uppercase tracking-tight max-[600px]:text-3xl">
+          <h2 className="m-0 text-5xl leading-none font-black uppercase tracking-tight max-[600px]:text-4xl">
             <span className="text-[#00aeef]">REEL</span>
             <span className="text-gradient-g1">CIRCLE?</span>
           </h2>
-          <p className="mt-3 mx-auto max-w-xl text-sm font-semibold text-[#5c6b73]">
-            Join a growing community of anglers who help each other share knowledge, and make
-            every fishing trip better
+          <p className="mt-4 text-lg leading-tight font-bold text-black max-[600px]:text-base">
+            More Than an App. It&rsquo;s a Community.
+          </p>
+          <p className="mx-auto mt-2 max-w-[520px] text-lg leading-snug font-medium text-[#171717]">
+            Connect with experienced anglers, share knowledge, and learn through hands - on fishing experiences while building lasting friendships.
           </p>
         </div>
 
@@ -56,7 +58,7 @@ export function WhyJoinSection() {
                     <h3 className="m-0 text-[13px] leading-snug font-black text-[#081c2a] uppercase">
                       {item.title}
                     </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed font-medium text-[#5c6b73]">
+                    <p className="mt-1.5 text-md leading-relaxed font-medium text-[#5c6b73]">
                       {item.text}
                     </p>
                   </div>
