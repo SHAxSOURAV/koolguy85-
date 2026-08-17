@@ -34,9 +34,8 @@ export function Hero() {
             </span>
           </div>
 
-          <p className="mt-5 max-w-[460px] text-base leading-relaxed text-[#d4dce0] max-[600px]:text-sm">
-            ReelCircle Fishing connects anglers, builds fishing buddies, and helps you make every
-            trip your best one yet.
+          <p className="mt-5 max-w-[400px] text-base leading-relaxed text-[#d4dce0] max-[600px]:text-sm">
+            Connect with local anglers, join fishing trips, and explore new waters.
           </p>
 
           <div className="mt-5">

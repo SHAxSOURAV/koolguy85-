@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { ShieldAlert } from "lucide-react";
 import { whyJoinItems } from "./whyJoinData";
 
 export function WhyJoinSection() {
@@ -27,13 +28,17 @@ export function WhyJoinSection() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-12 max-[1100px]:grid-cols-1">
+        <div className="relative grid grid-cols-2 gap-x-12 max-[1100px]:grid-cols-1">
+          <span
+            aria-hidden="true"
+            className="absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-[#e5e9ec] max-[1100px]:hidden"
+          />
           {columns.map((items, columnIndex) => (
             <div
               key={columnIndex}
               className={
                 columnIndex === 0
-                  ? "flex flex-col border-r border-[#e5e9ec] pr-12 max-[1100px]:border-r-0 max-[1100px]:pr-0"
+                  ? "flex flex-col pr-12 max-[1100px]:pr-0"
                   : "flex flex-col pl-4 max-[1100px]:pl-0"
               }
             >
@@ -66,6 +71,20 @@ export function WhyJoinSection() {
               ))}
             </div>
           ))}
+        </div>
+
+        <div
+          className="mx-auto mt-10 flex max-w-[680px] flex-col items-center text-center"
+          data-aos="fade-up"
+        >
+          <span className="flex size-8 items-center justify-center rounded-lg bg-[#fff1d8] text-[#f5a000]">
+            <ShieldAlert size={18} strokeWidth={1.8} aria-hidden="true" />
+          </span>
+          <p className="mt-2 text-[13px] leading-[1.25] font-medium text-[#171717] max-[600px]:text-xs">
+            Knowledge and experience are shared by members of the REEL CIRCLE community
+            <br className="max-[600px]:hidden" /> through fishing trips, conversations, and time
+            on the water.
+          </p>
         </div>
       </div>
     </section>

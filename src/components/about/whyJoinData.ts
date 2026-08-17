@@ -16,7 +16,7 @@ export const whyJoinItems: WhyJoinItem[] = [
     id: 2,
     image: "/images/service/gear2.jpg",
     title: "LEARN FROM EXPERIENCED ANGLERS",
-    text: "Pick up tips, techniques, and hands- on fishing knowledge by fishing with others.",
+    text: "Pick up tips, techniques, and real-world knowledge by fishing with others.",
   },
   {
     id: 3,
@@ -46,7 +46,7 @@ export const whyJoinItems: WhyJoinItem[] = [
     id: 7,
     image: "/images/service/Launching7.jpg",
     title: "MASTER BOAT LAUNCHING & LOADING",
-    text: "Learn proper launching, retrieving, and trailering techniques from experienced anglers.",
+    text: "Learn proper launching, retrieving. and trailering techniques from experienced anglers.",
   },
   {
     id: 8,
