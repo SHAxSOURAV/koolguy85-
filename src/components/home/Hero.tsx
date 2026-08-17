@@ -39,7 +39,7 @@ export function Hero() {
           </p>
 
           <div className="mt-5">
-            <p className="m-0 text-4xl font-bold text-[#7ec90f]">Coming Soon......</p>
+            <p className="m-0 text-4xl font-bold text-[#7ec90f]">Coming Soon</p>
             <div className="mt-6 flex items-center gap-3">
               <a
                 href="https://www.apple.com/app-store/"
