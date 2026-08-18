@@ -10,21 +10,21 @@ export function SiteFooter() {
         <div className="flex gap-3.5" aria-label="Social links">
           <a
             className="grid size-[39px] place-items-center rounded-[10px] bg-[#243208]"
-            href="#"
+            href="https://www.facebook.com/ReelCircleFishingFL"
             aria-label="Facebook"
           >
             <Image src="/icon/facebook.svg" alt="Facebook" width={18} height={18} />
           </a>
           <a
             className="grid size-[39px] place-items-center rounded-[10px] bg-[#243208]"
-            href="#"
+            href="https://www.instagram.com/reelcirclefishing/"
             aria-label="Instagram"
           >
             <Image src="/icon/instagram.svg" alt="Instagram" width={18} height={18} />
           </a>
           <a
             className="grid size-[39px] place-items-center rounded-[10px] bg-[#243208]"
-            href="#"
+            href="https://www.youtube.com/@ReelCircleFishing/shorts"
             aria-label="YouTube"
           >
             <Image src="/icon/youtube.svg" alt="YouTube" width={18} height={18} />
