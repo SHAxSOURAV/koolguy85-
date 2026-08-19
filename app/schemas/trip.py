@@ -35,6 +35,7 @@ class TripJoinRequestListResponse(BaseModel):
     total: int = Field(0, description="Total join requests count")
     page: int = Field(1, description="Current page number")
     size: int = Field(10, description="Page size")
+    offset: int = Field(0, description="Pagination offset")
     has_more: bool = Field(False, description="Whether more requests exist")
 
 
@@ -43,6 +44,7 @@ class TripMemberListResponse(BaseModel):
     total: int = Field(0, description="Total confirmed member count")
     page: int = Field(1, description="Current page number")
     size: int = Field(10, description="Page size")
+    offset: int = Field(0, description="Pagination offset")
     has_more: bool = Field(False, description="Whether more members exist")
 
 
@@ -181,6 +183,7 @@ class TripReviewListResponse(BaseModel):
     average_rating: float = Field(0.0, description="Overall average star rating of trip")
     page: int = Field(1, description="Current page number")
     size: int = Field(10, description="Page size")
+    offset: int = Field(0, description="Pagination offset")
     has_more: bool = Field(False, description="Whether more reviews exist")
 
 
@@ -201,6 +204,7 @@ class TripListResponse(BaseModel):
     total: int = Field(0, description="Total trip count")
     page: int = Field(1, description="Current page number")
     size: int = Field(10, description="Page size")
+    offset: int = Field(0, description="Pagination offset")
     has_more: bool = Field(False, description="Whether more trips exist on subsequent pages")
 
     model_config = ConfigDict(
@@ -210,6 +214,7 @@ class TripListResponse(BaseModel):
                 "total": 0,
                 "page": 1,
                 "size": 10,
+                "offset": 0,
                 "has_more": False
             }
         }

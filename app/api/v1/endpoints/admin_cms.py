@@ -215,10 +215,16 @@ async def admin_get_support_tickets(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_admin: dict = Depends(get_current_admin_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await cms_service.get_support_tickets(db=db, page=page, size=size)
+    result = await cms_service.get_support_tickets(
+        db=db,
+        page=page,
+        size=size,
+        offset=offset,
+    )
     return SupportTicketListResponse(**result)
 
 

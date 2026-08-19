@@ -30,6 +30,7 @@ async def search_users(
     q: Optional[str] = Query(None, description="Search term for full_name or username"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -39,6 +40,7 @@ async def search_users(
         query=q,
         page=page,
         size=size,
+        offset=offset,
     )
     return UserSearchListResponse(**result)
 
@@ -80,6 +82,7 @@ async def get_conversations(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -88,6 +91,7 @@ async def get_conversations(
         user=current_user,
         page=page,
         size=size,
+        offset=offset,
     )
     return ConversationListResponse(**result)
 
@@ -104,6 +108,7 @@ async def get_messages(
     other_user_id: str,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -113,6 +118,7 @@ async def get_messages(
         other_user_id=other_user_id,
         page=page,
         size=size,
+        offset=offset,
     )
     return MessageListResponse(**result)
 

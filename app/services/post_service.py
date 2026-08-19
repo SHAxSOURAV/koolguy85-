@@ -184,6 +184,7 @@ class PostService:
         current_user: Optional[dict] = None,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
         feed_type: str = "community",
         city: Optional[str] = None,
         hashtag: Optional[str] = None,
@@ -202,20 +203,27 @@ class PostService:
         current_user_id = str(current_user["_id"]) if current_user else None
         blocked_ids: List[str] = []
 
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
         if current_user_id:
             blocked_ids = await community_service.get_blocked_user_ids(db, current_user_id)
 
         # Handle feed_type: 'following' vs 'community'
         if feed_type == "following":
             if not current_user_id:
-                return {"items": [], "total": 0, "page": page, "size": size, "has_more": False}
+                return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
 
             cursor = follows_col.find({"follower_id": current_user_id})
             following_ids = [doc["following_id"] async for doc in cursor]
 
             allowed_following_ids = [uid for uid in following_ids if uid not in blocked_ids]
             if not allowed_following_ids:
-                return {"items": [], "total": 0, "page": page, "size": size, "has_more": False}
+                return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
 
             query["user_id"] = {"$in": allowed_following_ids}
         else:
@@ -227,10 +235,10 @@ class PostService:
         if user_id:
             uid = user_id.strip()
             if current_user_id and uid in blocked_ids:
-                return {"items": [], "total": 0, "page": page, "size": size, "has_more": False}
+                return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
             if feed_type == "following" and "user_id" in query and isinstance(query["user_id"], dict) and "$in" in query["user_id"]:
                 if uid not in query["user_id"]["$in"]:
-                    return {"items": [], "total": 0, "page": page, "size": size, "has_more": False}
+                    return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
             query["user_id"] = uid
 
         if city:
@@ -246,7 +254,7 @@ class PostService:
                     target_hashtag = t
                     break
             if not target_hashtag:
-                return {"items": [], "total": 0, "page": page, "size": size, "has_more": False}
+                return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
         elif hashtag and hashtag.strip():
             h_str = hashtag.strip()
             if len(h_str) == 24 and all(c in "0123456789abcdefABCDEF" for c in h_str):
@@ -282,7 +290,6 @@ class PostService:
                 query.update(search_clause)
 
         total = await posts_col.count_documents(query)
-        skip = (page - 1) * size
 
         cursor = posts_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -312,6 +319,7 @@ class PostService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 

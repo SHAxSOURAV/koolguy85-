@@ -44,6 +44,7 @@ class AdminNotificationListResponse(BaseModel):
     total: int
     page: int
     size: int
+    offset: int = 0
     unread_count: int
     has_more: bool
 
@@ -54,6 +55,7 @@ class AdminNotificationListResponse(BaseModel):
                 "total": 0,
                 "page": 1,
                 "size": 10,
+                "offset": 0,
                 "unread_count": 0,
                 "has_more": False
             }

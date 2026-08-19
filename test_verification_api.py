@@ -88,9 +88,13 @@ async def run_tests():
         print("[OK] 5. GET /api/v1/verifications/me verified.")
 
         # 7. Admin GET /api/v1/admin/verifications (Paginated with mapped user details)
+        await asyncio.sleep(1.05)
         admin_list = await client.get("/api/v1/admin/verifications?status=pending_admin_approval", headers=admin_headers)
         assert admin_list.status_code == 200
-        items = admin_list.json()["items"]
+        admin_json = admin_list.json()
+        assert "offset" in admin_json
+        assert "has_more" in admin_json
+        items = admin_json["items"]
         matching = [item for item in items if item["id"] == verification_id]
         assert len(matching) == 1
         assert matching[0]["user_details"]["full_name"] == "Verification User"
@@ -98,12 +102,14 @@ async def run_tests():
         print("[OK] 6. Admin GET /api/v1/admin/verifications verified with mapped user profile details.")
 
         # 8. Admin GET single verification by ID
+        await asyncio.sleep(1.05)
         admin_single = await client.get(f"/api/v1/admin/verifications/{verification_id}", headers=admin_headers)
         assert admin_single.status_code == 200
         assert admin_single.json()["user_details"]["username"] == f"@v_user_{timestamp}"
         print("[OK] 7. Admin GET /api/v1/admin/verifications/{id} verified.")
 
         # 9. Admin Approve Verification (PATCH /api/v1/admin/verifications/{id}/status)
+        await asyncio.sleep(1.05)
         approve_res = await client.patch(
             f"/api/v1/admin/verifications/{verification_id}/status",
             headers=admin_headers,
@@ -114,12 +120,14 @@ async def run_tests():
         print("[OK] 8. Admin approved identity verification request.")
 
         # 10. Verify GET /api/v1/auth/me now returns is_identity_verified = True
+        await asyncio.sleep(1.05)
         me_after_approve = await client.get("/api/v1/auth/me", headers=user_headers)
         assert me_after_approve.status_code == 200
         assert me_after_approve.json()["is_identity_verified"] is True
         print("[OK] 9. GET /api/v1/auth/me returns is_identity_verified = True!")
 
         # 11. Admin Reject Verification Test
+        await asyncio.sleep(1.05)
         reject_res = await client.patch(
             f"/api/v1/admin/verifications/{verification_id}/status",
             headers=admin_headers,
@@ -129,6 +137,7 @@ async def run_tests():
         assert reject_res.json()["status"] == "rejected"
         assert reject_res.json()["rejection_reason"] == "Selfie image blurry. Please re-upload."
 
+        await asyncio.sleep(1.05)
         me_after_reject = await client.get("/api/v1/auth/me", headers=user_headers)
         assert me_after_reject.json()["is_identity_verified"] is False
         print("[OK] 10. Admin rejection & status reset verified.")

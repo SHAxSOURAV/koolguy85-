@@ -88,6 +88,8 @@ async def run_tests():
         assert bbox_res.status_code == 200
         bbox_data = bbox_res.json()
         assert bbox_data["total"] >= 1
+        assert "offset" in bbox_data
+        assert "has_more" in bbox_data
         assert bbox_data["items"][0]["title"] == "Police Speed Check Ahead"
         print("[OK] 4. GET /api/v1/maps/pins bounding box query verified.")
 
@@ -114,6 +116,8 @@ async def run_tests():
         assert saved_list_res.status_code == 200
         sl_data = saved_list_res.json()
         assert sl_data["total"] >= 1
+        assert "offset" in sl_data
+        assert "has_more" in sl_data
         assert sl_data["items"][0]["location_name"] == "Hidden Gem Bass Hole"
         print("[OK] 6. GET /api/v1/maps/saved-locations verified.")
 

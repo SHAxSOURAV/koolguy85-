@@ -97,6 +97,8 @@ async def run_tests():
         notif_json = notif_res.json()
 
         assert notif_json["total"] >= 1
+        assert "offset" in notif_json
+        assert "has_more" in notif_json
         found_notif = None
         for item in notif_json["items"]:
             if item.get("user_id") == str(user_doc["_id"]):

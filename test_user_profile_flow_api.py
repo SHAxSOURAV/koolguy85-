@@ -104,6 +104,8 @@ async def run_tests():
         assert get_posts_res.status_code == 200, f"Get posts failed: {get_posts_res.text}"
         gp_json = get_posts_res.json()
         assert gp_json["total"] >= 1
+        assert "offset" in gp_json
+        assert "has_more" in gp_json
         first_item = gp_json["items"][0]
         assert "reaction_count" in first_item
         assert "top_3_reactions" in first_item

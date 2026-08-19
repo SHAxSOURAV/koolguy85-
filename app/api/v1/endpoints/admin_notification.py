@@ -17,13 +17,14 @@ router = APIRouter(prefix="/admin/notifications", tags=["Admin Notifications"])
     "",
     response_model=AdminNotificationListResponse,
     summary="Get Admin Notifications (Paginated)",
-    description="Retrieve paginated list of admin notifications with total, page, size, unread_count, and has_more. Admin access required.",
+    description="Retrieve paginated list of admin notifications with total, page, size, offset, unread_count, and has_more. Admin access required.",
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def get_admin_notifications(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     is_read: Optional[bool] = Query(None, description="Optional filter by read status (true/false)"),
     current_admin: dict = Depends(get_current_admin_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
@@ -32,6 +33,7 @@ async def get_admin_notifications(
         db=db,
         page=page,
         size=size,
+        offset=offset,
         is_read=is_read,
     )
     return AdminNotificationListResponse(**result)

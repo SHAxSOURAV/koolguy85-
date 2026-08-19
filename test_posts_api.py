@@ -120,6 +120,10 @@ async def run_tests():
         city_filter_res = await client.get("/api/v1/posts?city=Mohakhali", headers=headers_1)
         assert city_filter_res.status_code == 200
         assert city_filter_res.json()["total"] >= 1
+        assert "offset" in city_filter_res.json()
+        assert "has_more" in city_filter_res.json()
+
+        await asyncio.sleep(1.05)
 
         tag_filter_res = await client.get("/api/v1/posts?hashtag=%23sunset", headers=headers_1)
         assert tag_filter_res.status_code == 200
@@ -129,8 +133,8 @@ async def run_tests():
         await asyncio.sleep(1.05)
 
         # 6. Get Single Post by ID (Views Count Incremented)
-        get_post_res = await client.get(f"/api/v1/posts/{post_id}")
-        assert get_post_res.status_code == 200
+        get_post_res = await client.get(f"/api/v1/posts/{post_id}", headers=headers_1)
+        assert get_post_res.status_code == 200, f"Expected 200, got {get_post_res.status_code}: {get_post_res.text}"
         assert get_post_res.json()["views_count"] == 1
         print("[OK] 4. Get Single Post by ID Passed (views_count = 1).")
 
@@ -183,7 +187,7 @@ async def run_tests():
 
         # Verify deletion
         await asyncio.sleep(1.05)
-        not_found_res = await client.get(f"/api/v1/posts/{post_id}")
+        not_found_res = await client.get(f"/api/v1/posts/{post_id}", headers=headers_1)
         assert not_found_res.status_code == 404, f"Expected 404 for deleted post, got {not_found_res.status_code}: {not_found_res.text}"
         print("[OK] 7. Delete Community Post Passed.")
 

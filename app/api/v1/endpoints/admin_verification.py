@@ -27,6 +27,7 @@ async def get_admin_verifications(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     status_filter: Optional[VerificationStatus] = Query(None, alias="status", description="Optional status filter: draft, pending_admin_approval, approved, rejected"),
     admin_user: dict = Depends(get_current_admin_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
@@ -35,6 +36,7 @@ async def get_admin_verifications(
         db=db,
         page=page,
         size=size,
+        offset=offset,
         status_filter=status_filter,
     )
     return VerificationListResponse(**result)

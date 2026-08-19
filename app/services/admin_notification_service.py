@@ -61,7 +61,28 @@ class AdminNotificationService:
         except Exception as e:
             print(f"[Warning] Failed to send OneSignal admin push notification: {str(e)}")
 
-        return format_notification_doc(notif_dict)
+        formatted = format_notification_doc(notif_dict)
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.broadcast_to_room(
+                {
+                    "event": "new_admin_notification",
+                    "notification": {
+                        "id": formatted["id"],
+                        "type": formatted.get("type"),
+                        "title": formatted.get("title"),
+                        "message": formatted.get("message"),
+                        "user_id": formatted.get("user_id"),
+                        "is_read": formatted.get("is_read", False),
+                        "created_at": formatted.get("created_at").isoformat() if formatted.get("created_at") else None,
+                    }
+                },
+                "admin_notifications",
+            )
+        except Exception:
+            pass
+
+        return formatted
 
     async def create_verification_submitted_notification(
         self,
@@ -101,13 +122,35 @@ class AdminNotificationService:
         except Exception as e:
             print(f"[Warning] Failed to send OneSignal admin push notification: {str(e)}")
 
-        return format_notification_doc(notif_dict)
+        formatted = format_notification_doc(notif_dict)
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.broadcast_to_room(
+                {
+                    "event": "new_admin_notification",
+                    "notification": {
+                        "id": formatted["id"],
+                        "type": formatted.get("type"),
+                        "title": formatted.get("title"),
+                        "message": formatted.get("message"),
+                        "user_id": formatted.get("user_id"),
+                        "is_read": formatted.get("is_read", False),
+                        "created_at": formatted.get("created_at").isoformat() if formatted.get("created_at") else None,
+                    }
+                },
+                "admin_notifications",
+            )
+        except Exception:
+            pass
+
+        return formatted
 
     async def get_notifications(
         self,
         db: AsyncIOMotorDatabase,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
         is_read: Optional[bool] = None,
     ) -> Dict[str, Any]:
         notifications_col = db["admin_notifications"]
@@ -118,7 +161,13 @@ class AdminNotificationService:
 
         total = await notifications_col.count_documents(query)
         unread_count = await notifications_col.count_documents({"is_read": False})
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         user_details_col = db["user_details"]
         cursor = notifications_col.find(query).sort("created_at", -1).skip(skip).limit(size)
@@ -142,6 +191,7 @@ class AdminNotificationService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "unread_count": unread_count,
             "has_more": has_more,
         }

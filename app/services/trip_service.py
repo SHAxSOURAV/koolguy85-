@@ -232,6 +232,7 @@ class TripService:
         search: Optional[str] = None,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         trips_col = db["trips"]
@@ -279,7 +280,13 @@ class TripService:
                 query["$or"] = search_conditions
 
         total = await trips_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = trips_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -293,6 +300,7 @@ class TripService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -398,6 +406,20 @@ class TripService:
         await trips_col.update_one({"_id": obj_id}, {"$set": update_fields})
         trip.update(update_fields)
 
+        # Broadcast trip_updated event to trip WebSocket room
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.broadcast_to_room(
+                {
+                    "event": "trip_updated",
+                    "trip_id": trip_id,
+                    "trip_name": trip.get("trip_name"),
+                },
+                f"trip_{trip_id}",
+            )
+        except Exception:
+            pass
+
         return await self._format_trip_response(db, trip, current_user_id=user_id_str)
 
     async def delete_trip(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, str]:
@@ -451,6 +473,20 @@ class TripService:
                 print(f"[Warning] Failed to send trip deletion notification to participant {participant_id}: {str(e)}")
 
         await trips_col.delete_one({"_id": obj_id})
+
+        # Broadcast trip_deleted event to trip WebSocket room
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.broadcast_to_room(
+                {
+                    "event": "trip_deleted",
+                    "trip_id": trip_id,
+                },
+                f"trip_{trip_id}",
+            )
+        except Exception:
+            pass
+
         return {"message": f"Fishing trip '{trip_title}' deleted successfully and participants notified."}
 
     # --- Join Request & Member Management Operations ---
@@ -544,6 +580,20 @@ class TripService:
             f"trip_{trip_id}",
         )
 
+        try:
+            await ws_manager.send_personal_message(
+                {
+                    "event": "join_request_received",
+                    "trip_id": trip_id,
+                    "request_id": req_id,
+                    "user_id": user_id_str,
+                    "user_name": sender_name,
+                    "trip_name": trip.get("trip_name"),
+                },
+                str(trip["owner_id"]),
+            )
+        except Exception:
+            pass
 
         updated_trip = await trips_col.find_one({"_id": obj_id})
         return await self._format_trip_response(db, updated_trip, current_user_id=user_id_str)
@@ -555,6 +605,7 @@ class TripService:
         trip_id: str,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
         status_filter: Optional[JoinRequestStatus] = None,
     ) -> Dict[str, Any]:
         """
@@ -591,7 +642,14 @@ class TripService:
             requests_raw = [r for r in requests_raw if r.get("status") == filter_val]
 
         total = len(requests_raw)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
         paged = requests_raw[skip : skip + size]
 
         items = []
@@ -617,6 +675,7 @@ class TripService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -627,6 +686,7 @@ class TripService:
         trip_id: str,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Owner-only endpoint retrieving paginated confirmed/accepted member list of a trip.
@@ -663,7 +723,14 @@ class TripService:
         ]
 
         total = len(accepted_reqs)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
         paged = accepted_reqs[skip : skip + size]
 
         items = []
@@ -688,6 +755,7 @@ class TripService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -765,6 +833,20 @@ class TripService:
                 target_id=trip_id,
                 sender_id=user_id_str,
             )
+
+            # Broadcast member_joined to trip room
+            try:
+                from app.core.websocket import ws_manager
+                await ws_manager.broadcast_to_room(
+                    {
+                        "event": "member_joined",
+                        "trip_id": trip_id,
+                        "user_id": target_user_id,
+                    },
+                    f"trip_{trip_id}",
+                )
+            except Exception:
+                pass
         elif status_val == JoinRequestStatus.REJECTED.value:
             await trips_col.update_one(
                 {"_id": obj_id, "join_requests.request_id": request_id},
@@ -782,6 +864,21 @@ class TripService:
                 target_id=trip_id,
                 sender_id=user_id_str,
             )
+
+        # Notify recipient via WebSocket
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.send_personal_message(
+                {
+                    "event": "join_request_responded",
+                    "trip_id": trip_id,
+                    "status": status_val,
+                    "trip_name": trip.get("trip_name"),
+                },
+                target_user_id,
+            )
+        except Exception:
+            pass
 
         updated_trip = await trips_col.find_one({"_id": obj_id})
         return await self._format_trip_response(db, updated_trip, current_user_id=user_id_str)
@@ -831,6 +928,21 @@ class TripService:
             update_op["$inc"] = {"open_spots": 1}
 
         await trips_col.update_one({"_id": obj_id}, update_op)
+
+        # Broadcast member_left to trip room
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.broadcast_to_room(
+                {
+                    "event": "member_left",
+                    "trip_id": trip_id,
+                    "user_id": user_id_str,
+                },
+                f"trip_{trip_id}",
+            )
+        except Exception:
+            pass
+
         return {"message": "Successfully left/cancelled trip request."}
 
     # --- Status, Timer, Completion & Review Operations ---
@@ -960,6 +1072,20 @@ class TripService:
         await trips_col.update_one({"_id": obj_id}, {"$set": update_fields})
         trip.update(update_fields)
 
+        # Broadcast trip_completed event to trip WebSocket room
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.broadcast_to_room(
+                {
+                    "event": "trip_completed",
+                    "trip_id": trip_id,
+                    "completed_at": now.isoformat(),
+                },
+                f"trip_{trip_id}",
+            )
+        except Exception:
+            pass
+
         return await self._format_trip_response(db, trip, current_user_id=user_id_str)
 
     async def create_trip_review(
@@ -1060,6 +1186,7 @@ class TripService:
         trip_id: str,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Retrieves paginated list of reviews for a trip with overall average rating.
@@ -1089,7 +1216,13 @@ class TripService:
         if total > 0:
             avg_rating = round(sum(float(r.get("rating", 0)) for r in reviews_raw) / total, 1)
 
-        skip = (page - 1) * size
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
         paged = reviews_raw[skip : skip + size]
 
         items = []
@@ -1117,6 +1250,7 @@ class TripService:
             "average_rating": avg_rating,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 

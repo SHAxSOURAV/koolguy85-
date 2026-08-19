@@ -92,6 +92,7 @@ async def get_trips_feed(
     search: Optional[str] = Query(None, description="Optional search term by trip name, address, owner name, or joined member name"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -102,6 +103,7 @@ async def get_trips_feed(
         search=search,
         page=page,
         size=size,
+        offset=offset,
     )
     return TripListResponse(**result)
 
@@ -222,6 +224,7 @@ async def get_trip_join_requests(
     trip_id: str,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     status_filter: Optional[JoinRequestStatus] = Query(None, alias="status", description="Optional filter by request status: pending, accepted, rejected"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
@@ -232,6 +235,7 @@ async def get_trip_join_requests(
         trip_id=trip_id,
         page=page,
         size=size,
+        offset=offset,
         status_filter=status_filter,
     )
     return TripJoinRequestListResponse(**result)
@@ -249,6 +253,7 @@ async def get_trip_confirmed_members(
     trip_id: str,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -258,6 +263,7 @@ async def get_trip_confirmed_members(
         trip_id=trip_id,
         page=page,
         size=size,
+        offset=offset,
     )
     return TripMemberListResponse(**result)
 
@@ -382,7 +388,14 @@ async def get_trip_reviews(
     trip_id: str,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await trip_service.get_trip_reviews(db=db, trip_id=trip_id, page=page, size=size)
+    result = await trip_service.get_trip_reviews(
+        db=db,
+        trip_id=trip_id,
+        page=page,
+        size=size,
+        offset=offset,
+    )
     return TripReviewListResponse(**result)

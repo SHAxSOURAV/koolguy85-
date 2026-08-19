@@ -133,6 +133,8 @@ async def run_tests():
         assert post_reactions_res.status_code == 200
         pr_json = post_reactions_res.json()
         assert pr_json["total"] >= 1
+        assert "offset" in pr_json
+        assert "has_more" in pr_json
         assert len(pr_json["items"]) >= 1
         react_user_doc = pr_json["items"][0]
         assert "username" in react_user_doc
@@ -171,6 +173,8 @@ async def run_tests():
         assert top_comments_res.status_code == 200
         top_c_json = top_comments_res.json()
         assert top_c_json["total"] == 1
+        assert "offset" in top_c_json
+        assert "has_more" in top_c_json
         assert top_c_json["items"][0]["id"] == parent_comment_id
         assert top_c_json["items"][0]["replies_count"] == 1
 
@@ -181,6 +185,8 @@ async def run_tests():
         assert child_comments_res.status_code == 200
         child_c_json = child_comments_res.json()
         assert child_c_json["total"] == 1
+        assert "offset" in child_c_json
+        assert "has_more" in child_c_json
         assert child_c_json["items"][0]["content"] == "Thanks User A!"
         print("[OK] 3. Comments, replies_count = 1, & GET Child Comments (Replies) Verified.")
 
@@ -195,6 +201,8 @@ async def run_tests():
         following_feed_res = await client.get("/api/v1/posts?feed_type=following&page=1&size=10", headers=headers_a)
         assert following_feed_res.status_code == 200
         assert following_feed_res.json()["total"] >= 1
+        assert "offset" in following_feed_res.json()
+        assert "has_more" in following_feed_res.json()
 
         hashtag_res = await client.get("/api/v1/posts?hashtag=%23tech&page=1&size=10", headers=headers_a)
         assert hashtag_res.status_code == 200
@@ -226,6 +234,8 @@ async def run_tests():
         assert user_posts_res.status_code == 200
         u_posts_json = user_posts_res.json()
         assert u_posts_json["total"] == 1
+        assert "offset" in u_posts_json
+        assert "has_more" in u_posts_json
         assert u_posts_json["items"][0]["is_liked"] is True
         print("[OK] 6. Get User Posts Paginated Verified.")
 

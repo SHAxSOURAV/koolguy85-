@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 7777
+    SERVER_MODE: str = "all"
 
     # MongoDB Settings
     MONGO_URL: str = "mongodb+srv://new_user_0:Q70h3dmIcznI8hrr@cluster0.f5qcyev.mongodb.net/?appName=Cluster0"

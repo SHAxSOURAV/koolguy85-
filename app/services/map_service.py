@@ -175,6 +175,7 @@ class MapService:
         category: Optional[PinCategory] = None,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Retrieves paginated active community map pins matching geospatial bounding box or radius query.
@@ -206,7 +207,13 @@ class MapService:
             }
 
         total = await pins_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = pins_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -232,6 +239,7 @@ class MapService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -280,6 +288,20 @@ class MapService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the creator or admin can delete this pin.")
 
         await pins_col.delete_one({"_id": obj_id})
+
+        # Broadcast pin_deleted event to map_pins WebSocket room
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.broadcast_to_room(
+                {
+                    "event": "pin_deleted",
+                    "pin_id": pin_id,
+                },
+                "map_pins",
+            )
+        except Exception:
+            pass
+
         return {"message": "Map pin deleted successfully."}
 
     # --- Personal Saved Locations ---
@@ -338,6 +360,7 @@ class MapService:
         search: Optional[str] = None,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         saved_col = db["saved_locations"]
@@ -349,7 +372,13 @@ class MapService:
             query["$or"] = [{"location_name": regex}, {"notes": regex}, {"address": regex}]
 
         total = await saved_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = saved_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -373,6 +402,7 @@ class MapService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 

@@ -259,6 +259,7 @@ class VerificationService:
         db: AsyncIOMotorDatabase,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
         status_filter: Optional[VerificationStatus] = None,
     ) -> Dict[str, Any]:
         verifications_col = db["user_verifications"]
@@ -270,7 +271,13 @@ class VerificationService:
             query["status"] = status_filter.value if isinstance(status_filter, VerificationStatus) else status_filter
 
         total = await verifications_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = verifications_col.find(query).sort("updated_at", -1).skip(skip).limit(size)
         items = []
@@ -299,6 +306,7 @@ class VerificationService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 

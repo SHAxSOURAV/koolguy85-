@@ -154,6 +154,8 @@ async def run_tests():
         assert tickets_res.status_code == 200
         tickets_json = tickets_res.json()
         assert tickets_json["total"] >= 1
+        assert "offset" in tickets_json
+        assert "has_more" in tickets_json
         ticket_id = tickets_json["items"][0]["id"]
         print(f"[OK] 12. GET /api/v1/admin/cms/support-tickets Verified (ID: {ticket_id}).")
 
@@ -177,6 +179,8 @@ async def run_tests():
         assert user_tickets_res.status_code == 200, f"User view tickets failed: {user_tickets_res.text}"
         u_tickets_json = user_tickets_res.json()
         assert u_tickets_json["total"] >= 1
+        assert "offset" in u_tickets_json
+        assert "has_more" in u_tickets_json
         my_ticket = u_tickets_json["items"][0]
         assert my_ticket["status"] == "resolved"
         assert my_ticket["admin_reply"] is not None

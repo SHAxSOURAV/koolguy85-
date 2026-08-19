@@ -55,6 +55,7 @@ class UserProfileFlowService:
         user: dict,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         posts_col = db["posts"]
@@ -62,7 +63,13 @@ class UserProfileFlowService:
         comments_col = db["post_comments"]
 
         total = await posts_col.count_documents({"user_id": user_id_str})
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = posts_col.find({"user_id": user_id_str}).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -120,6 +127,7 @@ class UserProfileFlowService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 

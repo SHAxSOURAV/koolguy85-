@@ -17,13 +17,14 @@ router = APIRouter(prefix="/notifications", tags=["User In-App Notifications"])
     "",
     response_model=NotificationListResponse,
     summary="Get My Bell Notifications",
-    description="Retrieve paginated list of in-app bell notifications for the current user including unread_count and deep-link payload details.",
+    description="Retrieve paginated list of in-app bell notifications for the current user including unread_count, offset, and deep-link payload details.",
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def get_my_notifications(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -32,6 +33,7 @@ async def get_my_notifications(
         user=current_user,
         page=page,
         size=size,
+        offset=offset,
     )
     return NotificationListResponse(**result)
 

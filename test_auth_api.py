@@ -218,9 +218,9 @@ async def run_tests():
         assert res.status_code == 200
         user_access_token = res.json()["access_token"]
 
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(1.05)
 
-        res = await client.delete("/api/v1/auth/me", headers={"Authorization": f"Bearer {user_access_token}"})
+        res = await client.request("DELETE", "/api/v1/auth/me", headers={"Authorization": f"Bearer {user_access_token}"}, json={"password": "ResetPassword123!"})
         assert res.status_code == 200, f"Delete me failed: {res.text}"
         print("[OK] 12. DELETE /api/v1/auth/me Passed.")
 

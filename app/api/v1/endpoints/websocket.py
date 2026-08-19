@@ -9,9 +9,14 @@ from app.services.message_service import message_service
 
 logger = logging.getLogger("websocket_endpoints")
 
+user_router = APIRouter(prefix="/ws", tags=["WebSocket Real-Time"])
+admin_router = APIRouter(prefix="/ws", tags=["WebSocket Real-Time"])
 router = APIRouter(prefix="/ws", tags=["WebSocket Real-Time"])
 
 
+# --- User WebSocket Endpoints ---
+
+@user_router.websocket("/chat")
 @router.websocket("/chat")
 async def websocket_chat(
     websocket: WebSocket,
@@ -23,26 +28,6 @@ async def websocket_chat(
     
     Connect:
         ws://<host>:<port>/api/v1/ws/chat?token=YOUR_JWT_ACCESS_TOKEN
-        
-    Payload format for sending chat message:
-        {
-            "type": "chat_message",
-            "recipient_id": "<TARGET_USER_ID>",
-            "content": "Hello there!"
-        }
-        
-    Payload format for typing status:
-        {
-            "type": "typing",
-            "recipient_id": "<TARGET_USER_ID>",
-            "is_typing": true
-        }
-        
-    Payload format for read receipts:
-        {
-            "type": "read",
-            "other_user_id": "<OTHER_USER_ID>"
-        }
     """
     user = await get_ws_user(websocket, token=token, db=db)
     if not user:
@@ -107,11 +92,10 @@ async def websocket_chat(
             elif event_type == "read":
                 other_user_id = data.get("other_user_id")
                 if other_user_id:
-                    await message_service.mark_conversation_seen(db=db, user=user, other_user_id=other_user_id)
                     await ws_manager.send_personal_message(
                         {
                             "event": "conversation_read",
-                            "reader_user_id": user_id,
+                            "read_by_user_id": user_id,
                         },
                         other_user_id,
                     )
@@ -123,6 +107,7 @@ async def websocket_chat(
         ws_manager.disconnect(websocket, user_id=user_id)
 
 
+@user_router.websocket("/notifications")
 @router.websocket("/notifications")
 async def websocket_notifications(
     websocket: WebSocket,
@@ -130,7 +115,7 @@ async def websocket_notifications(
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     """
-    WebSocket endpoint for real-time streaming of in-app bell notifications.
+    WebSocket endpoint for real-time in-app notification streaming.
     
     Connect:
         ws://<host>:<port>/api/v1/ws/notifications?token=YOUR_JWT_ACCESS_TOKEN
@@ -146,11 +131,10 @@ async def websocket_notifications(
         await websocket.send_json({
             "event": "connected",
             "user_id": user_id,
-            "message": "Connected to notifications streaming WebSocket.",
+            "message": "Connected to notifications real-time WebSocket.",
         })
 
         while True:
-            # Keep socket open and listen for client pings
             data = await websocket.receive_text()
             if data == "ping":
                 await websocket.send_text("pong")
@@ -162,6 +146,7 @@ async def websocket_notifications(
         ws_manager.disconnect(websocket, user_id=user_id)
 
 
+@user_router.websocket("/trips/{trip_id}")
 @router.websocket("/trips/{trip_id}")
 async def websocket_trip_room(
     websocket: WebSocket,
@@ -170,7 +155,7 @@ async def websocket_trip_room(
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     """
-    WebSocket endpoint for live room updates of a specific Fishing Trip (Buddy Up).
+    WebSocket room endpoint for live trip updates.
     
     Connect:
         ws://<host>:<port>/api/v1/ws/trips/{trip_id}?token=YOUR_JWT_ACCESS_TOKEN
@@ -186,9 +171,9 @@ async def websocket_trip_room(
     try:
         await websocket.send_json({
             "event": "connected",
-            "trip_id": trip_id,
             "room_id": room_id,
-            "message": f"Connected to trip room {trip_id}.",
+            "trip_id": trip_id,
+            "message": f"Connected to trip room: {trip_id}",
         })
 
         while True:
@@ -203,6 +188,7 @@ async def websocket_trip_room(
         ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
 
 
+@user_router.websocket("/maps/pins")
 @router.websocket("/maps/pins")
 async def websocket_map_pins(
     websocket: WebSocket,
@@ -239,4 +225,50 @@ async def websocket_map_pins(
         ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
     except Exception as e:
         logger.error(f"Map Pins WS error: {e}")
+        ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
+
+
+# --- Admin WebSocket Endpoints ---
+
+@admin_router.websocket("/admin/notifications")
+@router.websocket("/admin/notifications")
+async def websocket_admin_notifications(
+    websocket: WebSocket,
+    token: Optional[str] = Query(None, description="Admin JWT Access Token"),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    """
+    WebSocket endpoint for real-time streaming of admin notifications (system alerts, new verifications, etc.).
+    
+    Connect:
+        ws://<host>:<port>/api/v1/ws/admin/notifications?token=YOUR_ADMIN_JWT_ACCESS_TOKEN
+    """
+    user = await get_ws_user(websocket, token=token, db=db)
+    if not user:
+        return
+
+    if str(user.get("role", "")).lower() != "admin":
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Admin privileges required")
+        return
+
+    user_id = str(user["_id"])
+    room_id = "admin_notifications"
+    await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
+
+    try:
+        await websocket.send_json({
+            "event": "connected",
+            "room_id": room_id,
+            "message": "Connected to real-time admin notifications room.",
+        })
+
+        while True:
+            data = await websocket.receive_text()
+            if data == "ping":
+                await websocket.send_text("pong")
+
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
+    except Exception as e:
+        logger.error(f"Admin Notifications WS error: {e}")
         ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)

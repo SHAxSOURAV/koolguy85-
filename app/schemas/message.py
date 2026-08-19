@@ -21,6 +21,7 @@ class UserSearchListResponse(BaseModel):
     total: int = 0
     page: int = 1
     size: int = 20
+    offset: int = 0
     has_more: bool = False
 
 
@@ -57,6 +58,7 @@ class MessageListResponse(BaseModel):
     total: int = 0
     page: int = 1
     size: int = 20
+    offset: int = 0
     has_more: bool = False
     items: List[MessageResponse] = Field(default_factory=list)
 
@@ -73,6 +75,7 @@ class ConversationListResponse(BaseModel):
     total: int = 0
     page: int = 1
     size: int = 20
+    offset: int = 0
     has_more: bool = False
     items: List[ConversationItemResponse] = Field(default_factory=list)
 
@@ -91,5 +94,6 @@ class BlockedUserListResponse(BaseModel):
     total: int = 0
     page: int = 1
     size: int = 20
+    offset: int = 0
     has_more: bool = False
     items: List[BlockedUserItemResponse] = Field(default_factory=list)

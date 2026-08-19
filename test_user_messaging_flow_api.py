@@ -105,6 +105,8 @@ async def run_tests():
         assert conv_res.status_code == 200, f"Get conversations failed: {conv_res.text}"
         conv_json = conv_res.json()
         assert conv_json["total"] >= 1
+        assert "offset" in conv_json
+        assert "has_more" in conv_json
         c_item = conv_json["items"][0]
         assert c_item["other_user"]["user_id"] == user_a_id
         assert c_item["unread_count"] == 2
@@ -117,6 +119,8 @@ async def run_tests():
         assert history_res.status_code == 200, f"Get messages failed: {history_res.text}"
         hist_json = history_res.json()
         assert hist_json["total"] == 2
+        assert "offset" in hist_json
+        assert "has_more" in hist_json
         # Verify status set to seen
         assert hist_json["items"][0]["status"] == "seen"
         print("[OK] 6. GET /api/v1/messages/conversations/{other_user_id} Verified (Messages marked seen).")
@@ -158,6 +162,8 @@ async def run_tests():
         assert blocked_list_res.status_code == 200, f"Get blocked users failed: {blocked_list_res.text}"
         blocked_json = blocked_list_res.json()
         assert blocked_json["total"] >= 1
+        assert "offset" in blocked_json
+        assert "has_more" in blocked_json
         assert blocked_json["items"][0]["user_id"] == user_b_id
         print(f"[OK] 10. GET /api/v1/users/blocked Verified ({blocked_json['total']} blocked user found).")
 

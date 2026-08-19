@@ -52,6 +52,7 @@ async def get_user_posts(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -60,6 +61,7 @@ async def get_user_posts(
         user=current_user,
         page=page,
         size=size,
+        offset=offset,
     )
     return UserPostListResponse(**result)
 
@@ -154,8 +156,15 @@ async def get_my_support_tickets(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await cms_service.get_user_support_tickets(db=db, user=current_user, page=page, size=size)
+    result = await cms_service.get_user_support_tickets(
+        db=db,
+        user=current_user,
+        page=page,
+        size=size,
+        offset=offset,
+    )
     return SupportTicketListResponse(**result)

@@ -266,6 +266,7 @@ class FishIDService:
         user: dict,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Retrieves paginated user scan history.
@@ -275,7 +276,13 @@ class FishIDService:
 
         query = {"user_id": user_id_str}
         total = await history_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = history_col.find(query).sort("scanned_at", -1).skip(skip).limit(size)
         items = []
@@ -300,6 +307,7 @@ class FishIDService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -358,6 +366,7 @@ class FishIDService:
         state: Optional[str] = None,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Search/browse North American fish regulations library by species or state.
@@ -372,7 +381,13 @@ class FishIDService:
             ]
 
         total = len(filtered)
-        skip = (page - 1) * size
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
         paged = filtered[skip : skip + size]
 
         has_more = (skip + len(paged)) < total
@@ -381,6 +396,7 @@ class FishIDService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 

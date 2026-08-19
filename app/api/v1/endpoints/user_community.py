@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import APIRouter, Depends, Query, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -25,6 +26,7 @@ async def get_blocked_users(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -33,6 +35,7 @@ async def get_blocked_users(
         user=current_user,
         page=page,
         size=size,
+        offset=offset,
     )
     return BlockedUserListResponse(**result)
 
@@ -77,6 +80,7 @@ async def get_user_posts(
     user_id: str,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -86,6 +90,7 @@ async def get_user_posts(
         target_user_id=user_id,
         page=page,
         size=size,
+        offset=offset,
     )
     return PostListResponse(**result)
 

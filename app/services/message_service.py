@@ -91,6 +91,7 @@ class MessageService:
         query: str,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         current_user_id = str(current_user["_id"])
         user_details_col = db["user_details"]
@@ -141,7 +142,13 @@ class MessageService:
                     matched_uids.append(uid_str)
 
         total = len(matched_uids)
-        skip = (page - 1) * size
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
         page_uids = matched_uids[skip : skip + size]
 
         items = []
@@ -153,7 +160,7 @@ class MessageService:
                 pass
 
         has_more = (skip + len(items)) < total
-        return {"items": items, "total": total, "page": page, "size": size, "has_more": has_more}
+        return {"items": items, "total": total, "page": page, "size": size, "offset": skip, "has_more": has_more}
 
     async def send_message(
         self,
@@ -235,7 +242,8 @@ class MessageService:
             sender_avatar=sender_avatar,
         )
 
-        return {
+        # Real-time WebSocket delivery to recipient
+        msg_response = {
             "id": msg_id,
             "sender_id": sender_id,
             "recipient_id": recipient_id,
@@ -246,12 +254,36 @@ class MessageService:
             "updated_at": msg_dict["updated_at"],
         }
 
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.send_personal_message(
+                {
+                    "event": "new_message",
+                    "message": {
+                        "id": msg_id,
+                        "sender_id": sender_id,
+                        "recipient_id": recipient_id,
+                        "content": content.strip() if content else None,
+                        "image_url": image_url,
+                        "status": "sent",
+                        "created_at": msg_dict["created_at"].isoformat() if msg_dict.get("created_at") else None,
+                        "updated_at": msg_dict["updated_at"].isoformat() if msg_dict.get("updated_at") else None,
+                    }
+                },
+                recipient_id,
+            )
+        except Exception:
+            pass
+
+        return msg_response
+
     async def get_conversations(
         self,
         db: AsyncIOMotorDatabase,
         user: dict,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         user_id = str(user["_id"])
         messages_col = db["user_messages"]
@@ -277,7 +309,14 @@ class MessageService:
 
         conv_agg = await messages_col.aggregate(pipeline).to_list(length=1000)
         total = len(conv_agg)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
         page_convs = conv_agg[skip : skip + size]
 
         total_unread_conversations = 0
@@ -333,6 +372,7 @@ class MessageService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
             "items": items,
         }
@@ -344,6 +384,7 @@ class MessageService:
         other_user_id: str,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         user_id = str(user["_id"])
         messages_col = db["user_messages"]
@@ -366,7 +407,13 @@ class MessageService:
         }
 
         total = await messages_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = messages_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -400,6 +447,7 @@ class MessageService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
             "items": items,
         }
@@ -452,12 +500,19 @@ class MessageService:
         user: dict,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         user_id = str(user["_id"])
         blocks_col = db["user_blocks"]
 
         total = await blocks_col.count_documents({"blocker_id": user_id})
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = blocks_col.find({"blocker_id": user_id}).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -481,6 +536,7 @@ class MessageService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
             "items": items,
         }

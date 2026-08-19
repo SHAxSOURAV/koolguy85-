@@ -284,12 +284,19 @@ class CommunityService:
         post_id: str,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         comments_col = db["post_comments"]
         query = {"post_id": post_id, "parent_comment_id": {"$in": [None, ""]}}
 
         total = await comments_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = comments_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -305,6 +312,7 @@ class CommunityService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -315,6 +323,7 @@ class CommunityService:
         comment_id: str,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         comments_col = db["post_comments"]
 
@@ -335,7 +344,13 @@ class CommunityService:
 
         query = {"post_id": post_id, "parent_comment_id": comment_id}
         total = await comments_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = comments_col.find(query).sort("created_at", 1).skip(skip).limit(size)
         items = []
@@ -351,6 +366,7 @@ class CommunityService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -497,6 +513,7 @@ class CommunityService:
         target_user_id: str,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         posts_col = db["posts"]
         likes_col = db["post_likes"]
@@ -512,7 +529,13 @@ class CommunityService:
 
         query = {"user_id": target_user_id}
         total = await posts_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = posts_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -532,6 +555,7 @@ class CommunityService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -559,44 +583,57 @@ class CommunityService:
                 detail="You cannot follow this user because a user block is active.",
             )
 
-        existing_follow = await follows_col.find_one({"follower_id": user_id_str, "following_id": target_user_id})
+        existing = await follows_col.find_one({"follower_id": user_id_str, "following_id": target_user_id})
+        user_buddies_col = db["user_buddies"]
+        now = datetime.now(timezone.utc)
 
-        if existing_follow:
-            await follows_col.delete_one({"_id": existing_follow["_id"]})
-            # Remove buddy relationship from user_buddies document
-            now = datetime.now(timezone.utc)
-            await db["user_buddies"].update_one(
+        if existing:
+            # Unfollow
+            await follows_col.delete_one({"_id": existing["_id"]})
+            is_following = False
+            message = "Unfollowed user successfully."
+
+            # Automatically remove buddy relationships from user_buddies document for both users
+            await user_buddies_col.update_one(
                 {"user_id": user_id_str},
                 {"$pull": {"buddies": {"buddy_user_id": target_user_id}}, "$set": {"updated_at": now}}
             )
-            followers_count = await follows_col.count_documents({"following_id": target_user_id})
-            return {"is_following": False, "followers_count": followers_count, "message": "Unfollowed user successfully."}
+            await user_buddies_col.update_one(
+                {"user_id": target_user_id},
+                {"$pull": {"buddies": {"buddy_user_id": user_id_str}}, "$set": {"updated_at": now}}
+            )
         else:
+            # Follow
             new_follow = UserFollowModel(follower_id=user_id_str, following_id=target_user_id)
             await follows_col.insert_one(new_follow.model_dump(exclude={"id"}))
-            
-            # Add buddy relationship to user_buddies document
-            now = datetime.now(timezone.utc)
-            await db["user_buddies"].update_one(
-                {"user_id": user_id_str},
-                {
-                    "$pull": {"buddies": {"buddy_user_id": target_user_id}},
-                    "$set": {"updated_at": now}
-                },
-                upsert=True
-            )
-            await db["user_buddies"].update_one(
-                {"user_id": user_id_str},
-                {
-                    "$push": {"buddies": {"buddy_user_id": target_user_id, "created_at": now}},
-                    "$set": {"updated_at": now}
-                },
-                upsert=True
-            )
+            is_following = True
+            message = "Followed user successfully."
 
-            followers_count = await follows_col.count_documents({"following_id": target_user_id})
+            # Check if mutual follow exists (target follows current_user) -> Sync Buddies
+            is_mutual = await follows_col.find_one({"follower_id": target_user_id, "following_id": user_id_str})
+            if is_mutual:
+                # Add target to current user's buddies if not present
+                await user_buddies_col.update_one(
+                    {"user_id": user_id_str, "buddies.buddy_user_id": {"$ne": target_user_id}},
+                    {
+                        "$push": {"buddies": {"buddy_user_id": target_user_id, "created_at": now}},
+                        "$set": {"updated_at": now},
+                        "$setOnInsert": {"created_at": now},
+                    },
+                    upsert=True
+                )
+                # Add current user to target user's buddies if not present
+                await user_buddies_col.update_one(
+                    {"user_id": target_user_id, "buddies.buddy_user_id": {"$ne": user_id_str}},
+                    {
+                        "$push": {"buddies": {"buddy_user_id": user_id_str, "created_at": now}},
+                        "$set": {"updated_at": now},
+                        "$setOnInsert": {"created_at": now},
+                    },
+                    upsert=True
+                )
 
-            # Trigger FOLLOW notification to target_user_id
+            # Trigger FOLLOW notification to target user
             sender_details = await db["user_details"].find_one({"user_id": user_id_str})
             sender_name = sender_details.get("full_name") or sender_details.get("username") if sender_details else user.get("email", "").split("@")[0]
             sender_avatar = sender_details.get("profile_picture") if sender_details else None
@@ -613,7 +650,12 @@ class CommunityService:
                 sender_avatar=sender_avatar,
             )
 
-            return {"is_following": True, "followers_count": followers_count, "message": "Followed user successfully."}
+        followers_count = await follows_col.count_documents({"following_id": target_user_id})
+        return {
+            "is_following": is_following,
+            "followers_count": followers_count,
+            "message": message,
+        }
 
     async def toggle_block_user(self, db: AsyncIOMotorDatabase, user: dict, target_user_id: str) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
@@ -634,16 +676,16 @@ class CommunityService:
                 detail="Target user not found.",
             )
 
-        existing_block = await blocks_col.find_one({"blocker_id": user_id_str, "blocked_id": target_user_id})
+        existing = await blocks_col.find_one({"blocker_id": user_id_str, "blocked_id": target_user_id})
 
-        if existing_block:
-            await blocks_col.delete_one({"_id": existing_block["_id"]})
+        if existing:
+            await blocks_col.delete_one({"_id": existing["_id"]})
             return {"is_blocked": False, "message": "User unblocked successfully."}
         else:
             new_block = UserBlockModel(blocker_id=user_id_str, blocked_id=target_user_id)
             await blocks_col.insert_one(new_block.model_dump(exclude={"id"}))
 
-            # Automatically remove any follow relationships between both users
+            # Automatically remove any follow relationships between the two users
             await follows_col.delete_many({
                 "$or": [
                     {"follower_id": user_id_str, "following_id": target_user_id},
@@ -671,6 +713,7 @@ class CommunityService:
         reaction_type: Optional[str] = None,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         posts_col = db["posts"]
         likes_col = db["post_likes"]
@@ -714,7 +757,13 @@ class CommunityService:
                 query["reaction_type"] = r_type
 
         total = await likes_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = likes_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -757,6 +806,7 @@ class CommunityService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -824,6 +874,7 @@ class CommunityService:
         user: dict,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         saved_col = db["saved_posts"]
@@ -834,7 +885,13 @@ class CommunityService:
         blocked_ids = await self.get_blocked_user_ids(db, user_id_str)
 
         total_saved_docs = await saved_col.count_documents({"user_id": user_id_str})
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = saved_col.find({"user_id": user_id_str}).sort("created_at", -1).skip(skip).limit(size)
         saved_items = [doc async for doc in cursor]
@@ -874,6 +931,7 @@ class CommunityService:
             "total": len(items),
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 

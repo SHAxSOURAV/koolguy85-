@@ -18,21 +18,57 @@ from app.api.v1.endpoints import (
     websocket,
 )
 
-api_router = APIRouter()
-api_router.include_router(auth.router)
-api_router.include_router(user_details.router)
-api_router.include_router(user_profile_flow.router)
-api_router.include_router(post.router)
-api_router.include_router(trip.router)
-api_router.include_router(map.router)
-api_router.include_router(fish_id.router)
-api_router.include_router(user_community.router)
-api_router.include_router(buddy.router)
-api_router.include_router(verification.router)
-api_router.include_router(admin_verification.router)
-api_router.include_router(message.router)
-api_router.include_router(notification.router)
-api_router.include_router(admin_notification.router)
-api_router.include_router(admin_cms.router)
-api_router.include_router(websocket.router)
 
+def get_api_router(server_mode: str = "all") -> APIRouter:
+    """
+    Constructs and returns the APIRouter for the specified server mode:
+    - 'user': Exposes only User/Mobile app endpoints (port 7777). Admin routes are hidden.
+    - 'admin': Exposes only Admin Dashboard & Management endpoints (port 7778).
+    - 'all': Exposes all endpoints (port 7776).
+    """
+    mode = (server_mode or "all").strip().lower()
+    api_router = APIRouter()
+
+    if mode == "user":
+        api_router.include_router(auth.user_router)
+        api_router.include_router(user_details.router)
+        api_router.include_router(user_profile_flow.router)
+        api_router.include_router(post.router)
+        api_router.include_router(trip.router)
+        api_router.include_router(map.router)
+        api_router.include_router(fish_id.router)
+        api_router.include_router(user_community.router)
+        api_router.include_router(buddy.router)
+        api_router.include_router(verification.router)
+        api_router.include_router(message.router)
+        api_router.include_router(notification.router)
+        api_router.include_router(websocket.user_router)
+    elif mode == "admin":
+        api_router.include_router(auth.admin_router)
+        api_router.include_router(admin_verification.router)
+        api_router.include_router(admin_notification.router)
+        api_router.include_router(admin_cms.router)
+        api_router.include_router(websocket.admin_router)
+    else:  # "all"
+        api_router.include_router(auth.router)
+        api_router.include_router(user_details.router)
+        api_router.include_router(user_profile_flow.router)
+        api_router.include_router(post.router)
+        api_router.include_router(trip.router)
+        api_router.include_router(map.router)
+        api_router.include_router(fish_id.router)
+        api_router.include_router(user_community.router)
+        api_router.include_router(buddy.router)
+        api_router.include_router(verification.router)
+        api_router.include_router(admin_verification.router)
+        api_router.include_router(message.router)
+        api_router.include_router(notification.router)
+        api_router.include_router(admin_notification.router)
+        api_router.include_router(admin_cms.router)
+        api_router.include_router(websocket.router)
+
+    return api_router
+
+
+# Default combined router for backward compatibility and tests
+api_router = get_api_router("all")

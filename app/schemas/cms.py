@@ -146,4 +146,5 @@ class SupportTicketListResponse(BaseModel):
     total: int
     page: int
     size: int
+    offset: int = 0
     has_more: bool

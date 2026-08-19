@@ -107,13 +107,20 @@ class NotificationService:
         user: dict,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         notifications_col = db["user_notifications"]
 
         unread_count = await notifications_col.count_documents({"user_id": user_id_str, "is_read": False})
         total = await notifications_col.count_documents({"user_id": user_id_str})
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = notifications_col.find({"user_id": user_id_str}).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -139,6 +146,7 @@ class NotificationService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
             "items": items,
         }
@@ -160,6 +168,19 @@ class NotificationService:
             {"_id": obj_id},
             {"$set": {"is_read": True, "updated_at": datetime.now(timezone.utc)}},
         )
+
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.send_personal_message(
+                {
+                    "event": "notification_read",
+                    "notification_id": notification_id,
+                },
+                user_id_str,
+            )
+        except Exception:
+            pass
+
         return {"message": "Notification marked as read."}
 
     async def mark_all_as_read(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, str]:
@@ -170,6 +191,18 @@ class NotificationService:
             {"user_id": user_id_str, "is_read": False},
             {"$set": {"is_read": True, "updated_at": datetime.now(timezone.utc)}},
         )
+
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.send_personal_message(
+                {
+                    "event": "all_notifications_read",
+                },
+                user_id_str,
+            )
+        except Exception:
+            pass
+
         return {"message": "All notifications marked as read."}
 
     async def delete_notification(self, db: AsyncIOMotorDatabase, user: dict, notification_id: str) -> Dict[str, str]:

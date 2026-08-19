@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
+import os
+from typing import Optional
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
-from app.api.v1.router import api_router
+from app.api.v1.router import get_api_router
 from app.core.config import settings
 from app.core.database import close_mongo_connection, connect_to_mongo
 from app.core.rate_limiter import limiter
@@ -21,41 +23,68 @@ async def lifespan(app: FastAPI):
     await close_mongo_connection()
 
 
-app = FastAPI(
-    title="Reel Circle API",
-    description="Modular FastAPI Authentication API with MongoDB (koolguy85), Argon2id, JWT, Rate Limiting, OneSignal, SMTP, & AWS S3.",
-    version="1.0.0",
-    lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
-)
+def create_app(mode: Optional[str] = None) -> FastAPI:
+    server_mode = (mode or os.getenv("SERVER_MODE", settings.SERVER_MODE)).strip().lower()
 
-# Attach slowapi limiter state and error handler
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+    if server_mode == "admin":
+        title = "Reel Circle Admin API"
+        description = "Reel Circle Admin Management & Dashboard API (Port 7778)"
+    elif server_mode == "user":
+        title = "Reel Circle User API"
+        description = "Reel Circle Mobile & Community User API (Port 7777)"
+    else:
+        server_mode = "all"
+        title = "Reel Circle API (All Sections)"
+        description = "Reel Circle Complete API with User and Admin Sections (Port 7776)"
 
-# Configure CORS Middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    fastapi_app = FastAPI(
+        title=title,
+        description=description,
+        version="1.0.0",
+        lifespan=lifespan,
+        docs_url="/docs",
+        redoc_url="/redoc",
+    )
 
-# Include API router under /api/v1 prefix
-app.include_router(api_router, prefix=settings.API_V1_STR)
+    # Attach slowapi limiter state and error handler
+    fastapi_app.state.limiter = limiter
+    fastapi_app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+    # Configure CORS Middleware
+    fastapi_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    # Include mode-specific API router under /api/v1 prefix
+    fastapi_app.include_router(get_api_router(server_mode), prefix=settings.API_V1_STR)
+
+    @fastapi_app.get("/", tags=["Health Check"])
+    async def root():
+        return {
+            "status": "healthy",
+            "message": f"Reel Circle api is running [{server_mode} mode]",
+            "mode": server_mode,
+            "docs": "/docs",
+            "database": settings.MONGO_DB_NAME,
+        }
+
+    return fastapi_app
 
 
-@app.get("/", tags=["Health Check"])
-async def root():
-    return {
-        "status": "healthy",
-        "message": "Reel Circle api is running",
-        "docs": "/docs",
-        "database": settings.MONGO_DB_NAME,
-    }
+app = create_app()
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host=settings.APP_HOST, port=settings.APP_PORT, reload=True)
+    current_mode = os.getenv("SERVER_MODE", "user").strip().lower()
+    if current_mode == "admin":
+        port = 7778
+    elif current_mode == "all":
+        port = 7776
+    else:
+        port = 7777
+
+    uvicorn.run("main:app", host=settings.APP_HOST, port=port, reload=True)

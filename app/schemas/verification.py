@@ -76,6 +76,7 @@ class VerificationListResponse(BaseModel):
     total: int = Field(0, description="Total number of verification requests")
     page: int = Field(1, description="Current page number")
     size: int = Field(10, description="Page size")
+    offset: int = Field(0, description="Pagination offset")
     has_more: bool = Field(False, description="Whether more items exist on subsequent pages")
 
     model_config = ConfigDict(
@@ -85,6 +86,7 @@ class VerificationListResponse(BaseModel):
                 "total": 0,
                 "page": 1,
                 "size": 10,
+                "offset": 0,
                 "has_more": False
             }
         }

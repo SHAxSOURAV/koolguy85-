@@ -78,6 +78,8 @@ async def run_tests():
         await db["users"].update_one({"_id": ObjectId(user_b_id)}, {"$set": {"is_identity_verified": True}})
         print("[OK] 3. Users identity verified in database.")
 
+        await asyncio.sleep(1.05)
+
         # 5. User A creates trip (verifying what_to_bring list parsing)
         create_res = await client.post("/api/v1/trips", headers=headers_a, data=trip_form, files={"file": ("cover.jpg", create_test_image_bytes(), "image/jpeg")})
         assert create_res.status_code == 201, f"Trip creation failed: {create_res.text}"
@@ -90,11 +92,17 @@ async def run_tests():
         assert trip_data["is_owner"] is True
         print(f"[OK] 4. Trip Created Successfully with parsed what_to_bring list (ID: {trip_id}).")
 
+        await asyncio.sleep(1.05)
+
         # 6. GET /api/v1/trips?filter_type=browse
         browse_res = await client.get("/api/v1/trips?filter_type=browse", headers=headers_b)
         assert browse_res.status_code == 200
         assert browse_res.json()["total"] >= 1
+        assert "offset" in browse_res.json()
+        assert "has_more" in browse_res.json()
         print("[OK] 5. GET /api/v1/trips?filter_type=browse verified.")
+
+        await asyncio.sleep(1.05)
 
         # 7. User B requests to join User A's trip
         join_req_res = await client.post(f"/api/v1/trips/{trip_id}/join-requests", headers=headers_b)
@@ -102,14 +110,20 @@ async def run_tests():
         assert join_req_res.json()["my_join_status"] == "pending"
         print("[OK] 6. User B submitted join request (Status: pending).")
 
+        await asyncio.sleep(1.05)
+
         # 8. User A views paginated join requests (GET /api/v1/trips/{trip_id}/join-requests)
         reqs_res = await client.get(f"/api/v1/trips/{trip_id}/join-requests", headers=headers_a)
         assert reqs_res.status_code == 200
         reqs_data = reqs_res.json()
         assert reqs_data["total"] == 1
+        assert "offset" in reqs_data
+        assert "has_more" in reqs_data
         request_id = reqs_data["items"][0]["request_id"]
         assert reqs_data["items"][0]["user"]["full_name"] == "Ben Angler"
         print("[OK] 7. User A retrieved paginated join request.")
+
+        await asyncio.sleep(1.05)
 
         # 9. User A accepts User B's join request
         accept_res = await client.patch(
@@ -124,14 +138,20 @@ async def run_tests():
         assert acc_trip["joined_members"][0]["full_name"] == "Ben Angler"
         print("[OK] 8. User A accepted join request (open_spots reduced to 1).")
 
+        await asyncio.sleep(1.05)
+
         # 10. User A GET /api/v1/trips/{trip_id}/members (Confirmed Member List - Owner Only)
         members_res = await client.get(f"/api/v1/trips/{trip_id}/members", headers=headers_a)
         assert members_res.status_code == 200
         m_data = members_res.json()
         assert m_data["total"] == 1
+        assert "offset" in m_data
+        assert "has_more" in m_data
         assert m_data["items"][0]["user_id"] == user_b_id
         assert m_data["items"][0]["full_name"] == "Ben Angler"
         print("[OK] 9. GET /api/v1/trips/{trip_id}/members verified.")
+
+        await asyncio.sleep(1.05)
 
         # 11. Check GET /api/v1/trips/{trip_id}/show-status (Countdown Timer & Status)
         status_res = await client.get(f"/api/v1/trips/{trip_id}/show-status", headers=headers_b)
@@ -142,11 +162,15 @@ async def run_tests():
         assert "days" in st_data["formatted_time_remaining"] or "hours" in st_data["formatted_time_remaining"]
         print(f"[OK] 10. GET /api/v1/trips/{{trip_id}}/show-status verified (Timer: {st_data['formatted_time_remaining']}).")
 
+        await asyncio.sleep(1.05)
+
         # 12. User A marks trip completed (PATCH /api/v1/trips/{trip_id}/complete)
         comp_res = await client.patch(f"/api/v1/trips/{trip_id}/complete", headers=headers_a)
         assert comp_res.status_code == 200
         assert comp_res.json()["status"] == "completed"
         print("[OK] 11. User A marked trip completed.")
+
+        await asyncio.sleep(1.05)
 
         # 13. User B submits trip review (POST /api/v1/trips/{trip_id}/reviews)
         rev_res = await client.post(
@@ -158,16 +182,20 @@ async def run_tests():
         assert rev_res.json()["rating"] == 5.0
         print("[OK] 12. User B submitted trip review.")
 
-        await asyncio.sleep(1.1)
+        await asyncio.sleep(1.05)
 
         # 14. GET /api/v1/trips/{trip_id}/reviews (Paginated list of reviews)
         get_revs = await client.get(f"/api/v1/trips/{trip_id}/reviews", headers=headers_a)
         assert get_revs.status_code == 200
         revs_data = get_revs.json()
         assert revs_data["total"] == 1
+        assert "offset" in revs_data
+        assert "has_more" in revs_data
         assert revs_data["average_rating"] == 5.0
         assert revs_data["items"][0]["user"]["full_name"] == "Ben Angler"
         print("[OK] 13. GET /api/v1/trips/{trip_id}/reviews verified.")
+
+        await asyncio.sleep(1.05)
 
         # 15. User A deletes trip -> Notification pushed to User B
         del_trip_res = await client.delete(f"/api/v1/trips/{trip_id}", headers=headers_a)

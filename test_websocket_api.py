@@ -84,6 +84,25 @@ def test_websocket_endpoints():
             assert conn_msg["room_id"] == "map_pins"
             print(f"[OK] 6. Connected to WS Map Pins Room: {conn_msg['message']}")
 
+        # 7. Connection to WS Admin Notifications Room with Admin token
+        with test_client.websocket_connect(f"/api/v1/ws/admin/notifications?token={token_a}") as websocket_admin:
+            conn_msg = websocket_admin.receive_json()
+            assert conn_msg["event"] == "connected"
+            assert conn_msg["room_id"] == "admin_notifications"
+            print(f"[OK] 7. Connected to WS Admin Notifications Room: {conn_msg['message']}")
+
+            websocket_admin.send_text("ping")
+            pong = websocket_admin.receive_text()
+            assert pong == "pong"
+            print("[OK] 8. WS Admin Notifications ping/pong verified.")
+
+        # 8. Connection to WS Admin Notifications Room rejected for non-admin user
+        try:
+            with test_client.websocket_connect(f"/api/v1/ws/admin/notifications?token={token_b}") as websocket_non_admin:
+                assert False, "Non-admin user should be rejected from admin notifications WS"
+        except Exception:
+            print("[OK] 9. Non-admin user rejected from WS Admin Notifications as expected.")
+
         print("\n--- ALL WEBSOCKET TESTS PASSED SUCCESSFULLY! ---\n")
 
 

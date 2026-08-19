@@ -380,10 +380,17 @@ class CMSService:
         db: AsyncIOMotorDatabase,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         tickets_col = db["support_tickets"]
         total = await tickets_col.count_documents({})
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = tickets_col.find({}).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -405,6 +412,7 @@ class CMSService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 
@@ -465,12 +473,19 @@ class CMSService:
         user: dict,
         page: int = 1,
         size: int = 20,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         tickets_col = db["support_tickets"]
         query = {"user_id": user_id_str}
         total = await tickets_col.count_documents(query)
-        skip = (page - 1) * size
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
 
         cursor = tickets_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
@@ -492,6 +507,7 @@ class CMSService:
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 

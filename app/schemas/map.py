@@ -66,6 +66,7 @@ class MapPinListResponse(BaseModel):
     total: int = Field(0, description="Total active pin count")
     page: int = Field(1, description="Current page number")
     size: int = Field(20, description="Page size")
+    offset: int = Field(0, description="Pagination offset")
     has_more: bool = Field(False, description="Whether more pins exist")
 
 
@@ -143,6 +144,7 @@ class SavedLocationListResponse(BaseModel):
     total: int = Field(0, description="Total saved locations count")
     page: int = Field(1, description="Current page number")
     size: int = Field(10, description="Page size")
+    offset: int = Field(0, description="Pagination offset")
     has_more: bool = Field(False, description="Whether more saved locations exist")
 
 

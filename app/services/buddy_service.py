@@ -14,6 +14,7 @@ class BuddyService:
         user: dict,
         page: int = 1,
         size: int = 10,
+        offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Retrieves the paginated list of saved buddies for the current user.
@@ -28,7 +29,13 @@ class BuddyService:
         buddies_raw: List[dict] = doc.get("buddies", []) if doc else []
 
         total = len(buddies_raw)
-        skip = (page - 1) * size
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
         paged_items = buddies_raw[skip : skip + size]
 
         items: List[dict] = []
@@ -59,13 +66,14 @@ class BuddyService:
                 "added_at": item.get("created_at"),
             })
 
-        has_more = (skip + size) < total
+        has_more = (skip + len(items)) < total
 
         return {
             "items": items,
             "total": total,
             "page": page,
             "size": size,
+            "offset": skip,
             "has_more": has_more,
         }
 

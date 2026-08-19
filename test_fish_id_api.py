@@ -61,6 +61,8 @@ async def run_tests():
         assert hist_res.status_code == 200
         hist_data = hist_res.json()
         assert hist_data["total"] >= 1
+        assert "offset" in hist_data
+        assert "has_more" in hist_data
         assert hist_data["items"][0]["species_name"] == "Largemouth Bass"
         print("[OK] 3. GET /api/v1/fish-id/history verified.")
 
@@ -77,6 +79,8 @@ async def run_tests():
         assert regs_res.status_code == 200
         r_list = regs_res.json()
         assert r_list["total"] >= 1
+        assert "offset" in r_list
+        assert "has_more" in r_list
         assert "Bass" in r_list["items"][0]["species_name"]
         print("[OK] 5. GET /api/v1/fish-id/regulations library search verified.")
 

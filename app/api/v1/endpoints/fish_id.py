@@ -60,10 +60,17 @@ async def get_user_scan_history(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await fish_id_service.get_user_scan_history(db=db, user=current_user, page=page, size=size)
+    result = await fish_id_service.get_user_scan_history(
+        db=db,
+        user=current_user,
+        page=page,
+        size=size,
+        offset=offset,
+    )
     return FishScanHistoryListResponse(**result)
 
 
@@ -114,11 +121,13 @@ async def search_regulations_library(
     state: Optional[str] = Query(None, description="Optional US State filter"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
 ):
     result = await fish_id_service.search_regulations_library(
         search=search,
         state=state,
         page=page,
         size=size,
+        offset=offset,
     )
     return RegulationSearchListResponse(**result)

@@ -35,6 +35,7 @@ async def get_post_reactions(
     reaction_type: Optional[str] = Query(None, description="Optional filter by reaction type ('like', 'love', 'fire', 'haha')"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     result = await community_service.get_post_reactions(
@@ -43,6 +44,7 @@ async def get_post_reactions(
         reaction_type=reaction_type,
         page=page,
         size=size,
+        offset=offset,
     )
     return PostReactionsDetailResponse(**result)
 
@@ -114,6 +116,7 @@ async def get_posts(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     feed_type: str = Query("community", description="Feed tab filter: 'community' (all posts) or 'following' (posts from users you follow)"),
     hashtag: Optional[str] = Query(None, description="Filter by hashtag tag name (e.g. '#Saltwater')"),
     hashtag_id: Optional[str] = Query(None, description="Filter by hashtag ID from trending list (e.g. 'b822d64a22b07e7ef8ad4f00')"),
@@ -128,6 +131,7 @@ async def get_posts(
         current_user=current_user,
         page=page,
         size=size,
+        offset=offset,
         feed_type=feed_type,
         city=city,
         hashtag=hashtag,
@@ -150,6 +154,7 @@ async def get_saved_posts(
     request: Request,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -158,6 +163,7 @@ async def get_saved_posts(
         user=current_user,
         page=page,
         size=size,
+        offset=offset,
     )
     return PostListResponse(**result)
 
@@ -322,9 +328,16 @@ async def get_post_comments(
     post_id: str,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await community_service.get_post_comments(db=db, post_id=post_id, page=page, size=size)
+    result = await community_service.get_post_comments(
+        db=db,
+        post_id=post_id,
+        page=page,
+        size=size,
+        offset=offset,
+    )
     return CommentListResponse(**result)
 
 
@@ -341,6 +354,7 @@ async def get_child_comments(
     comment_id: str,
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     result = await community_service.get_child_comments(
@@ -349,6 +363,7 @@ async def get_child_comments(
         comment_id=comment_id,
         page=page,
         size=size,
+        offset=offset,
     )
     return CommentListResponse(**result)
 

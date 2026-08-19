@@ -41,5 +41,6 @@ class NotificationListResponse(BaseModel):
     total: int = 0
     page: int = 1
     size: int = 20
+    offset: int = 0
     has_more: bool = False
     items: List[UserNotificationResponse] = Field(default_factory=list)

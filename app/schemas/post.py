@@ -60,6 +60,7 @@ class PostListResponse(BaseModel):
     total: int
     page: int
     size: int
+    offset: int = 0
     has_more: bool
 
     model_config = ConfigDict(
@@ -69,6 +70,7 @@ class PostListResponse(BaseModel):
                 "total": 0,
                 "page": 1,
                 "size": 10,
+                "offset": 0,
                 "has_more": False
             }
         }

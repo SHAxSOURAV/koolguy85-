@@ -108,6 +108,8 @@ async def run_tests():
         notif_json = notif_res.json()
         items = notif_json["items"]
         assert notif_json["unread_count"] == 4, f"Expected 4 unread notifications, got {notif_json['unread_count']}"
+        assert "offset" in notif_json
+        assert "has_more" in notif_json
         assert len(items) == 4
 
         # Verify deep link data structures

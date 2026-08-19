@@ -80,6 +80,7 @@ async def get_community_map_pins(
     category: Optional[PinCategory] = Query(None, description="Optional category filter (e.g. police, hazard, camping)"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -96,6 +97,7 @@ async def get_community_map_pins(
         category=category,
         page=page,
         size=size,
+        offset=offset,
     )
     return MapPinListResponse(**result)
 
@@ -187,6 +189,7 @@ async def get_saved_locations(
     search: Optional[str] = Query(None, description="Optional search term by location name or notes"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -196,6 +199,7 @@ async def get_saved_locations(
         search=search,
         page=page,
         size=size,
+        offset=offset,
     )
     return SavedLocationListResponse(**result)
 

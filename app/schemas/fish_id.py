@@ -81,6 +81,7 @@ class FishScanHistoryListResponse(BaseModel):
     total: int = Field(0, description="Total scans count")
     page: int = Field(1, description="Current page number")
     size: int = Field(10, description="Page size")
+    offset: int = Field(0, description="Pagination offset")
     has_more: bool = Field(False, description="Whether more scans exist")
 
 
@@ -99,4 +100,5 @@ class RegulationSearchListResponse(BaseModel):
     total: int = Field(0, description="Total matching species count")
     page: int = Field(1, description="Current page number")
     size: int = Field(10, description="Page size")
+    offset: int = Field(0, description="Pagination offset")
     has_more: bool = Field(False, description="Whether more regulations exist")
