@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import AntdProvider from "@/providers/AntdProvider";
+import "antd/dist/reset.css";
 // @ts-ignore: side-effect import for global CSS
 import "./globals.css";
 

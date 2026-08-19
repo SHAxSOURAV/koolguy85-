@@ -31,7 +31,7 @@ export default function CreateAdvertisementPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6">
       <button
         onClick={() => router.back()}
         className="flex items-center gap-2 text-xl font-bold text-white hover:text-primary-lime transition-colors mb-2"
@@ -39,7 +39,7 @@ export default function CreateAdvertisementPage() {
         <span className="flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity">
           <Image src="/back-array.svg" alt="Back" width={32} height={32} className="w-8 h-8" />
         </span>
-        <span>Help & support</span>
+        <span>Advertisement</span>
       </button>
 
       <form onSubmit={handleFormSubmit} className="bg-dark-card border border-dark-borderLight rounded-2xl p-6 space-y-6 shadow-none">

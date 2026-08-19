@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
 import MobileDrawer from "@/components/layout/MobileDrawer";
+import DashboardContentSkeleton from "@/components/common/DashboardContentSkeleton";
 
 export default function DashboardLayout({
   children,
@@ -12,6 +13,11 @@ export default function DashboardLayout({
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isHydrated, setIsHydrated] = useState(false);
+
+  useEffect(() => {
+    setIsHydrated(true);
+  }, []);
 
   return (
     <div className="flex min-h-screen bg-dark-main">
@@ -28,7 +34,7 @@ export default function DashboardLayout({
           onToggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
         />
         <main className="flex-1 p-4 sm:p-6 lg:p-8 w-full mx-auto">
-          {children}
+          {isHydrated ? children : <DashboardContentSkeleton />}
         </main>
       </div>
     </div>

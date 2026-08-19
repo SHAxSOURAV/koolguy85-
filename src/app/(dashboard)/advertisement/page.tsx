@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Table } from "antd";
+import { Select, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -9,12 +9,18 @@ import { WarningToaster } from "@/components/toaster";
 import { AdvertisementItem } from "@/types";
 import { MOCK_ADVERTISEMENTS } from "@/constants/mockData";
 import AdvertisementActionButtons from "@/components/advertisement/AdvertisementActionButtons";
+import CustomButton from "@/components/common/CustomButton";
 
 export default function AdvertisementPage() {
   const router = useRouter();
   const [advertisements, setAdvertisements] = useState<AdvertisementItem[]>(MOCK_ADVERTISEMENTS);
   const [toasterOpen, setToasterOpen] = useState(false);
   const [selectedAdId, setSelectedAdId] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const filteredAdvertisements = statusFilter === "all"
+    ? advertisements
+    : advertisements.filter((item) => item.status === statusFilter);
 
   const handleDeleteClick = (id: string) => {
     setSelectedAdId(id);
@@ -68,12 +74,37 @@ export default function AdvertisementPage() {
         <h1 className="text-xl font-bold text-white flex items-center gap-2">
           <span onClick={() => router.back()} className="flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity"><Image src="/back-array.svg" alt="Back" width={32} height={32} className="w-8 h-8" /></span> Advertisement
         </h1>
+        <div className="flex items-center gap-4">
+          <Select
+            value={statusFilter}
+            onChange={setStatusFilter}
+            className="w-44 !h-10"
+            options={[
+              { value: "all", label: "Filter by Status" },
+              { value: "Scheduled", label: "Scheduled" },
+              { value: "Active", label: "Active" },
+              { value: "Expired", label: "Expired" },
+            ]}
+          />
+          <CustomButton
+            title="Add New"
+            href="/advertisement/create"
+            variant="primary"
+            icon={
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 8v8M8 12h8" />
+              </svg>
+            }
+            className="!h-10 !py-0 !px-6 font-bold"
+          />
+        </div>
       </div>
-      <div className="bg-dark-card border border-dark-borderLight rounded-2xl p-5 shadow-none">
+      <div className="bg-dark-card border border-dark-borderLight rounded-2xl overflow-hidden shadow-none">
         <div className="overflow-x-auto">
           <Table
             columns={columns}
-            dataSource={advertisements}
+            dataSource={filteredAdvertisements}
             rowKey="id"
             pagination={{
               pageSize: 9,
