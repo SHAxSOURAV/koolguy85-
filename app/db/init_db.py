@@ -39,6 +39,29 @@ async def init_db():
     await db["user_follows"].create_index([("follower_id", 1), ("following_id", 1)], unique=True)
     await db["user_blocks"].create_index([("blocker_id", 1), ("blocked_id", 1)], unique=True)
 
+    # Create Fish ID Vision and Regulations Caching indexes
+    await db["fish_vision_cache"].create_index("image_hash", unique=True)
+    await db["fish_regulations_cache"].create_index("cache_key", unique=True)
+    await db["fish_scans_history"].create_index([("user_id", 1), ("scanned_at", -1)])
+
+    # Pre-seed top fish regulations cache from built-in high accuracy library
+    from app.services.fish_id_service import US_FISH_REGULATIONS_LIBRARY
+    from datetime import datetime, timezone
+    cache_col = db["fish_regulations_cache"]
+    for reg in US_FISH_REGULATIONS_LIBRARY:
+        c_key = f"{reg['species_name'].lower()}_florida"
+        await cache_col.update_one(
+            {"cache_key": c_key},
+            {
+                "$setOnInsert": {
+                    "cache_key": c_key,
+                    "data": reg,
+                    "created_at": datetime.now(timezone.utc),
+                }
+            },
+            upsert=True,
+        )
+
     hashed_pwd = hash_password("Secure123@")
 
     # Upsert primary admin user a@yopmail.com

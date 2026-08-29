@@ -396,17 +396,36 @@ class FishIDService:
             print(f"[OpenAI Vision Notice] Error calling OpenAI: {str(e)}")
         return None
 
-    async def identify_species_with_ai(self, image_url: str, file_bytes: bytes) -> Dict[str, Any]:
+    async def identify_species_with_ai(
+        self,
+        image_url: str,
+        file_bytes: bytes,
+        db: Optional[AsyncIOMotorDatabase] = None,
+    ) -> Dict[str, Any]:
         """
-        Runs Computer Vision species identification.
-        Tries Fishial.AI first -> Google Gemini Vision next -> OpenAI GPT-4o Vision -> falls back to built-in species regulations dictionary.
+        Runs Computer Vision species identification with high-speed SHA-256 vision caching.
+        Checks persistent MongoDB vision cache first (0 API cost) -> Fishial.AI -> Google Gemini Vision -> OpenAI GPT-4o -> local library.
         """
+        import hashlib
+        image_hash = hashlib.sha256(file_bytes).hexdigest()
+
+        # Step 0: Check MongoDB Vision Identification Cache (0 API Cost)
+        if db is not None:
+            try:
+                cached_vision = await db["fish_vision_cache"].find_one({"image_hash": image_hash})
+                if cached_vision and "result" in cached_vision:
+                    return cached_vision["result"]
+            except Exception:
+                pass
+
+        result = None
+
         # 1. Primary: Try Fishial.AI
         fishial_result = await self._call_fishial_ai(file_bytes=file_bytes)
         if fishial_result:
             species_name = fishial_result["species_name"]
             matched_reg = await self._find_matching_regulations(species_name)
-            return {
+            result = {
                 "species_name": fishial_result.get("species_name") or matched_reg["species_name"],
                 "scientific_name": fishial_result.get("scientific_name") or matched_reg["scientific_name"],
                 "confidence_score": fishial_result.get("confidence_score", 0.95),
@@ -417,47 +436,70 @@ class FishIDService:
             }
 
         # 2. Intelligent Primary Fallback: Google Gemini Multimodal Vision (gemini-3.6-flash)
-        from app.services.gemini_fish_service import gemini_fish_service
-        gemini_result = await gemini_fish_service.identify_fish_with_gemini(file_bytes=file_bytes)
-        if gemini_result:
-            species_name = gemini_result["species_name"]
-            matched_reg = await self._find_matching_regulations(species_name)
-            return {
-                "species_name": gemini_result["species_name"],
-                "scientific_name": gemini_result["scientific_name"],
-                "confidence_score": gemini_result["confidence_score"],
-                "edibility": gemini_result.get("edibility") or matched_reg.get("edibility", "Excellent"),
-                "description": gemini_result.get("description") or matched_reg.get("description"),
-                "state_rules": matched_reg["state_rules"],
-                "federal_rules": matched_reg["federal_rules"],
-            }
+        if not result:
+            from app.services.gemini_fish_service import gemini_fish_service
+            gemini_result = await gemini_fish_service.identify_fish_with_gemini(file_bytes=file_bytes)
+            if gemini_result:
+                species_name = gemini_result["species_name"]
+                matched_reg = await self._find_matching_regulations(species_name)
+                result = {
+                    "species_name": gemini_result["species_name"],
+                    "scientific_name": gemini_result["scientific_name"],
+                    "confidence_score": gemini_result["confidence_score"],
+                    "edibility": gemini_result.get("edibility") or matched_reg.get("edibility", "Excellent"),
+                    "description": gemini_result.get("description") or matched_reg.get("description"),
+                    "state_rules": matched_reg["state_rules"],
+                    "federal_rules": matched_reg["federal_rules"],
+                }
 
         # 3. Secondary Fallback: OpenAI GPT-4o Vision
-        openai_result = await self._call_openai_vision(file_bytes=file_bytes)
-        if openai_result:
-            species_name = openai_result["species_name"]
-            matched_reg = await self._find_matching_regulations(species_name)
-            return {
-                "species_name": openai_result["species_name"],
-                "scientific_name": openai_result["scientific_name"],
-                "confidence_score": openai_result["confidence_score"],
-                "edibility": openai_result.get("edibility") or matched_reg.get("edibility", "Excellent"),
-                "description": openai_result.get("description") or matched_reg.get("description"),
+        if not result:
+            openai_result = await self._call_openai_vision(file_bytes=file_bytes)
+            if openai_result:
+                species_name = openai_result["species_name"]
+                matched_reg = await self._find_matching_regulations(species_name)
+                result = {
+                    "species_name": openai_result["species_name"],
+                    "scientific_name": openai_result["scientific_name"],
+                    "confidence_score": openai_result["confidence_score"],
+                    "edibility": openai_result.get("edibility") or matched_reg.get("edibility", "Excellent"),
+                    "description": openai_result.get("description") or matched_reg.get("description"),
+                    "state_rules": matched_reg["state_rules"],
+                    "federal_rules": matched_reg["federal_rules"],
+                }
+
+        # 4. Built-in high accuracy fallback dataset
+        if not result:
+            matched_reg = US_FISH_REGULATIONS_LIBRARY[0]  # Largemouth Bass default
+            result = {
+                "species_name": matched_reg["species_name"],
+                "scientific_name": matched_reg["scientific_name"],
+                "confidence_score": 0.98,
+                "edibility": matched_reg["edibility"],
+                "description": matched_reg["description"],
                 "state_rules": matched_reg["state_rules"],
                 "federal_rules": matched_reg["federal_rules"],
             }
 
-        # 4. Built-in high accuracy fallback dataset
-        matched_reg = US_FISH_REGULATIONS_LIBRARY[0]  # Largemouth Bass default
-        return {
-            "species_name": matched_reg["species_name"],
-            "scientific_name": matched_reg["scientific_name"],
-            "confidence_score": 0.98,
-            "edibility": matched_reg["edibility"],
-            "description": matched_reg["description"],
-            "state_rules": matched_reg["state_rules"],
-            "federal_rules": matched_reg["federal_rules"],
-        }
+        # Save into MongoDB Vision Cache for future identical image uploads
+        if db is not None and result:
+            try:
+                await db["fish_vision_cache"].update_one(
+                    {"image_hash": image_hash},
+                    {
+                        "$set": {
+                            "image_hash": image_hash,
+                            "result": result,
+                            "species_name": result["species_name"],
+                            "created_at": datetime.now(timezone.utc),
+                        }
+                    },
+                    upsert=True,
+                )
+            except Exception:
+                pass
+
+        return result
 
     async def _find_matching_regulations(self, species_name: str) -> Dict[str, Any]:
         species_clean = species_name.strip().lower()
@@ -526,8 +568,8 @@ class FishIDService:
                 detail=f"Failed to upload fish photo to S3: {str(e)}",
             )
 
-        # Step 2: AI Computer Vision species identification
-        ai_result = await self.identify_species_with_ai(image_url=s3_url, file_bytes=file_bytes)
+        # Step 2: AI Computer Vision species identification with high-speed SHA-256 vision cache
+        ai_result = await self.identify_species_with_ai(image_url=s3_url, file_bytes=file_bytes, db=db)
 
         # Step 3: Lookup US State & Federal Regulations & Location Restrictions
         reg_info = await self.get_us_regulations_for_species(
