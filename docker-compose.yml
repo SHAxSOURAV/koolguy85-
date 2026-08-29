@@ -1,0 +1,22 @@
+services:
+  reelcircle-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: reelcircle_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "7777:7777"
+      - "7778:7778"
+      - "7776:7776"
+    volumes:
+      - ./app:/app/app:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
