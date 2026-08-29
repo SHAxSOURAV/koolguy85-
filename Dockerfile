@@ -31,9 +31,9 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/app/.venv/bin:$PATH"
 
-# Default health check
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost:7777/docs || exit 1
+# Dynamic health check supporting User (7777), Admin (7778), and All (7776)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -sf http://localhost:7777/docs || curl -sf http://localhost:7778/docs || curl -sf http://localhost:7776/docs || exit 1
 
 # Launch FastAPI with production Uvicorn server
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7777", "--workers", "2", "--proxy-headers"]
