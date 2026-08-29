@@ -122,8 +122,10 @@ async def search_regulations_library(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     result = await fish_id_service.search_regulations_library(
+        db=db,
         search=search,
         state=state,
         page=page,

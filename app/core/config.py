@@ -42,6 +42,8 @@ class Settings(BaseSettings):
 
     # AI Computer Vision Fish Identification Configuration
     FISHIAL_API_KEY: str = ""
+    FISHIAL_SECRET_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
     FISHRULES_API_KEY: str = ""
 

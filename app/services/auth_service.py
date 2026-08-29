@@ -231,10 +231,35 @@ class AuthService:
             )
 
         if user.get("is_blocked"):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="User account is blocked.",
-            )
+            now = datetime.now(timezone.utc)
+            blocked_until = user.get("blocked_until")
+            if blocked_until:
+                if blocked_until.tzinfo is None:
+                    blocked_until = blocked_until.replace(tzinfo=timezone.utc)
+                if now >= blocked_until:
+                    # Temporary ban has expired: automatically unblock
+                    await users_col.update_one(
+                        {"_id": user["_id"]},
+                        {"$set": {"is_blocked": False, "blocked_reason": None, "blocked_until": None, "blocked_days": None, "updated_at": now}},
+                    )
+                    user["is_blocked"] = False
+                    user["blocked_reason"] = None
+                    user["blocked_until"] = None
+                else:
+                    reason = user.get("blocked_reason")
+                    until_str = blocked_until.strftime("%b %d, %Y at %H:%M UTC")
+                    msg = f"User account is suspended until {until_str}. Reason: {reason}" if reason else f"User account is suspended until {until_str}."
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=msg,
+                    )
+            if user.get("is_blocked"):
+                reason = user.get("blocked_reason")
+                msg = f"User account is blocked. Reason: {reason}" if reason else "User account is blocked."
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=msg,
+                )
 
         if not user.get("is_verified"):
             raise HTTPException(

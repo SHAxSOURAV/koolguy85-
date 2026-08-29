@@ -22,6 +22,10 @@ def format_verification_doc(doc: dict) -> dict:
         doc["created_at"] = now
     if not doc.get("updated_at"):
         doc["updated_at"] = now
+    if "is_hidden" not in doc:
+        doc["is_hidden"] = False
+    if "hidden_reason" not in doc:
+        doc["hidden_reason"] = None
     return doc
 
 
@@ -77,38 +81,28 @@ class VerificationService:
                 )
 
         now = datetime.now(timezone.utc)
-        existing = await verifications_col.find_one({"user_id": user_id_str})
+        verification_data = VerificationRequestModel(
+            user_id=user_id_str,
+            id_type=id_type,
+            id_front_url=id_front_url,
+            id_back_url=id_back_url,
+            is_agree_accurate=is_agree_accurate,
+            status=VerificationStatus.DRAFT,
+            created_at=now,
+            updated_at=now,
+        )
 
-        if existing:
-            update_data = {
-                "id_type": id_type.value if isinstance(id_type, IDType) else id_type,
-                "id_front_url": id_front_url,
-                "id_back_url": id_back_url if id_back_url else existing.get("id_back_url"),
-                "is_agree_accurate": is_agree_accurate,
-                "status": VerificationStatus.DRAFT.value,
-                "rejection_reason": None,
-                "updated_at": now,
-            }
-            await verifications_col.update_one({"_id": existing["_id"]}, {"$set": update_data})
-            existing.update(update_data)
-            doc = existing
-        else:
-            new_model = VerificationRequestModel(
-                user_id=user_id_str,
-                id_type=id_type,
-                id_front_url=id_front_url,
-                id_back_url=id_back_url,
-                is_agree_accurate=is_agree_accurate,
-                status=VerificationStatus.DRAFT,
-            )
-            data_dict = new_model.model_dump(exclude={"id"})
-            data_dict["id_type"] = id_type.value if isinstance(id_type, IDType) else id_type
-            data_dict["status"] = VerificationStatus.DRAFT.value
-            res = await verifications_col.insert_one(data_dict)
-            data_dict["_id"] = res.inserted_id
-            doc = data_dict
+        doc_dict = verification_data.model_dump(by_alias=True, exclude={"id"})
 
-        return format_verification_doc(doc)
+        # Upsert: Replace previous draft or create new
+        result = await verifications_col.update_one(
+            {"user_id": user_id_str},
+            {"$set": doc_dict},
+            upsert=True,
+        )
+
+        saved_doc = await verifications_col.find_one({"user_id": user_id_str})
+        return format_verification_doc(saved_doc)
 
     async def submit_selfie(
         self,
@@ -118,8 +112,7 @@ class VerificationService:
         selfie_file: UploadFile,
     ) -> Dict[str, Any]:
         """
-        Step 2 of User Verification: Attaches selfie image to the verification request,
-        updates status to pending_admin_approval, and notifies admin.
+        Step 2 of User Verification: Attaches selfie image with ID and submits the verification request for admin review.
         """
         user_id_str = str(user["_id"])
         verifications_col = db["user_verifications"]
@@ -129,14 +122,14 @@ class VerificationService:
         except Exception:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid verification document ID format.",
+                detail="Invalid verification ID format.",
             )
 
         verification = await verifications_col.find_one({"_id": obj_id, "user_id": user_id_str})
         if not verification:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Verification request document not found.",
+                detail="Verification request not found for this user.",
             )
 
         # Upload selfie file to AWS S3
@@ -153,44 +146,47 @@ class VerificationService:
             )
 
         now = datetime.now(timezone.utc)
-        update_data = {
+        update_fields = {
             "selfie_url": selfie_url,
             "status": VerificationStatus.PENDING_ADMIN_APPROVAL.value,
-            "rejection_reason": None,
             "updated_at": now,
         }
 
-        await verifications_col.update_one({"_id": obj_id}, {"$set": update_data})
-        verification.update(update_data)
+        await verifications_col.update_one({"_id": obj_id}, {"$set": update_fields})
+        verification.update(update_fields)
 
-        # Trigger admin notification
+        # Notify Admins of new identity verification submission
         try:
-            details = await db["user_details"].find_one({"user_id": user_id_str})
-            full_name = details.get("full_name") if details else None
-            username = details.get("username") if details else None
+            user_details_col = db["user_details"]
+            u_details = await user_details_col.find_one({"user_id": user_id_str})
+            full_name = u_details.get("full_name") if u_details else None
+            username = u_details.get("username") if u_details else None
             await admin_notification_service.create_verification_submitted_notification(
                 db=db,
                 user_id_str=user_id_str,
                 full_name=full_name,
                 username=username,
             )
-        except Exception as e:
-            print(f"[Warning] Failed to trigger admin notification for verification: {str(e)}")
+        except Exception:
+            pass
 
         return format_verification_doc(verification)
 
     async def get_my_verification(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, Any]:
+        """
+        Retrieves the authenticated user's current identity verification request.
+        """
         user_id_str = str(user["_id"])
         verifications_col = db["user_verifications"]
 
-        doc = await verifications_col.find_one({"user_id": user_id_str})
-        if not doc:
+        verification = await verifications_col.find_one({"user_id": user_id_str})
+        if not verification:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Verification request not found. Please submit your ID verification.",
+                detail="No verification request found for this user.",
             )
 
-        return format_verification_doc(doc)
+        return format_verification_doc(verification)
 
     async def update_my_verification(
         self,
@@ -200,22 +196,27 @@ class VerificationService:
         front_file: Optional[UploadFile] = None,
         back_file: Optional[UploadFile] = None,
         selfie_file: Optional[UploadFile] = None,
+        is_agree_accurate: Optional[bool] = None,
     ) -> Dict[str, Any]:
+        """
+        Allows a user to update or resubmit their verification request (e.g. if rejected or updating details).
+        """
         user_id_str = str(user["_id"])
         verifications_col = db["user_verifications"]
 
-        existing = await verifications_col.find_one({"user_id": user_id_str})
-        if not existing:
+        verification = await verifications_col.find_one({"user_id": user_id_str})
+        if not verification:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Verification request not found. Please create a new verification request first.",
+                detail="No existing verification request found to update.",
             )
 
-        now = datetime.now(timezone.utc)
-        update_fields: Dict[str, Any] = {"updated_at": now}
+        update_fields: Dict[str, Any] = {"updated_at": datetime.now(timezone.utc)}
 
         if id_type is not None:
             update_fields["id_type"] = id_type.value if isinstance(id_type, IDType) else id_type
+        if is_agree_accurate is not None:
+            update_fields["is_agree_accurate"] = is_agree_accurate
 
         if front_file and front_file.filename:
             front_bytes = await front_file.read()
@@ -238,14 +239,15 @@ class VerificationService:
             selfie_content_type = selfie_file.content_type or "image/jpeg"
             update_fields["selfie_url"] = s3_service.upload_file(file_bytes=selfie_bytes, object_name=selfie_object_name, content_type=selfie_content_type)
             update_fields["status"] = VerificationStatus.PENDING_ADMIN_APPROVAL.value
-            update_fields["rejection_reason"] = None
 
-        await verifications_col.update_one({"_id": existing["_id"]}, {"$set": update_fields})
-        existing.update(update_fields)
+        await verifications_col.update_one({"_id": verification["_id"]}, {"$set": update_fields})
+        verification.update(update_fields)
+        return format_verification_doc(verification)
 
-        return format_verification_doc(existing)
-
-    async def delete_my_verification(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, str]:
+    async def delete_my_verification(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, Any]:
+        """
+        Deletes the authenticated user's verification request.
+        """
         user_id_str = str(user["_id"])
         verifications_col = db["user_verifications"]
 
@@ -261,6 +263,7 @@ class VerificationService:
         size: int = 10,
         offset: Optional[int] = None,
         status_filter: Optional[VerificationStatus] = None,
+        is_hidden: Optional[bool] = False,
     ) -> Dict[str, Any]:
         verifications_col = db["user_verifications"]
         users_col = db["users"]
@@ -269,6 +272,11 @@ class VerificationService:
         query: Dict[str, Any] = {}
         if status_filter is not None:
             query["status"] = status_filter.value if isinstance(status_filter, VerificationStatus) else status_filter
+
+        if is_hidden is True:
+            query["is_hidden"] = True
+        elif is_hidden is False:
+            query["is_hidden"] = {"$ne": True}
 
         total = await verifications_col.count_documents(query)
 
@@ -285,8 +293,7 @@ class VerificationService:
             formatted = format_verification_doc(doc)
             user_id_str = formatted.get("user_id")
 
-            # Attach mapped user account and onboarding details
-            user_acc = await users_col.find_one({"_id": ObjectId(user_id_str)}) if user_id_str else None
+            user_acc = await users_col.find_one({"_id": ObjectId(user_id_str)}) if ObjectId.is_valid(user_id_str) else None
             details = await user_details_col.find_one({"user_id": user_id_str}) if user_id_str else None
 
             formatted["user_details"] = {
@@ -297,6 +304,8 @@ class VerificationService:
                 "profile_picture": details.get("profile_picture") if details else None,
                 "city": details.get("city") if details else None,
                 "state": details.get("state") if details else None,
+                "is_blocked": bool(user_acc.get("is_blocked", False)) if user_acc else False,
+                "blocked_reason": user_acc.get("blocked_reason") if user_acc else None,
             }
             items.append(formatted)
 
@@ -333,7 +342,7 @@ class VerificationService:
         formatted = format_verification_doc(doc)
         user_id_str = formatted.get("user_id")
 
-        user_acc = await users_col.find_one({"_id": ObjectId(user_id_str)}) if user_id_str else None
+        user_acc = await users_col.find_one({"_id": ObjectId(user_id_str)}) if ObjectId.is_valid(user_id_str) else None
         details = await user_details_col.find_one({"user_id": user_id_str}) if user_id_str else None
 
         formatted["user_details"] = {
@@ -344,8 +353,132 @@ class VerificationService:
             "profile_picture": details.get("profile_picture") if details else None,
             "city": details.get("city") if details else None,
             "state": details.get("state") if details else None,
+            "is_blocked": bool(user_acc.get("is_blocked", False)) if user_acc else False,
+            "blocked_reason": user_acc.get("blocked_reason") if user_acc else None,
         }
         return formatted
+
+    async def approve_verification(self, db: AsyncIOMotorDatabase, verification_id: str) -> Dict[str, Any]:
+        """Approve verification request and set is_identity_verified=True on the user."""
+        return await self.update_verification_status(
+            db=db,
+            verification_id=verification_id,
+            new_status=VerificationStatus.APPROVED,
+            rejection_reason=None,
+        )
+
+    async def reject_verification(
+        self,
+        db: AsyncIOMotorDatabase,
+        verification_id: str,
+        rejection_reason: str,
+    ) -> Dict[str, Any]:
+        """Reject verification request with a mandatory reason."""
+        if not rejection_reason or not rejection_reason.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Rejection reason is required.",
+            )
+        return await self.update_verification_status(
+            db=db,
+            verification_id=verification_id,
+            new_status=VerificationStatus.REJECTED,
+            rejection_reason=rejection_reason.strip(),
+        )
+
+    async def hide_verification(
+        self,
+        db: AsyncIOMotorDatabase,
+        verification_id: str,
+        is_hidden: bool,
+        reason: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Hide or unhide a verification request from the active verification queue."""
+        verifications_col = db["user_verifications"]
+
+        try:
+            obj_id = ObjectId(verification_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid verification request ID format.",
+            )
+
+        doc = await verifications_col.find_one({"_id": obj_id})
+        if not doc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Verification request not found.",
+            )
+
+        now = datetime.now(timezone.utc)
+        update_fields = {
+            "is_hidden": is_hidden,
+            "hidden_reason": reason.strip() if (is_hidden and reason) else None,
+            "updated_at": now,
+        }
+
+        await verifications_col.update_one({"_id": obj_id}, {"$set": update_fields})
+        return await self.get_admin_verification_by_id(db, verification_id)
+
+    async def ban_user_from_verification(
+        self,
+        db: AsyncIOMotorDatabase,
+        verification_id: str,
+        reason: str,
+    ) -> Dict[str, Any]:
+        """Bans / blocks the user associated with this verification and marks request as rejected."""
+        verifications_col = db["user_verifications"]
+        users_col = db["users"]
+
+        try:
+            obj_id = ObjectId(verification_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid verification request ID format.",
+            )
+
+        doc = await verifications_col.find_one({"_id": obj_id})
+        if not doc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Verification request not found.",
+            )
+
+        user_id_str = doc["user_id"]
+        user_acc = await users_col.find_one({"_id": ObjectId(user_id_str)})
+        if not user_acc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User account not found.")
+
+        if str(user_acc.get("role", "")).lower() == "admin":
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Admin accounts cannot be banned.")
+
+        now = datetime.now(timezone.utc)
+        clean_reason = reason.strip() if reason else "Administrative ban from verification review"
+
+        # Block user account
+        await users_col.update_one(
+            {"_id": ObjectId(user_id_str)},
+            {"$set": {
+                "is_blocked": True,
+                "blocked_reason": clean_reason,
+                "is_identity_verified": False,
+                "updated_at": now,
+            }},
+        )
+
+        # Mark verification rejected
+        await verifications_col.update_one(
+            {"_id": obj_id},
+            {"$set": {
+                "status": VerificationStatus.REJECTED.value,
+                "rejection_reason": f"Account blocked: {clean_reason}",
+                "updated_at": now,
+            }},
+        )
+
+        return await self.get_admin_verification_by_id(db, verification_id)
 
     async def update_verification_status(
         self,
@@ -374,7 +507,6 @@ class VerificationService:
 
         user_id_str = doc["user_id"]
         now = datetime.now(timezone.utc)
-
         status_val = new_status.value if isinstance(new_status, VerificationStatus) else new_status
 
         update_fields = {

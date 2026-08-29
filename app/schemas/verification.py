@@ -5,28 +5,32 @@ from app.models.verification import IDType, VerificationStatus
 
 
 class UserVerificationSummary(BaseModel):
-    user_id: str = Field(..., description="User ID")
-    email: Optional[str] = Field(None, description="User email address")
-    full_name: Optional[str] = Field(None, description="User full name")
-    username: Optional[str] = Field(None, description="User username")
-    profile_picture: Optional[str] = Field(None, description="User profile picture URL")
-    city: Optional[str] = Field(None, description="User city")
-    state: Optional[str] = Field(None, description="User state")
+    user_id: str = Field(..., description="Unique User ID")
+    email: Optional[str] = Field(None, description="User registered email address (e.g. angler@example.com)")
+    full_name: Optional[str] = Field(None, description="User full name (e.g. Emily Carter)")
+    username: Optional[str] = Field(None, description="User handle with @ prefix (e.g. @emilycarter)")
+    profile_picture: Optional[str] = Field(None, description="User avatar image S3 URL")
+    city: Optional[str] = Field(None, description="User registered city (e.g. Austin)")
+    state: Optional[str] = Field(None, description="User registered state / province (e.g. TX)")
+    is_blocked: bool = Field(False, description="Whether the user account is currently blocked / banned")
+    blocked_reason: Optional[str] = Field(None, description="Reason if the user account is blocked")
 
 
 class VerificationResponse(BaseModel):
-    id: str = Field(..., description="Unique verification document ID")
-    user_id: str = Field(..., description="User ID submitting request")
-    id_type: IDType = Field(..., description="Identity document type (nid, passport, driving_license)")
-    id_front_url: str = Field(..., description="Front image S3 URL")
-    id_back_url: Optional[str] = Field(None, description="Back image S3 URL")
-    is_agree_accurate: bool = Field(True, description="Accuracy confirmation")
-    selfie_url: Optional[str] = Field(None, description="Selfie image S3 URL attached with ID")
-    status: VerificationStatus = Field(..., description="Verification status (draft, pending_admin_approval, approved, rejected)")
-    rejection_reason: Optional[str] = Field(None, description="Reason if rejected by admin")
-    user_details: Optional[UserVerificationSummary] = Field(None, description="Associated user and onboarding profile summary")
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    id: str = Field(..., description="Unique verification request document ID")
+    user_id: str = Field(..., description="User ID who submitted the identity documents")
+    id_type: IDType = Field(..., description="Type of identity document. Supported values: 'nid', 'passport', 'driving_license'")
+    id_front_url: str = Field(..., description="S3 URL for front image of identity document")
+    id_back_url: Optional[str] = Field(None, description="S3 URL for back image of identity document (if applicable)")
+    is_agree_accurate: bool = Field(True, description="User confirmation that the provided document is accurate and legal")
+    selfie_url: Optional[str] = Field(None, description="S3 URL for live selfie image with identity document")
+    status: VerificationStatus = Field(..., description="Current verification lifecycle status. Supported values: 'draft', 'pending_admin_approval', 'approved', 'rejected'")
+    rejection_reason: Optional[str] = Field(None, description="Detailed reason provided by administrator if verification was rejected")
+    is_hidden: bool = Field(False, description="Whether this verification request is hidden from the active admin queue")
+    hidden_reason: Optional[str] = Field(None, description="Administrative reason for hiding this verification request")
+    user_details: Optional[UserVerificationSummary] = Field(None, description="Populated user account and onboarding profile summary")
+    created_at: Optional[datetime] = Field(None, description="Timestamp when verification was created")
+    updated_at: Optional[datetime] = Field(None, description="Timestamp when verification was last updated")
 
     model_config = ConfigDict(
         from_attributes=True,
@@ -35,31 +39,35 @@ class VerificationResponse(BaseModel):
                 "id": "64f8a9e102f4a56c7d8e9f99",
                 "user_id": "64f8a9e102f4a56c7d8e9f01",
                 "id_type": "nid",
-                "id_front_url": "https://s3.amazonaws.com/verifications/front.jpg",
-                "id_back_url": "https://s3.amazonaws.com/verifications/back.jpg",
+                "id_front_url": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/verifications/front.jpg",
+                "id_back_url": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/verifications/back.jpg",
                 "is_agree_accurate": True,
-                "selfie_url": "https://s3.amazonaws.com/verifications/selfie.jpg",
+                "selfie_url": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/verifications/selfie.jpg",
                 "status": "pending_admin_approval",
                 "rejection_reason": None,
+                "is_hidden": False,
+                "hidden_reason": None,
                 "user_details": {
                     "user_id": "64f8a9e102f4a56c7d8e9f01",
-                    "email": "user@example.com",
-                    "full_name": "John Angler",
-                    "username": "@johnangler",
-                    "profile_picture": "https://s3.amazonaws.com/profile.jpg",
-                    "city": "Dallas",
-                    "state": "TX"
+                    "email": "angler@example.com",
+                    "full_name": "Emily Carter",
+                    "username": "@emilycarter",
+                    "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile.jpg",
+                    "city": "Austin",
+                    "state": "TX",
+                    "is_blocked": False,
+                    "blocked_reason": None
                 },
-                "created_at": "2026-08-05T10:00:00Z",
-                "updated_at": "2026-08-05T10:05:00Z"
+                "created_at": "2026-08-24T10:00:00Z",
+                "updated_at": "2026-08-24T10:05:00Z"
             }
         }
     )
 
 
 class VerificationStatusUpdateRequest(BaseModel):
-    status: VerificationStatus = Field(..., description="New verification status: approved or rejected")
-    rejection_reason: Optional[str] = Field(None, description="Optional rejection reason if status is rejected")
+    status: VerificationStatus = Field(..., description="New verification status: 'approved' or 'rejected'")
+    rejection_reason: Optional[str] = Field(None, description="Mandatory/optional reason if status is 'rejected'")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -71,19 +79,74 @@ class VerificationStatusUpdateRequest(BaseModel):
     )
 
 
+class RejectVerificationRequest(BaseModel):
+    rejection_reason: str = Field(
+        ...,
+        min_length=3,
+        max_length=500,
+        description="Reason for rejecting verification request (e.g. 'Blurry document photo', 'Document is expired', 'Selfie does not match photo on ID')",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "rejection_reason": "Selfie image is blurry and does not clearly match the photo on the National ID."
+            }
+        }
+    )
+
+
+class HideVerificationRequest(BaseModel):
+    is_hidden: bool = Field(
+        default=True,
+        description="True to hide verification request from active queue, False to unhide back to active queue",
+    )
+    reason: Optional[str] = Field(
+        None,
+        max_length=300,
+        description="Optional administrative reason for hiding the verification request",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "is_hidden": True,
+                "reason": "Duplicate submission under manual investigation"
+            }
+        }
+    )
+
+
+class BanUserFromVerificationRequest(BaseModel):
+    reason: str = Field(
+        ...,
+        min_length=3,
+        max_length=500,
+        description="Administrative reason for blocking / banning user (e.g. 'Uploaded fraudulent government documents', 'Fake identity attempt')",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "reason": "Uploaded forged identity documents violating terms of service."
+            }
+        }
+    )
+
+
 class VerificationListResponse(BaseModel):
     items: List[VerificationResponse] = Field(default_factory=list, description="Paginated list of verification requests")
-    total: int = Field(0, description="Total number of verification requests")
-    page: int = Field(1, description="Current page number")
-    size: int = Field(10, description="Page size")
-    offset: int = Field(0, description="Pagination offset")
-    has_more: bool = Field(False, description="Whether more items exist on subsequent pages")
+    total: int = Field(0, description="Total number of verification requests matching query")
+    page: int = Field(1, description="Current page number (1-indexed)")
+    size: int = Field(10, description="Number of items per page")
+    offset: int = Field(0, description="Pagination skip offset")
+    has_more: bool = Field(False, description="True if more records exist on subsequent pages")
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "items": [],
-                "total": 0,
+                "total": 1,
                 "page": 1,
                 "size": 10,
                 "offset": 0,

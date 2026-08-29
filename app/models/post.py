@@ -24,5 +24,12 @@ class PostModel(BaseModel):
     shares_count: int = 0
     is_pinned: bool = False
     is_archived: bool = False
+    is_reported: bool = False
+    report_count: int = 0
+    is_hidden: bool = False
+    hidden_reason: Optional[str] = None
+    is_deleted: bool = False
+    deleted_at: Optional[datetime] = None
+    deleted_reason: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

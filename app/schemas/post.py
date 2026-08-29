@@ -55,6 +55,9 @@ class PostResponse(BaseModel):
     )
 
 
+from app.schemas.advertisement import FeedAdvertisementItem
+
+
 class PostListResponse(BaseModel):
     items: List[PostResponse]
     total: int
@@ -62,6 +65,10 @@ class PostListResponse(BaseModel):
     size: int
     offset: int = 0
     has_more: bool
+    advertisement: Optional[FeedAdvertisementItem] = Field(
+        None,
+        description="Randomly selected active sponsored advertisement banner for community feed",
+    )
 
     model_config = ConfigDict(
         json_schema_extra={

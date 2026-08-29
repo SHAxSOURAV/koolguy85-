@@ -18,6 +18,10 @@ class UserModel(BaseModel):
     is_identity_verified: bool = False
     is_onboarding_complete: bool = False
     is_blocked: bool = False
+    blocked_reason: Optional[str] = None
+    blocked_until: Optional[datetime] = None
+    blocked_days: Optional[int] = None
+    is_hidden: bool = False
     onesignal_id: Optional[str] = None
 
     # OTP fields for email verification

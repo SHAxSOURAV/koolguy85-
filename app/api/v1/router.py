@@ -1,8 +1,11 @@
 from fastapi import APIRouter
 from app.api.v1.endpoints import (
     admin_cms,
+    admin_dashboard,
     admin_notification,
+    admin_profile,
     admin_verification,
+    advertisement,
     auth,
     buddy,
     fish_id,
@@ -10,6 +13,7 @@ from app.api.v1.endpoints import (
     message,
     notification,
     post,
+    post_report,
     trip,
     user_community,
     user_details,
@@ -34,6 +38,8 @@ def get_api_router(server_mode: str = "all") -> APIRouter:
         api_router.include_router(user_details.router)
         api_router.include_router(user_profile_flow.router)
         api_router.include_router(post.router)
+        api_router.include_router(post_report.user_router)
+        api_router.include_router(advertisement.user_router)
         api_router.include_router(trip.router)
         api_router.include_router(map.router)
         api_router.include_router(fish_id.router)
@@ -45,15 +51,23 @@ def get_api_router(server_mode: str = "all") -> APIRouter:
         api_router.include_router(websocket.user_router)
     elif mode == "admin":
         api_router.include_router(auth.admin_router)
+        api_router.include_router(admin_dashboard.router)
+        api_router.include_router(admin_profile.admin_router)
         api_router.include_router(admin_verification.router)
         api_router.include_router(admin_notification.router)
         api_router.include_router(admin_cms.router)
+        api_router.include_router(post_report.admin_router)
+        api_router.include_router(advertisement.admin_router)
         api_router.include_router(websocket.admin_router)
     else:  # "all"
         api_router.include_router(auth.router)
+        api_router.include_router(admin_dashboard.router)
+        api_router.include_router(admin_profile.router)
         api_router.include_router(user_details.router)
         api_router.include_router(user_profile_flow.router)
         api_router.include_router(post.router)
+        api_router.include_router(post_report.router)
+        api_router.include_router(advertisement.router)
         api_router.include_router(trip.router)
         api_router.include_router(map.router)
         api_router.include_router(fish_id.router)

@@ -199,7 +199,9 @@ class PostService:
         follows_col = db["user_follows"]
         from app.services.community_service import community_service
 
-        query: Dict[str, Any] = {}
+        query: Dict[str, Any] = {
+            "is_deleted": {"$ne": True},
+        }
         current_user_id = str(current_user["_id"]) if current_user else None
         blocked_ids: List[str] = []
 
@@ -226,12 +228,22 @@ class PostService:
                 return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
 
             query["user_id"] = {"$in": allowed_following_ids}
+            # In following feed, only show non-hidden posts
+            query["is_hidden"] = {"$ne": True}
         else:
             # 'community' feed: exclude posts from blocked users
             if blocked_ids:
                 query["user_id"] = {"$nin": blocked_ids}
 
-        # Specific user_id filter if provided
+            # Hidden posts rule: ONLY author who posted can see it in their feed
+            if not user_id:
+                if current_user_id:
+                    # In general feed: show non-hidden posts OR posts created by current user
+                    query["$or"] = [{"is_hidden": {"$ne": True}}, {"user_id": current_user_id}]
+                else:
+                    query["is_hidden"] = {"$ne": True}
+
+        # Specific user_id filter if provided (e.g. Profile posts)
         if user_id:
             uid = user_id.strip()
             if current_user_id and uid in blocked_ids:
@@ -240,6 +252,9 @@ class PostService:
                 if uid not in query["user_id"]["$in"]:
                     return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
             query["user_id"] = uid
+            # If viewing someone else's profile, hide hidden posts
+            if not current_user_id or current_user_id != uid:
+                query["is_hidden"] = {"$ne": True}
 
         if city:
             query["city"] = {"$regex": f"^{re.escape(city.strip())}$", "$options": "i"}
@@ -313,6 +328,9 @@ class PostService:
                 formatted["user_reaction"] = None
             items.append(formatted)
 
+        from app.services.advertisement_service import advertisement_service
+        random_ad = await advertisement_service.get_random_active_advertisement(db)
+
         has_more = (skip + len(items)) < total
         return {
             "items": items,
@@ -321,6 +339,7 @@ class PostService:
             "size": size,
             "offset": skip,
             "has_more": has_more,
+            "advertisement": random_ad,
         }
 
     async def get_post_by_id(self, db: AsyncIOMotorDatabase, post_id: str, current_user: Optional[dict] = None) -> Dict[str, Any]:
@@ -337,13 +356,19 @@ class PostService:
             )
 
         post = await posts_col.find_one({"_id": obj_id})
-        if not post:
+        if not post or post.get("is_deleted"):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Post not found.",
+                detail="Post not found or has been removed.",
             )
 
         current_user_id = str(current_user["_id"]) if current_user else None
+        if post.get("is_hidden") and (not current_user_id or current_user_id != str(post.get("user_id"))):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Post is not available.",
+            )
+
         if current_user_id and await community_service.is_blocked_between(db, current_user_id, post.get("user_id")):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
