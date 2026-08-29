@@ -115,22 +115,36 @@ async def run_tests():
 
         await asyncio.sleep(1.05)
 
-        # 4. GET /api/v1/fish-id/history (Paginated User Scan History)
+        # 4. GET /api/v1/fish-id/history (Paginated Lightweight User Scan History)
         hist_res = await client.get("/api/v1/fish-id/history", headers=headers)
         assert hist_res.status_code == 200
         hist_data = hist_res.json()
         assert hist_data["total"] >= 1
         assert "offset" in hist_data
         assert "has_more" in hist_data
-        print("[OK] 4. GET /api/v1/fish-id/history verified.")
+        first_item = hist_data["items"][0]
+        assert "id" in first_item
+        assert "image_url" in first_item
+        assert "species_name" in first_item
+        assert "is_restricted" in first_item
+        assert "is_restricted_local" in first_item
+        assert "is_restricted_federal" in first_item
+        # History summary list must not contain heavy nested cards
+        assert "local_water" not in first_item
+        assert "federal_water" not in first_item
+        print(f"[OK] 4. GET /api/v1/fish-id/history verified lightweight summary format (ID: {first_item['id']}, Species: {first_item['species_name']}, Restricted: {first_item['is_restricted']}).")
 
         await asyncio.sleep(1.05)
 
-        # 5. GET /api/v1/fish-id/history/{scan_id} (Single Scan Details)
+        # 5. GET /api/v1/fish-id/history/{scan_id} (Single Scan Full Details)
         single_res = await client.get(f"/api/v1/fish-id/history/{scan_id}", headers=headers)
         assert single_res.status_code == 200
-        assert single_res.json()["id"] == scan_id
-        print("[OK] 5. GET /api/v1/fish-id/history/{scan_id} verified.")
+        single_data = single_res.json()
+        assert single_data["id"] == scan_id
+        assert "local_water" in single_data
+        assert "federal_water" in single_data
+        assert "disclaimer" in single_data
+        print(f"[OK] 5. GET /api/v1/fish-id/history/{scan_id} verified full details with Local & Federal cards.")
 
         await asyncio.sleep(1.05)
 

@@ -147,16 +147,21 @@ def build_water_regulation_card(rules: dict, jurisdiction_type: str = "Local Wat
     raw_agg = str(rules.get("aggregate_limit", "None"))
     raw_season = str(rules.get("season", "Open All Year"))
 
-    # Extract size limit display (e.g. '24"' or '14"')
+    # Extract size limit display (e.g. '24"' or '54"')
     size_limit_display = raw_size
     size_subtitle = "Minimum Size"
     if "slot" in raw_size.lower():
         size_subtitle = "Slot Limit"
-    elif "prohibit" in raw_size.lower() or "none" in raw_size.lower():
+    elif "prohibit" in raw_size.lower() or "none" in raw_size.lower() or "no size" in raw_size.lower():
         size_subtitle = "Harvest Rule"
 
-    if " in" in size_limit_display:
-        size_limit_display = size_limit_display.replace(" Minimum Length", "").replace(" Minimum", "").replace(" in", '"')
+    # Cleanly remove common verbose suffixes
+    for suffix in [" Minimum Length", " minimum length", " Minimum", " minimum", " Min Length", " min length"]:
+        size_limit_display = size_limit_display.replace(suffix, "").strip()
+
+    # Replace '54 inches' or '24 in' with '54"' or '24"'
+    import re
+    size_limit_display = re.sub(r'(\d+)\s*(inches|inch|in)\b', r'\1"', size_limit_display, flags=re.IGNORECASE).strip()
 
     # Measurement card
     mtype_upper = "FORK LENGTH" if "fork" in raw_mtype.lower() else "TOTAL LENGTH"
@@ -171,7 +176,7 @@ def build_water_regulation_card(rules: dict, jurisdiction_type: str = "Local Wat
     if "closed" in raw_season.lower():
         season_status = "Closed"
         season_duration = raw_season.replace("Closed", "").strip() or "Seasonal Closure"
-    elif "all year" in raw_season.lower():
+    elif "all year" in raw_season.lower() or "year-round" in raw_season.lower() or "year round" in raw_season.lower():
         season_status = "Open"
         season_duration = "All Year"
     else:
@@ -197,6 +202,33 @@ def build_water_regulation_card(rules: dict, jurisdiction_type: str = "Local Wat
         "season_duration": season_duration,
         "edibility": edibility,
         "is_restricted": is_restricted,
+    }
+
+
+def format_fish_scan_summary_doc(doc: dict) -> dict:
+    scan_id = str(doc.get("_id", doc.get("id", "")))
+    conf = float(doc.get("confidence_score", 0.96))
+    conf_display = f"{int(round(conf * 100))}%"
+    edibility = doc.get("edibility", "Excellent")
+
+    state_r = doc.get("state_rules", {})
+    fed_r = doc.get("federal_rules", {})
+
+    is_restr_local = bool(state_r.get("is_restricted", doc.get("is_restricted", False)))
+    is_restr_fed = bool(fed_r.get("is_restricted", False))
+    is_restr_overall = is_restr_local or is_restr_fed or bool(doc.get("is_restricted", False))
+
+    return {
+        "id": scan_id,
+        "image_url": doc.get("image_url", ""),
+        "species_name": doc.get("species_name", "Largemouth Bass"),
+        "scientific_name": doc.get("scientific_name"),
+        "confidence_display": conf_display,
+        "edibility": edibility,
+        "is_restricted": is_restr_overall,
+        "is_restricted_local": is_restr_local,
+        "is_restricted_federal": is_restr_fed,
+        "scanned_at": doc.get("scanned_at"),
     }
 
 
@@ -554,7 +586,7 @@ class FishIDService:
             skip = (page - 1) * size
 
         cursor = history_col.find(query).sort("scanned_at", -1).skip(skip).limit(size)
-        items = [format_fish_scan_doc(doc) async for doc in cursor]
+        items = [format_fish_scan_summary_doc(doc) async for doc in cursor]
 
         has_more = (skip + len(items)) < total
         return {

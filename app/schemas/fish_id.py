@@ -154,8 +154,39 @@ class FishScanResponse(BaseModel):
     )
 
 
+class FishScanSummaryItem(BaseModel):
+    id: str = Field(..., description="Unique scan history ID")
+    image_url: str = Field(..., description="AWS S3 photo URL")
+    species_name: str = Field(..., description="Identified fish common name")
+    scientific_name: Optional[str] = Field(None, description="Scientific name")
+    confidence_display: Optional[str] = Field("98%", description="Formatted match percentage badge")
+    edibility: Optional[str] = Field("Excellent", description="Edibility rating")
+    is_restricted: bool = Field(False, description="True if restricted in either local or federal waters")
+    is_restricted_local: bool = Field(False, description="True if restricted in local state waters")
+    is_restricted_federal: bool = Field(False, description="True if restricted in federal waters")
+    scanned_at: Optional[datetime] = Field(None, description="Scan timestamp")
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "id": "6a92524c3110772566dce5b6",
+                "image_url": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/fish_scans/blue_shark.jpg",
+                "species_name": "Blue Shark",
+                "scientific_name": "Prionace glauca",
+                "confidence_display": "98%",
+                "edibility": "Poor/Inedible",
+                "is_restricted": False,
+                "is_restricted_local": False,
+                "is_restricted_federal": False,
+                "scanned_at": "2026-08-29T03:30:20Z"
+            }
+        }
+    )
+
+
 class FishScanHistoryListResponse(BaseModel):
-    items: List[FishScanResponse] = Field(default_factory=list, description="Paginated user scan history list")
+    items: List[FishScanSummaryItem] = Field(default_factory=list, description="Paginated lightweight scan history list")
     total: int = Field(0, description="Total scans count")
     page: int = Field(1, description="Current page number")
     size: int = Field(10, description="Page size")
