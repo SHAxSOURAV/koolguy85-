@@ -2,6 +2,7 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     admin_cms,
     admin_dashboard,
+    admin_marine,
     admin_notification,
     admin_profile,
     admin_verification,
@@ -10,7 +11,9 @@ from app.api.v1.endpoints import (
     buddy,
     fish_id,
     map,
+    marine,
     message,
+    navigation,
     notification,
     post,
     post_report,
@@ -42,6 +45,8 @@ def get_api_router(server_mode: str = "all") -> APIRouter:
         api_router.include_router(advertisement.user_router)
         api_router.include_router(trip.router)
         api_router.include_router(map.router)
+        api_router.include_router(marine.router)
+        api_router.include_router(navigation.router)
         api_router.include_router(fish_id.router)
         api_router.include_router(user_community.router)
         api_router.include_router(buddy.router)
@@ -58,6 +63,7 @@ def get_api_router(server_mode: str = "all") -> APIRouter:
         api_router.include_router(admin_cms.router)
         api_router.include_router(post_report.admin_router)
         api_router.include_router(advertisement.admin_router)
+        api_router.include_router(admin_marine.admin_router)
         api_router.include_router(websocket.admin_router)
     else:  # "all"
         api_router.include_router(auth.router)
@@ -70,6 +76,9 @@ def get_api_router(server_mode: str = "all") -> APIRouter:
         api_router.include_router(advertisement.router)
         api_router.include_router(trip.router)
         api_router.include_router(map.router)
+        api_router.include_router(marine.router)
+        api_router.include_router(navigation.router)
+        api_router.include_router(admin_marine.router)
         api_router.include_router(fish_id.router)
         api_router.include_router(user_community.router)
         api_router.include_router(buddy.router)

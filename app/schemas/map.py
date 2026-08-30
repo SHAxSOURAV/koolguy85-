@@ -149,34 +149,121 @@ class SavedLocationListResponse(BaseModel):
 
 
 class RouteCalculationResponse(BaseModel):
+    """
+    Response of `GET /api/v1/maps/route`.
+
+    Every field the original version returned is still here and still means the
+    same thing, so existing mobile builds keep working untouched. The marine
+    fields below them are additive.
+    """
+
+    # --- Original fields (unchanged) ---
     origin_latitude: float = Field(..., description="Origin latitude")
     origin_longitude: float = Field(..., description="Origin longitude")
     dest_latitude: float = Field(..., description="Destination latitude")
     dest_longitude: float = Field(..., description="Destination longitude")
-    travel_mode: TravelMode = Field(..., description="Travel mode: boat, drive, walk")
-    distance_miles: float = Field(..., description="Distance in miles")
+    travel_mode: TravelMode = Field(..., description="Travel mode. Supported values: `boat` (default), `drive`, `walk`.")
+    distance_miles: float = Field(..., description="Distance in statute miles")
     distance_km: float = Field(..., description="Distance in kilometers")
     estimated_duration_seconds: int = Field(..., description="Estimated travel duration in seconds")
-    formatted_eta: str = Field(..., description="Human readable ETA string (e.g. 15 Min Away)")
-    waypoints: List[List[float]] = Field(default_factory=list, description="List of [lat, lng] coordinates forming route polyline")
+    formatted_eta: str = Field(..., description="Human readable ETA string (e.g. `11 Min Away`, `1 Hour 24 Mins`)")
+    waypoints: List[List[float]] = Field(
+        default_factory=list,
+        description=(
+            "Ordered `[lat, lng]` pairs forming the route, origin first and destination last. "
+            "More than two entries means the route was redrawn to go around land."
+        ),
+    )
+
+    # --- Marine navigation fields ---
+    distance_nautical_miles: float = Field(
+        0.0, description="Distance in nautical miles - the standard marine unit (1 NM = 1852 m exactly).",
+    )
+    distance_meters: float = Field(0.0, description="Distance in metres.")
+    direct_distance_nautical_miles: float = Field(0.0, description="Straight-line distance in NM, ignoring any land detour.")
+    detour_nautical_miles: float = Field(0.0, description="Extra distance added by routing around land. `0.0` when the direct track was clear.")
+
+    bearing_degrees: float = Field(0.0, description="True heading for the first leg, 0-360 degrees clockwise from true north.")
+    bearing_cardinal: str = Field("N", description="16-point compass label, e.g. `N`, `NNE`, `NE`, `ENE`, `E` ... `NNW`.")
+    bearing_formatted: str = Field("000 deg N", description="Helm-readable heading, e.g. `048 deg NE`.")
+
+    cruise_speed_knots: float = Field(0.0, description="Speed used for the ETA, in knots (1 knot = 1.15078 mph).")
+    cruise_speed_mph: float = Field(0.0, description="The same speed converted to mph.")
+    eta_utc: Optional[datetime] = Field(None, description="Projected arrival timestamp in UTC.")
+
+    land_avoidance_status: str = Field(
+        "no_data",
+        description=(
+            "Outcome of the land-avoidance pass. Supported values: `clear`, `rerouted`, "
+            "`no_data`, `blocked`, `skipped_disabled`, `skipped_too_long`, `skipped_polar`, `timeout`."
+        ),
+    )
+    land_avoidance_verified: bool = Field(
+        False,
+        description=(
+            "**Check this before presenting a route as safe.** `true` only when coastline data "
+            "was loaded and the track was actually checked against it."
+        ),
+    )
+    land_avoidance_message: str = Field("", description="Plain-language explanation, safe to show the user directly.")
+    land_avoidance_warnings: List[str] = Field(default_factory=list, description="Any problems encountered while planning.")
+
+    legs: List[dict] = Field(
+        default_factory=list, description="Per-leg distance, heading and time. One entry per straight run between waypoints.",
+    )
+    polyline: List[List[float]] = Field(
+        default_factory=list,
+        description="Densified `[lat, lng]` track for drawing a smooth line that follows the curve of the earth.",
+    )
+    hazards_along_route: List[dict] = Field(default_factory=list, description="Community hazard pins near the track, in encounter order.")
+    hazards_detected_along_route: int = Field(0, description="Count of hazards found near the track.")
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "origin_latitude": 25.7617,
                 "origin_longitude": -80.1918,
-                "dest_latitude": 25.7743,
-                "dest_longitude": -80.1850,
+                "dest_latitude": 25.7950,
+                "dest_longitude": -80.1450,
                 "travel_mode": "boat",
-                "distance_miles": 1.2,
-                "distance_km": 1.93,
-                "estimated_duration_seconds": 900,
-                "formatted_eta": "15 Min Away",
-                "waypoints": [
-                    [25.7617, -80.1918],
-                    [25.7680, -80.1880],
-                    [25.7743, -80.1850]
-                ]
+                "distance_miles": 3.71,
+                "distance_km": 5.97,
+                "estimated_duration_seconds": 645,
+                "formatted_eta": "10 Min Away",
+                "waypoints": [[25.7617, -80.1918], [25.795, -80.145]],
+                "distance_nautical_miles": 3.225,
+                "distance_meters": 5972.4,
+                "direct_distance_nautical_miles": 3.225,
+                "detour_nautical_miles": 0.0,
+                "bearing_degrees": 51.7,
+                "bearing_cardinal": "NE",
+                "bearing_formatted": "052 deg NE",
+                "cruise_speed_knots": 18.0,
+                "cruise_speed_mph": 20.71,
+                "eta_utc": "2026-08-30T10:10:45Z",
+                "land_avoidance_status": "clear",
+                "land_avoidance_verified": True,
+                "land_avoidance_message": "Coastline checked - the direct track is clear of land.",
+                "land_avoidance_warnings": [],
+                "legs": [
+                    {
+                        "leg_index": 0,
+                        "from_latitude": 25.7617,
+                        "from_longitude": -80.1918,
+                        "to_latitude": 25.795,
+                        "to_longitude": -80.145,
+                        "distance_meters": 5972.4,
+                        "distance_nautical_miles": 3.225,
+                        "bearing_degrees": 51.7,
+                        "bearing_cardinal": "NE",
+                        "bearing_formatted": "052 deg NE",
+                        "duration_seconds": 645,
+                        "formatted_duration": "10 Min Away",
+                    }
+                ],
+                "polyline": [[25.7617, -80.1918], [25.7728, -80.1762], [25.7839, -80.1606], [25.795, -80.145]],
+                "hazards_along_route": [],
+                "hazards_detected_along_route": 0,
             }
         }
     )
@@ -192,3 +279,81 @@ class PinCategoryInfo(BaseModel):
 class PinCategoryListResponse(BaseModel):
     items: List[PinCategoryInfo] = Field(default_factory=list, description="Available pin categories list")
     total: int = Field(0, description="Total categories count")
+
+
+class UserLocationUpdateRequest(BaseModel):
+    latitude: float = Field(..., ge=-90.0, le=90.0, description="Current GPS latitude coordinate", examples=[25.7617])
+    longitude: float = Field(..., ge=-180.0, le=180.0, description="Current GPS longitude coordinate", examples=[-80.1918])
+    speed_mph: Optional[float] = Field(None, ge=0.0, description="Current movement speed in mph (optional)", examples=[12.5])
+    heading_degrees: Optional[float] = Field(None, ge=0.0, le=360.0, description="Direction heading in degrees 0-360 (optional)", examples=[180.0])
+    accuracy_meters: Optional[float] = Field(None, ge=0.0, description="GPS accuracy in meters (optional)", examples=[5.0])
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "latitude": 25.7617,
+                "longitude": -80.1918,
+                "speed_mph": 12.5,
+                "heading_degrees": 180.0,
+                "accuracy_meters": 4.5
+            }
+        }
+    )
+
+
+class UserLocationResponse(BaseModel):
+    user_id: str = Field(..., description="User ID")
+    latitude: float = Field(..., description="Last recorded latitude")
+    longitude: float = Field(..., description="Last recorded longitude")
+    speed_mph: Optional[float] = Field(None, description="Recorded speed in mph")
+    heading_degrees: Optional[float] = Field(None, description="Recorded direction heading")
+    accuracy_meters: Optional[float] = Field(None, description="GPS accuracy in meters")
+    updated_at: datetime = Field(..., description="Timestamp of the location update")
+    message: str = Field("Location updated successfully.", description="Status message")
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "user_id": "64f8a9e102f4a56c7d8e9f01",
+                "latitude": 25.7617,
+                "longitude": -80.1918,
+                "speed_mph": 12.5,
+                "heading_degrees": 180.0,
+                "accuracy_meters": 4.5,
+                "updated_at": "2026-08-30T10:00:00Z",
+                "message": "Location updated successfully."
+            }
+        }
+    )
+
+
+class HazardProximityAlertEvent(BaseModel):
+    event: str = Field("hazard_proximity_alert", description="WebSocket event identifier")
+    distance_miles: float = Field(..., description="Calculated distance in miles from the user to the hazard pin")
+    distance_meters: float = Field(..., description="Calculated distance in meters from the user to the hazard pin")
+    pin: MapPinResponse = Field(..., description="Details of the hazard/police pin that triggered the proximity alert")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "event": "hazard_proximity_alert",
+                "distance_miles": 0.18,
+                "distance_meters": 290.0,
+                "pin": {
+                    "id": "64f8a9e102f4a56c7d8e9f99",
+                    "user_id": "64f8a9e102f4a56c7d8e9f01",
+                    "title": "Submerged Tree Stump",
+                    "category": "hazard",
+                    "description": "Large tree stump right beneath surface near channel marker 4",
+                    "latitude": 25.7620,
+                    "longitude": -80.1920,
+                    "address": "Biscayne Bay South Channel",
+                    "expires_at": "2026-08-30T11:00:00Z",
+                    "is_my_pin": False,
+                    "created_at": "2026-08-30T10:00:00Z"
+                }
+            }
+        }
+    )
+

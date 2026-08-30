@@ -213,19 +213,62 @@ async def websocket_map_pins(
         await websocket.send_json({
             "event": "connected",
             "room_id": room_id,
-            "message": "Connected to real-time map pins room.",
+            "message": "Connected to real-time map pins room. Send {'type': 'location_update', 'latitude': float, 'longitude': float} to update your GPS live position.",
         })
 
+        import json
+        from app.services.proximity_service import proximity_service
+
         while True:
-            data = await websocket.receive_text()
-            if data == "ping":
+            raw_msg = await websocket.receive_text()
+            if raw_msg == "ping":
                 await websocket.send_text("pong")
+                continue
+
+            try:
+                data = json.loads(raw_msg)
+            except Exception:
+                continue
+
+            event_type = str(data.get("type") or data.get("event") or "").strip().lower()
+
+            if event_type == "location_update":
+                lat = data.get("latitude")
+                lng = data.get("longitude")
+                if lat is not None and lng is not None:
+                    try:
+                        lat_f = float(lat)
+                        lng_f = float(lng)
+                        speed = float(data.get("speed_mph")) if data.get("speed_mph") is not None else None
+                        heading = float(data.get("heading_degrees")) if data.get("heading_degrees") is not None else None
+                        accuracy = float(data.get("accuracy_meters")) if data.get("accuracy_meters") is not None else None
+
+                        res = await proximity_service.update_user_location(
+                            db=db,
+                            user_id=user_id,
+                            latitude=lat_f,
+                            longitude=lng_f,
+                            speed_mph=speed,
+                            heading_degrees=heading,
+                            accuracy_meters=accuracy,
+                        )
+                        await websocket.send_json({
+                            "event": "location_updated",
+                            "latitude": lat_f,
+                            "longitude": lng_f,
+                            "updated_at": res["updated_at"].isoformat() if hasattr(res["updated_at"], "isoformat") else str(res["updated_at"]),
+                        })
+                    except Exception as loc_err:
+                        await websocket.send_json({"event": "error", "detail": f"Failed to record location: {str(loc_err)}"})
+                else:
+                    await websocket.send_json({"event": "error", "detail": "latitude and longitude required for location_update."})
 
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
     except Exception as e:
         logger.error(f"Map Pins WS error: {e}")
         ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
+
 
 
 # --- Admin WebSocket Endpoints ---

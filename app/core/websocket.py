@@ -45,7 +45,16 @@ class ConnectionManager:
 
         logger.info(f"WebSocket disconnected: user_id={user_id}, room_id={room_id}")
 
+    def is_user_connected(self, user_id: str) -> bool:
+        """Checks if a user currently has at least one active WebSocket connection."""
+        return bool(self.user_connections.get(str(user_id)))
+
+    def get_connected_user_ids(self) -> List[str]:
+        """Returns list of user IDs currently connected."""
+        return list(self.user_connections.keys())
+
     async def send_personal_message(self, message: Dict[str, Any], user_id: str):
+
         """Sends a JSON message to all active sockets belonging to a user_id."""
         if user_id in self.user_connections:
             dead_sockets = []

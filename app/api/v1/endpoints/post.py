@@ -104,25 +104,39 @@ async def create_post(
 @router.get(
     "",
     response_model=PostListResponse,
-    summary="Get Community Posts Feed",
+    summary="Get Community Posts Feed (Smart & Chronological)",
     description=(
-        "Retrieve paginated list of community posts. "
-        "Supports feed_type ('community' or 'following'), hashtag filtering, keyword search, "
-        "and automatically excludes posts from blocked users."
+        "Retrieve paginated list of community posts with **Instagram/Facebook-grade Smart Ranking** "
+        "and **Dashboard-Configurable Sponsored Advertisement Interleaving**.\n\n"
+        "### 🧠 Smart Feed Ranking Algorithm (`algorithm='smart'`):\n"
+        "Multi-factor engagement & social affinity scoring formula:\n"
+        "- **Social Affinity**: Boosted for followed anglers (+45 pts) and confirmed fishing buddies (+70 pts).\n"
+        "- **Engagement Weighting**: Likes (1.5x) + Comments (3.0x) + Shares (5.0x) + Log Views (0.75x).\n"
+        "- **Exponential Time Decay**: $1 / (1 + (\\text{hours} / 24))^{1.35}$ prevents feed stagnation.\n"
+        "- **Freshness Discovery Boost**: Brand-new catches (< 4 hrs) receive up to +35 pts to promote discovery.\n\n"
+        "### 📢 Sponsored Advertisement Placement:\n"
+        "- Sponsored ad cards are dynamically interleaved according to the **Admin Dashboard Configured Interval** "
+        "(e.g., every 5 posts: after post #5, #10, #15).\n"
+        "- Returned in `injected_advertisements` with exact milestone positions (`insert_after_post_index`), "
+        "and in `advertisement` for single-banner backward compatibility."
     ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def get_posts(
     request: Request,
-    page: int = Query(1, ge=1, description="Page number"),
-    size: int = Query(10, ge=1, le=100, description="Items per page"),
+    page: int = Query(1, ge=1, description="Page number for pagination"),
+    size: int = Query(10, ge=1, le=100, description="Items per page (1 to 100)"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
-    feed_type: str = Query("community", description="Feed tab filter: 'community' (all posts) or 'following' (posts from users you follow)"),
-    hashtag: Optional[str] = Query(None, description="Filter by hashtag tag name (e.g. '#Saltwater')"),
+    algorithm: str = Query(
+        "smart",
+        description="Feed ranking algorithm mode: 'smart' (Instagram/Facebook hybrid engagement & affinity) or 'latest' (reverse chronological order)",
+    ),
+    feed_type: str = Query("community", description="Feed filter tab: 'community' (all public posts) or 'following' (posts from users you follow)"),
+    hashtag: Optional[str] = Query(None, description="Filter by hashtag name (e.g. '#BassFishing' or 'Saltwater')"),
     hashtag_id: Optional[str] = Query(None, description="Filter by hashtag ID from trending list (e.g. 'b822d64a22b07e7ef8ad4f00')"),
-    search: Optional[str] = Query(None, description="Search keyword for posts, anglers/authors, or locations"),
-    city: Optional[str] = Query(None, description="Filter by city/location name"),
-    user_id: Optional[str] = Query(None, description="Filter by specific post author user_id"),
+    search: Optional[str] = Query(None, description="Search keyword for post titles, captions, angler names, or locations"),
+    city: Optional[str] = Query(None, description="Filter by city / fishing location name"),
+    user_id: Optional[str] = Query(None, description="Filter by specific post author user ID"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -133,6 +147,7 @@ async def get_posts(
         size=size,
         offset=offset,
         feed_type=feed_type,
+        algorithm=algorithm,
         city=city,
         hashtag=hashtag,
         hashtag_id=hashtag_id,
@@ -140,6 +155,7 @@ async def get_posts(
         search=search,
     )
     return PostListResponse(**result)
+
 
 
 @router.get(

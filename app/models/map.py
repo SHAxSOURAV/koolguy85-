@@ -60,3 +60,19 @@ class SavedLocationModel(BaseModel):
     location: GeoJsonPoint = Field(..., description="GeoJSON Point")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class UserLocationModel(BaseModel):
+    """
+    Active user GPS location document stored in 'user_locations' collection with 2dsphere index.
+    """
+    id: Optional[str] = Field(default=None, alias="_id")
+    user_id: str = Field(..., description="User ID")
+    latitude: float = Field(..., ge=-90.0, le=90.0, description="GPS Latitude coordinate")
+    longitude: float = Field(..., ge=-180.0, le=180.0, description="GPS Longitude coordinate")
+    location: GeoJsonPoint = Field(..., description="GeoJSON Point [longitude, latitude] for 2dsphere queries")
+    speed_mph: Optional[float] = Field(default=None, ge=0.0, description="Current speed in mph")
+    heading_degrees: Optional[float] = Field(default=None, ge=0.0, le=360.0, description="Direction heading in degrees")
+    accuracy_meters: Optional[float] = Field(default=None, ge=0.0, description="GPS accuracy radius in meters")
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+

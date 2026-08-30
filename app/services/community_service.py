@@ -486,6 +486,24 @@ class CommunityService:
         agg_res = await posts_col.aggregate(pipeline).to_list(length=1)
         total_reactions_count = agg_res[0]["total_likes"] if agg_res else 0
 
+        # Calculate Two-Way Review Stats (Host vs Buddy)
+        reviews_col = db["trip_reviews"]
+        host_rev_pipeline = [
+            {"$match": {"reviewee_user_id": target_user_id, "review_type": "host"}},
+            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        ]
+        host_agg = await reviews_col.aggregate(host_rev_pipeline).to_list(length=1)
+        host_reviews_count = host_agg[0]["total"] if host_agg else 0
+        host_rating = round(host_agg[0]["avg_rating"], 1) if host_agg else 0.0
+
+        buddy_rev_pipeline = [
+            {"$match": {"reviewee_user_id": target_user_id, "review_type": "buddy"}},
+            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        ]
+        buddy_agg = await reviews_col.aggregate(buddy_rev_pipeline).to_list(length=1)
+        buddy_reviews_count = buddy_agg[0]["total"] if buddy_agg else 0
+        buddy_rating = round(buddy_agg[0]["avg_rating"], 1) if buddy_agg else 0.0
+
         username = details.get("username") if details and details.get("username") else target_user.get("email", "").split("@")[0]
         if not username.startswith("@"):
             username = f"@{username}"
@@ -502,9 +520,14 @@ class CommunityService:
             "following_count": following_count,
             "total_posts_count": total_posts_count,
             "total_reactions_count": total_reactions_count,
+            "host_rating": host_rating,
+            "host_reviews_count": host_reviews_count,
+            "buddy_rating": buddy_rating,
+            "buddy_reviews_count": buddy_reviews_count,
             "is_following": is_following,
             "is_blocked": is_blocked,
         }
+
 
     async def get_user_posts(
         self,

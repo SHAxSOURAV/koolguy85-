@@ -186,6 +186,7 @@ class PostService:
         size: int = 10,
         offset: Optional[int] = None,
         feed_type: str = "community",
+        algorithm: str = "smart",
         city: Optional[str] = None,
         hashtag: Optional[str] = None,
         hashtag_id: Optional[str] = None,
@@ -304,11 +305,67 @@ class PostService:
             else:
                 query.update(search_clause)
 
-        total = await posts_col.count_documents(query)
+        # Fetch social graph sets for Smart Affinity scoring
+        following_set: Set[str] = set()
+        buddy_set: Set[str] = set()
+        if current_user_id:
+            try:
+                following_docs = follows_col.find({"follower_id": current_user_id}, {"following_id": 1})
+                following_set = {doc["following_id"] async for doc in following_docs if "following_id" in doc}
 
-        cursor = posts_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+                buddies_col = db["buddies"]
+                buddy_docs = buddies_col.find(
+                    {"$or": [{"user_id": current_user_id}, {"buddy_user_id": current_user_id}]},
+                    {"user_id": 1, "buddy_user_id": 1}
+                )
+                async for b_doc in buddy_docs:
+                    if b_doc.get("user_id") == current_user_id:
+                        buddy_set.add(str(b_doc.get("buddy_user_id")))
+                    else:
+                        buddy_set.add(str(b_doc.get("user_id")))
+            except Exception:
+                pass
+
+        total = await posts_col.count_documents(query)
+        selected_algorithm = (algorithm or "smart").strip().lower()
+
+        from app.services.feed_ranking_service import feed_ranking_service
+
+        if selected_algorithm == "smart":
+            # Smart Feed: Pull candidate pool within time/engagement bounds, rank using Multi-Factor scoring
+            # For large collections, retrieve candidate window up to 300 newest active posts for instant responsiveness
+            candidate_cursor = posts_col.find(query).sort("created_at", -1).limit(max(300, skip + size * 3))
+            candidate_docs = [doc async for doc in candidate_cursor]
+
+            now_utc = datetime.now(timezone.utc)
+            scored_candidates = []
+            for doc in candidate_docs:
+                score = feed_ranking_service.compute_post_smart_score(
+                    post_doc=doc,
+                    current_user_id=current_user_id,
+                    following_user_ids=following_set,
+                    buddy_user_ids=buddy_set,
+                    now=now_utc,
+                )
+                scored_candidates.append((score, doc))
+
+            # Sort candidate pool descending by smart score, then by created_at
+            scored_candidates.sort(
+                key=lambda x: (
+                    x[0],
+                    (x[1].get("created_at") or now_utc).timestamp() if hasattr(x[1].get("created_at"), "timestamp") else 0
+                ),
+                reverse=True
+            )
+
+            paged_docs = [item[1] for item in scored_candidates[skip : skip + size]]
+        else:
+            # Chronological Latest Feed
+            cursor = posts_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+            paged_docs = [doc async for doc in cursor]
+
         items = []
-        async for doc in cursor:
+        for doc in paged_docs:
             formatted = format_post_doc(doc)
             post_id = formatted["id"]
             if current_user_id:
@@ -328,6 +385,13 @@ class PostService:
                 formatted["user_reaction"] = None
             items.append(formatted)
 
+        # Interleave active sponsored advertisements according to dashboard-configured interval
+        ad_injection_result = await feed_ranking_service.interleave_feed_advertisements(
+            db=db,
+            post_items=items,
+            start_offset=skip,
+        )
+
         from app.services.advertisement_service import advertisement_service
         random_ad = await advertisement_service.get_random_active_advertisement(db)
 
@@ -340,7 +404,11 @@ class PostService:
             "offset": skip,
             "has_more": has_more,
             "advertisement": random_ad,
+            "injected_advertisements": ad_injection_result.get("injected_advertisements", []),
+            "ad_feed_interval": ad_injection_result.get("ad_feed_interval", 5),
+            "algorithm_used": selected_algorithm if selected_algorithm in ["smart", "latest"] else "smart",
         }
+
 
     async def get_post_by_id(self, db: AsyncIOMotorDatabase, post_id: str, current_user: Optional[dict] = None) -> Dict[str, Any]:
         posts_col = db["posts"]

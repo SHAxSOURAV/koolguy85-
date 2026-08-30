@@ -269,24 +269,127 @@ async def delete_saved_location(
 @router.get(
     "/route",
     response_model=RouteCalculationResponse,
-    summary="Calculate Route Navigation & ETA",
-    description="Calculate distance, estimated travel time (ETA formatted string e.g. '15 Min Away'), and polyline waypoints between origin and destination.",
+    summary="Calculate Marine Route, Bearing & ETA",
+    description=(
+        "Calculate a marine route between two points: distance in **nautical miles**, statute "
+        "miles and kilometres, true **compass bearing** with a 16-point cardinal label, ETA from "
+        "the boat's speed in **knots**, per-leg headings, and the waypoints to draw.\n\n"
+        "For `travel_mode=boat` the track is checked against **OpenStreetMap coastline data** and "
+        "redrawn through open water if land is in the way. Coastline is cached in MongoDB, so the "
+        "first request over a new stretch of coast takes a second or two and every later request "
+        "over the same water is instant.\n\n"
+        "**Always check `land_avoidance_verified` before presenting a route as safe.** When it is "
+        "`false` the waypoints are a direct line that was never checked against a shoreline, and "
+        "`land_avoidance_message` explains why.\n\n"
+        "**Query parameters**:\n"
+        "- `origin_lat` / `origin_lng`: start position (e.g. `25.7617`, `-80.1918`).\n"
+        "- `dest_lat` / `dest_lng`: destination (e.g. `25.7950`, `-80.1450`).\n"
+        "- `travel_mode`: `boat` (default), `drive`, `walk`. Land avoidance applies to `boat` only.\n"
+        "- `cruise_speed_knots`: override the speed used for the ETA, in knots (e.g. `18.0`).\n"
+        "- `vessel_profile_id`: plan for a specific saved vessel. Omit to use your default vessel.\n"
+        "- `avoid_land`: `true` / `false`. Defaults to `true` for `boat`, `false` otherwise.\n"
+        "- `include_hazards`: include community hazard pins found near the track.\n\n"
+        "**Note:** this endpoint now requires the same `Authorization: Bearer <token>` header as "
+        "every other `/maps` endpoint."
+    ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def calculate_navigation_route(
     request: Request,
-    origin_lat: float = Query(..., ge=-90.0, le=90.0, description="Origin latitude"),
-    origin_lng: float = Query(..., ge=-180.0, le=180.0, description="Origin longitude"),
-    dest_lat: float = Query(..., ge=-90.0, le=90.0, description="Destination latitude"),
-    dest_lng: float = Query(..., ge=-180.0, le=180.0, description="Destination longitude"),
+    origin_lat: float = Query(..., ge=-90.0, le=90.0, description="Origin latitude, e.g. 25.7617"),
+    origin_lng: float = Query(..., ge=-180.0, le=180.0, description="Origin longitude, e.g. -80.1918"),
+    dest_lat: float = Query(..., ge=-90.0, le=90.0, description="Destination latitude, e.g. 25.7950"),
+    dest_lng: float = Query(..., ge=-180.0, le=180.0, description="Destination longitude, e.g. -80.1450"),
     travel_mode: TravelMode = Query(TravelMode.BOAT, description="Travel mode: boat, drive, walk"),
+    cruise_speed_knots: Optional[float] = Query(
+        None, gt=0.0, le=80.0, description="Override the ETA speed, in knots (e.g. 18.0)",
+    ),
+    vessel_profile_id: Optional[str] = Query(
+        None, description="Plan for a specific vessel profile. Omit to use your default vessel.",
+    ),
+    avoid_land: Optional[bool] = Query(
+        None, description="Route around land. Defaults to true for boat mode, false otherwise.",
+    ),
+    include_hazards: bool = Query(True, description="Include community hazard pins near the route"),
+    current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    from app.services.vessel_service import vessel_service
+
+    vessel = await vessel_service.resolve_vessel(db, current_user, vessel_profile_id)
     result = await map_service.calculate_navigation_route(
+        db=db,
         origin_lat=origin_lat,
         origin_lng=origin_lng,
         dest_lat=dest_lat,
         dest_lng=dest_lng,
         travel_mode=travel_mode,
+        vessel_profile=vessel,
+        cruise_speed_knots=cruise_speed_knots,
+        avoid_land=avoid_land,
+        include_hazards=include_hazards,
     )
     return RouteCalculationResponse(**result)
+
+
+# --- Live GPS User Location Tracking ---
+
+from app.schemas.map import UserLocationResponse, UserLocationUpdateRequest
+from app.services.proximity_service import proximity_service
+
+
+@router.post(
+    "/locations/me",
+    response_model=UserLocationResponse,
+    summary="Update My Current GPS Location",
+    description=(
+        "Send periodic GPS location heartbeat coordinates for the authenticated user. "
+        "Coordinates are indexed using a MongoDB **2dsphere spherical index** to power real-time "
+        "**Quarter-Mile (0.25 mi / 402m)** Hazard & Police Proximity Alerts.\n\n"
+        "**Fields**:\n"
+        "- `latitude`: GPS latitude (-90.0 to 90.0).\n"
+        "- `longitude`: GPS longitude (-180.0 to 180.0).\n"
+        "- `speed_mph`: Current speed in mph (optional, e.g. `12.5`).\n"
+        "- `heading_degrees`: Bearing direction (0-360 degrees, optional).\n"
+        "- `accuracy_meters`: GPS accuracy estimate in meters (optional)."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def update_my_location(
+    request: Request,
+    payload: UserLocationUpdateRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    user_id_str = str(current_user["_id"])
+    result = await proximity_service.update_user_location(
+        db=db,
+        user_id=user_id_str,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        speed_mph=payload.speed_mph,
+        heading_degrees=payload.heading_degrees,
+        accuracy_meters=payload.accuracy_meters,
+    )
+    return UserLocationResponse(**result)
+
+
+@router.get(
+    "/locations/me",
+    response_model=Optional[UserLocationResponse],
+    summary="Get My Last Known GPS Location",
+    description="Retrieve the last recorded GPS coordinates for the current authenticated user.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_my_location(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    user_id_str = str(current_user["_id"])
+    result = await proximity_service.get_user_location(db=db, user_id=user_id_str)
+    if not result:
+        return None
+    result["message"] = "Last known location retrieved."
+    return UserLocationResponse(**result)
+

@@ -168,3 +168,41 @@ async def get_my_support_tickets(
         offset=offset,
     )
     return SupportTicketListResponse(**result)
+
+
+from app.schemas.review import UserProfileReviewsResponse
+from app.services.review_service import review_service
+
+
+@router.get(
+    "/reviews",
+    response_model=UserProfileReviewsResponse,
+    summary="Get My Profile Reviews (Host & Buddy Summary)",
+    description=(
+        "Retrieve reviews received by the currently authenticated user with separate metrics "
+        "for **Trip Host** vs **Fishing Buddy**.\n\n"
+        "**Filter Options**:\n"
+        "- `review_type`: `all` (default), `host` (reviews received as host), or `buddy` (reviews received as participant)."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_my_profile_reviews(
+    request: Request,
+    review_type: Optional[str] = Query("all", description="Review type filter: 'all', 'host', or 'buddy'"),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    current_user_id = str(current_user["_id"])
+    result = await review_service.get_user_profile_reviews(
+        db=db,
+        target_user_id=current_user_id,
+        page=page,
+        size=size,
+        offset=offset,
+        review_type=review_type,
+    )
+    return UserProfileReviewsResponse(**result)
+

@@ -351,12 +351,34 @@ async def mark_trip_completed(
     return TripResponse(**result)
 
 
+from app.schemas.review import (
+    TripReviewListResponse,
+    TripReviewRequest,
+    TripReviewResponse,
+)
+from app.services.review_service import review_service
+
+
 @router.post(
     "/{trip_id}/reviews",
     response_model=TripReviewResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Submit Trip Review",
-    description="Confirmed trip members or owner submit a 1 to 5 star rating and review comment for a completed trip.",
+    summary="Submit Trip Review (Two-Way: Buddy -> Host & Host -> Buddy)",
+    description=(
+        "Submit a 1.0 to 5.0 star rating and feedback comment for a concluded fishing trip.\n\n"
+        "### 🔄 Two-Way Review Logic:\n"
+        "1. **Buddy reviewing the Host**:\n"
+        "   - `reviewee_user_id` is optional (automatically targets the trip host/creator).\n"
+        "   - Creates a **Host Review** for the host's profile.\n"
+        "2. **Host reviewing a Buddy**:\n"
+        "   - `reviewee_user_id` is **REQUIRED** (must be a confirmed participant in this trip).\n"
+        "   - Creates a **Buddy Review** for the participant's profile.\n\n"
+        "### 🛡️ Constraints & Rules:\n"
+        "- Trip must be `completed` (or scheduled date must have passed).\n"
+        "- Only confirmed trip members and the host can review.\n"
+        "- Users cannot review themselves (`reviewer != reviewee`).\n"
+        "- Submitting again updates your existing review instead of creating duplicate records."
+    ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def create_trip_review(
@@ -366,12 +388,11 @@ async def create_trip_review(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await trip_service.create_trip_review(
+    result = await review_service.create_trip_review(
         db=db,
-        user=current_user,
         trip_id=trip_id,
-        rating=body.rating,
-        review_text=body.review_text,
+        current_user=current_user,
+        payload=body,
     )
     return TripReviewResponse(**result)
 
@@ -379,23 +400,30 @@ async def create_trip_review(
 @router.get(
     "/{trip_id}/reviews",
     response_model=TripReviewListResponse,
-    summary="Get Trip Reviews (Paginated)",
-    description="Retrieve paginated list of reviews submitted for a trip along with overall average rating.",
+    summary="Get Trip Reviews (Paginated & Filterable)",
+    description=(
+        "Retrieve paginated reviews submitted for a specific fishing trip.\n\n"
+        "**Filter Options**:\n"
+        "- `review_type`: `all` (default), `host` (reviews received by the host), or `buddy` (reviews received by participants)."
+    ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def get_trip_reviews(
     request: Request,
     trip_id: str,
+    review_type: Optional[str] = Query("all", description="Review type filter: 'all', 'host', or 'buddy'"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await trip_service.get_trip_reviews(
+    result = await review_service.get_trip_reviews(
         db=db,
         trip_id=trip_id,
         page=page,
         size=size,
         offset=offset,
+        review_type=review_type,
     )
     return TripReviewListResponse(**result)
+

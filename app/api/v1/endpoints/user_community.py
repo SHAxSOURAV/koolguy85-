@@ -135,3 +135,43 @@ async def toggle_block_user(
         target_user_id=user_id,
     )
     return BlockToggleResponse(**result)
+
+
+from app.schemas.review import UserProfileReviewsResponse
+from app.services.review_service import review_service
+
+
+@router.get(
+    "/{user_id}/reviews",
+    response_model=UserProfileReviewsResponse,
+    summary="Get User Profile Reviews (Separated Host vs Buddy Reviews)",
+    description=(
+        "Retrieve reviews received by an angler with separate metrics for their role as **Trip Host** vs **Fishing Buddy**.\n\n"
+        "### 🏷️ Two Separate Review Sections:\n"
+        "- `host_summary`: Total reviews & average rating when this user **hosted trips**.\n"
+        "- `buddy_summary`: Total reviews & average rating when this user **joined trips as a participant**.\n\n"
+        "**Filter Options**:\n"
+        "- `review_type`: `all` (default), `host` (only reviews as host), or `buddy` (only reviews as buddy)."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_user_profile_reviews(
+    request: Request,
+    user_id: str,
+    review_type: Optional[str] = Query("all", description="Review type filter: 'all', 'host' (reviews as trip host), or 'buddy' (reviews as fishing buddy)"),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Page size"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await review_service.get_user_profile_reviews(
+        db=db,
+        target_user_id=user_id,
+        page=page,
+        size=size,
+        offset=offset,
+        review_type=review_type,
+    )
+    return UserProfileReviewsResponse(**result)
+

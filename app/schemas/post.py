@@ -67,7 +67,19 @@ class PostListResponse(BaseModel):
     has_more: bool
     advertisement: Optional[FeedAdvertisementItem] = Field(
         None,
-        description="Randomly selected active sponsored advertisement banner for community feed",
+        description="Top-level active sponsored advertisement banner for community feed (backward compatible)",
+    )
+    injected_advertisements: List[FeedAdvertisementItem] = Field(
+        default_factory=list,
+        description="List of active sponsored advertisement cards with their exact post milestone placement index (e.g. insert_after_post_index: 5, 10)",
+    )
+    ad_feed_interval: int = Field(
+        5,
+        description="Current dashboard-configured ad frequency interval (number of posts between sponsored ad cards)",
+    )
+    algorithm_used: str = Field(
+        "smart",
+        description="Feed ranking algorithm applied: 'smart' (Instagram/Facebook hybrid engagement & affinity) or 'latest' (chronological)",
     )
 
     model_config = ConfigDict(
@@ -78,10 +90,14 @@ class PostListResponse(BaseModel):
                 "page": 1,
                 "size": 10,
                 "offset": 0,
-                "has_more": False
+                "has_more": False,
+                "ad_feed_interval": 5,
+                "algorithm_used": "smart",
+                "injected_advertisements": []
             }
         }
     )
+
 
 
 class HashtagCreatorSummary(BaseModel):

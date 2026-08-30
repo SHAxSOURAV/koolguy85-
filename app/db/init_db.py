@@ -44,6 +44,20 @@ async def init_db():
     await db["fish_regulations_cache"].create_index("cache_key", unique=True)
     await db["fish_scans_history"].create_index([("user_id", 1), ("scanned_at", -1)])
 
+    # Marine navigation indexes: vessel profiles, saved routes, live sessions,
+    # and the coastline tile cache that powers ocean land-avoidance routing.
+    await db["vessel_profiles"].create_index([("user_id", 1), ("created_at", -1)])
+    await db["vessel_profiles"].create_index([("user_id", 1), ("is_default", 1)])
+    await db["saved_routes"].create_index([("user_id", 1), ("created_at", -1)])
+    await db["saved_routes"].create_index([("user_id", 1), ("name", 1)])
+    await db["saved_routes"].create_index([("location", "2dsphere")])
+    await db["navigation_sessions"].create_index([("user_id", 1), ("status", 1)])
+    await db["navigation_sessions"].create_index([("user_id", 1), ("started_at", -1)])
+    # A tile is unique per (grid cell, source) so an operator import and the
+    # OpenStreetMap copy of the same cell can coexist and be merged at read time.
+    await db["marine_coastline_tiles"].create_index([("tile_key", 1), ("source", 1)], unique=True)
+    await db["marine_coastline_tiles"].create_index([("fetched_at", 1)])
+
     # Pre-seed top fish regulations cache from built-in high accuracy library
     from app.services.fish_id_service import US_FISH_REGULATIONS_LIBRARY
     from datetime import datetime, timezone

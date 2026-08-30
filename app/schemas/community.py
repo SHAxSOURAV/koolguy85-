@@ -73,6 +73,10 @@ class UserProfileResponse(BaseModel):
     following_count: int = 0
     total_posts_count: int = 0
     total_reactions_count: int = 0
+    host_rating: float = 0.0
+    host_reviews_count: int = 0
+    buddy_rating: float = 0.0
+    buddy_reviews_count: int = 0
     is_following: bool = False
     is_blocked: bool = False
 
@@ -91,11 +95,16 @@ class UserProfileResponse(BaseModel):
                 "following_count": 45,
                 "total_posts_count": 12,
                 "total_reactions_count": 340,
+                "host_rating": 4.9,
+                "host_reviews_count": 8,
+                "buddy_rating": 5.0,
+                "buddy_reviews_count": 4,
                 "is_following": True,
                 "is_blocked": False
             }
         }
     )
+
 
 
 class FollowToggleResponse(BaseModel):

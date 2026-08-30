@@ -47,6 +47,50 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""
     FISHRULES_API_KEY: str = ""
 
+    # -----------------------------------------------------------------
+    # Marine Navigation & Ocean Routing Engine
+    # -----------------------------------------------------------------
+    # Coastline geometry comes from the public OpenStreetMap Overpass API.
+    # It needs NO API KEY and costs nothing. Every answer is cached
+    # permanently in MongoDB, so a given stretch of coast is fetched once and
+    # then served from the database forever after.
+    MARINE_ENABLE_OVERPASS: bool = True
+    # Comma-separated mirrors, tried in order. Rotating off a rate-limited or
+    # overloaded mirror is what keeps routing available on a free service.
+    OVERPASS_API_URLS: str = (
+        "https://overpass-api.de/api/interpreter,"
+        "https://overpass.kumi.systems/api/interpreter,"
+        "https://overpass.private.coffee/api/interpreter"
+    )
+    OVERPASS_TIMEOUT_SECONDS: float = 45.0
+    OVERPASS_MAX_ATTEMPTS: int = 3
+    OVERPASS_MAX_CONCURRENCY: int = 2
+    # Contact string sent in User-Agent, as the Overpass usage policy asks for.
+    OVERPASS_USER_AGENT: str = "ReelCircle-Marine-Routing/1.0"
+
+    # Coastline cache grid. 0.5 deg is roughly 55 km of latitude per cell.
+    MARINE_COASTLINE_TILE_DEGREES: float = 0.5
+    MARINE_COASTLINE_CACHE_DAYS: int = 90
+    MARINE_MAX_TILES_PER_ROUTE: int = 64
+    MARINE_MAX_SEGMENTS_PER_TILE: int = 20000
+
+    # Land-avoidance planner limits. These are hard safety rails: exceeding any
+    # of them returns a direct track flagged as UNVERIFIED rather than hanging.
+    MARINE_MAX_ROUTE_NM_FOR_LAND_AVOIDANCE: float = 300.0
+    MARINE_PLANNER_TIMEOUT_SECONDS: float = 4.0
+    MARINE_MAX_GRAPH_NODES: int = 400
+    MARINE_DEFAULT_SAFETY_MARGIN_METERS: float = 150.0
+    MARINE_DEFAULT_CRUISE_SPEED_KNOTS: float = 15.0
+
+    # Live navigation session defaults.
+    MARINE_DEFAULT_ARRIVAL_RADIUS_METERS: float = 100.0
+    MARINE_DEFAULT_OFF_ROUTE_METERS: float = 250.0
+    MARINE_MAX_VESSELS_PER_USER: int = 20
+    MARINE_MAX_SAVED_ROUTES_PER_USER: int = 200
+    # A fix implying a speed above this is treated as a GPS glitch and excluded
+    # from the distance-travelled total.
+    MARINE_MAX_PLAUSIBLE_SPEED_KNOTS: float = 200.0
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

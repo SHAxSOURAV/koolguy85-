@@ -1,4 +1,5 @@
 import math
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -98,28 +99,25 @@ class MapService:
         res = await pins_col.insert_one(pin_dict)
         pin_id = str(res.inserted_id)
 
-        # Proximity Notification Trigger (500 meters = 0.5 km)
-        category_label = category.value.replace("_", " ").title() if isinstance(category, PinCategory) else str(category).title()
-        alert_title = f"{category_label} Ahead!"
-
+        # Real-time Proximity Hazard Alert Dispatch (0.25 mile / 402.3m radius)
         try:
-            # Query nearby active users within 500m (0.31 miles) radius
-            users_col = db["users"]
-            cursor = users_col.find({"_id": {"$ne": ObjectId(user_id_str)}})
-            async for other_user in cursor:
-                other_uid = str(other_user["_id"])
-                # Send proximity push notification
-                await notification_service.create_and_send_notification(
-                    db=db,
-                    recipient_user_id=other_uid,
-                    notification_type="SYSTEM",
-                    title=alert_title,
-                    message=f"A new '{title}' report was dropped nearby (within 500m).",
-                    target_id=pin_id,
-                    sender_id=user_id_str,
-                )
+            from app.services.proximity_service import proximity_service
+            cat_str = category.value if isinstance(category, PinCategory) else str(category)
+            await proximity_service.dispatch_hazard_proximity_alerts(
+                db=db,
+                pin_id=pin_id,
+                reporter_user_id=user_id_str,
+                title=title,
+                category=cat_str,
+                latitude=latitude,
+                longitude=longitude,
+                description=description,
+                address=address,
+                expires_at=expires_at,
+                created_at=now,
+            )
         except Exception as e:
-            print(f"[Warning] Failed proximity push notification dispatch: {str(e)}")
+            print(f"[Warning] Failed proximity alert dispatch: {str(e)}")
 
         formatted_pin = {
             "id": pin_id,
@@ -145,6 +143,7 @@ class MapService:
             )
         except Exception:
             pass
+
 
         return {
             "id": pin_id,
@@ -511,57 +510,48 @@ class MapService:
 
     async def calculate_navigation_route(
         self,
-        origin_lat: float,
-        origin_lng: float,
-        dest_lat: float,
-        dest_lng: float,
+        db: Optional[AsyncIOMotorDatabase] = None,
+        origin_lat: float = 0.0,
+        origin_lng: float = 0.0,
+        dest_lat: float = 0.0,
+        dest_lng: float = 0.0,
         travel_mode: TravelMode = TravelMode.BOAT,
+        vessel_profile: Optional[Dict[str, Any]] = None,
+        cruise_speed_knots: Optional[float] = None,
+        avoid_land: Optional[bool] = None,
+        include_hazards: bool = True,
     ) -> Dict[str, Any]:
         """
-        Calculates distance, ETA, and polyline waypoints for navigation mode.
+        Legacy entry point for ``GET /api/v1/maps/route``.
+
+        The real work now lives in ``marine_route_service``, which does proper
+        nautical geodesy and routes around land. This wrapper keeps every field
+        the original response had - so existing mobile builds keep working - and
+        adds the marine fields alongside them.
         """
-        dist_miles = haversine_distance_miles(origin_lat, origin_lng, dest_lat, dest_lng)
-        dist_km = round(dist_miles * 1.60934, 2)
-        dist_miles = round(dist_miles, 2)
+        from app.services.marine_route_service import marine_route_service
 
-        # Speed multipliers by mode (mph)
-        speed_map = {
-            TravelMode.BOAT: 15.0,
-            TravelMode.DRIVE: 35.0,
-            TravelMode.WALK: 3.0,
-        }
-        speed_mph = speed_map.get(travel_mode, 15.0)
+        result = await marine_route_service.calculate_route(
+            db=db,
+            origin_lat=origin_lat,
+            origin_lng=origin_lng,
+            dest_lat=dest_lat,
+            dest_lng=dest_lng,
+            travel_mode=travel_mode,
+            vessel_profile=vessel_profile,
+            cruise_speed_knots=cruise_speed_knots,
+            avoid_land=avoid_land,
+            include_hazards=include_hazards,
+        )
 
-        duration_hours = dist_miles / max(0.1, speed_mph)
-        duration_seconds = max(60, int(duration_hours * 3600))
-
-        duration_mins = duration_seconds // 60
-        if duration_mins < 60:
-            formatted_eta = f"{duration_mins} Min Away"
-        else:
-            hrs = duration_mins // 60
-            mins = duration_mins % 60
-            formatted_eta = f"{hrs} Hour {mins} Mins"
-
-        # Generate smooth polyline waypoints
-        waypoints = [
-            [origin_lat, origin_lng],
-            [round(origin_lat + (dest_lat - origin_lat) * 0.5, 4), round(origin_lng + (dest_lng - origin_lng) * 0.5, 4)],
-            [dest_lat, dest_lng],
-        ]
-
-        return {
-            "origin_latitude": origin_lat,
-            "origin_longitude": origin_lng,
-            "dest_latitude": dest_lat,
-            "dest_longitude": dest_lng,
-            "travel_mode": travel_mode,
-            "distance_miles": dist_miles,
-            "distance_km": dist_km,
-            "estimated_duration_seconds": duration_seconds,
-            "formatted_eta": formatted_eta,
-            "waypoints": waypoints,
-        }
+        # The land-avoidance status is an enum internally; the legacy response
+        # is a flat JSON shape, so flatten it here.
+        avoidance = result["land_avoidance"]
+        result["land_avoidance_status"] = avoidance["status"].value
+        result["land_avoidance_verified"] = avoidance["verified"]
+        result["land_avoidance_message"] = avoidance["status_message"]
+        result["land_avoidance_warnings"] = avoidance["warnings"]
+        return result
 
 
 map_service = MapService()
