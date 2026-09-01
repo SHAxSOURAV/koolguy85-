@@ -279,6 +279,10 @@ class UserProfileFlowService:
         await posts_col.delete_one({"_id": obj_id})
         await likes_col.delete_many({"post_id": post_id})
         await comments_col.delete_many({"post_id": post_id})
+        await db["saved_posts"].delete_many({"post_id": post_id})
+        await db["post_shares"].delete_many({"post_id": post_id})
+        await db["user_hidden_posts"].delete_many({"post_id": post_id})
+        await db["post_reports"].delete_many({"post_id": post_id})
 
         return {"message": "Post deleted successfully."}
 

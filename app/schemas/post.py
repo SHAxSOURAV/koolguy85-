@@ -12,12 +12,14 @@ class PostResponse(BaseModel):
     images: List[str] = Field(default_factory=list)
     city: Optional[str] = None
     hashtags: List[str] = Field(default_factory=list)
-    likes_count: int = 0
-    comments_count: int = 0
-    views_count: int = 0
-    shares_count: int = 0
+    likes_count: int = Field(default=0, ge=0)
+    comments_count: int = Field(default=0, ge=0)
+    views_count: int = Field(default=0, ge=0)
+    shares_count: int = Field(default=0, ge=0)
     is_liked: bool = False
     is_saved: bool = False
+    is_shared: bool = False
+    is_hidden_by_me: bool = False
     user_reaction: Optional[str] = None
     reaction_counts: Dict[str, int] = Field(default_factory=lambda: {"like": 0, "love": 0, "fire": 0, "haha": 0})
     is_pinned: bool = False
@@ -110,7 +112,7 @@ class HashtagCreatorSummary(BaseModel):
 class HashtagResponse(BaseModel):
     id: str
     name: str
-    posts_count: int
+    posts_count: int = Field(default=0, ge=0)
     creators: List[HashtagCreatorSummary] = Field(default_factory=list)
 
     model_config = ConfigDict(
@@ -134,15 +136,16 @@ class HashtagResponse(BaseModel):
 
 class HashtagListResponse(BaseModel):
     items: List[HashtagResponse]
-    total: int
+    total: int = Field(default=0, ge=0)
 
 
 class SharePostResponse(BaseModel):
     post_id: str
     share_url: str
-    shares_count: int
+    shares_count: int = Field(default=0, ge=0)
     title: str
     message: str
+    already_shared: bool = False
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -152,6 +155,22 @@ class SharePostResponse(BaseModel):
                 "shares_count": 1,
                 "title": "Beautiful Sunset at Mohakhali Lake",
                 "message": "Check out this community post on KoolGuy85!"
+            }
+        }
+    )
+
+
+class PostHideToggleResponse(BaseModel):
+    post_id: str
+    is_hidden: bool = Field(description="Whether the post is now hidden from the authenticated user's feed")
+    message: str
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "post_id": "64f8a9e102f4a56c7d8e9f05",
+                "is_hidden": True,
+                "message": "Post hidden from your feed successfully."
             }
         }
     )

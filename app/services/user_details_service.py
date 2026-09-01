@@ -105,6 +105,12 @@ def format_details_doc(doc: dict) -> dict:
         doc["updated_at"] = now
     if "favorite_fishing" not in doc or doc["favorite_fishing"] is None:
         doc["favorite_fishing"] = []
+    if "followers_count" not in doc:
+        doc["followers_count"] = 0
+    if "total_reactions_count" not in doc:
+        doc["total_reactions_count"] = 0
+    if "total_reaction_count" not in doc:
+        doc["total_reaction_count"] = doc["total_reactions_count"]
     return doc
 
 
@@ -218,6 +224,25 @@ class UserDetailsService:
 
         return format_details_doc(details_doc)
 
+    async def _get_user_stats(self, db: AsyncIOMotorDatabase, user_id_str: str) -> Dict[str, int]:
+        follows_col = db["user_follows"]
+        posts_col = db["posts"]
+
+        followers_count = max(0, await follows_col.count_documents({"following_id": user_id_str}))
+
+        pipeline = [
+            {"$match": {"user_id": user_id_str, "is_deleted": {"$ne": True}}},
+            {"$group": {"_id": None, "total_likes": {"$sum": "$likes_count"}}}
+        ]
+        agg_result = await posts_col.aggregate(pipeline).to_list(length=1)
+        total_reactions = max(0, int(agg_result[0]["total_likes"])) if agg_result and "total_likes" in agg_result[0] else 0
+
+        return {
+            "followers_count": followers_count,
+            "total_reactions_count": total_reactions,
+            "total_reaction_count": total_reactions,
+        }
+
     async def get_user_details(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         user_details_col = db["user_details"]
@@ -229,7 +254,10 @@ class UserDetailsService:
                 detail="User details not found. Please complete onboarding.",
             )
 
-        return format_details_doc(details)
+        formatted = format_details_doc(details)
+        stats = await self._get_user_stats(db, user_id_str)
+        formatted.update(stats)
+        return formatted
 
     async def update_user_details(
         self,
@@ -308,7 +336,10 @@ class UserDetailsService:
         await user_details_col.update_one({"_id": existing_details["_id"]}, {"$set": update_fields})
         existing_details.update(update_fields)
 
-        return format_details_doc(existing_details)
+        formatted = format_details_doc(existing_details)
+        stats = await self._get_user_stats(db, user_id_str)
+        formatted.update(stats)
+        return formatted
 
     async def delete_user_details(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, str]:
         user_id_str = str(user["_id"])

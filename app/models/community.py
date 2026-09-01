@@ -11,7 +11,7 @@ class CommentModel(BaseModel):
     profile_picture: Optional[str] = None
     content: str
     parent_comment_id: Optional[str] = None
-    replies_count: int = 0
+    replies_count: int = Field(default=0, ge=0)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -39,6 +39,20 @@ class UserBlockModel(BaseModel):
 
 
 class SavedPostModel(BaseModel):
+    id: Optional[str] = Field(default=None, alias="_id")
+    user_id: str
+    post_id: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class PostShareModel(BaseModel):
+    id: Optional[str] = Field(default=None, alias="_id")
+    post_id: str
+    user_id: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class UserHiddenPostModel(BaseModel):
     id: Optional[str] = Field(default=None, alias="_id")
     user_id: str
     post_id: str

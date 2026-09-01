@@ -460,6 +460,19 @@ class MessageService:
             {"sender_id": other_user_id, "recipient_id": user_id, "status": {"$ne": "seen"}},
             {"$set": {"status": "seen", "updated_at": datetime.now(timezone.utc)}},
         )
+
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.send_personal_message(
+                {
+                    "event": "conversation_read",
+                    "read_by_user_id": user_id,
+                },
+                other_user_id,
+            )
+        except Exception:
+            pass
+
         return {"message": "Conversation marked as read."}
 
     async def delete_conversation(self, db: AsyncIOMotorDatabase, user: dict, other_user_id: str) -> Dict[str, str]:

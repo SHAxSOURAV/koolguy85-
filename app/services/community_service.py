@@ -19,6 +19,17 @@ def format_doc(doc: dict) -> dict:
         doc["created_at"] = now
     if not doc.get("updated_at"):
         doc["updated_at"] = now
+    raw_rc = doc.get("reaction_counts", {}) or {}
+    doc["reaction_counts"] = {
+        "like": max(0, int(raw_rc.get("like") or 0)),
+        "love": max(0, int(raw_rc.get("love") or 0)),
+        "fire": max(0, int(raw_rc.get("fire") or 0)),
+        "haha": max(0, int(raw_rc.get("haha") or 0)),
+    }
+    doc["likes_count"] = max(0, int(doc.get("likes_count") or 0))
+    doc["comments_count"] = max(0, int(doc.get("comments_count") or 0))
+    doc["shares_count"] = max(0, int(doc.get("shares_count") or 0))
+    doc["views_count"] = max(0, int(doc.get("views_count") or 0))
     return doc
 
 
@@ -102,57 +113,39 @@ class CommunityService:
             if old_reaction == r_type:
                 # Same reaction clicked again -> Unreact
                 await likes_col.delete_one({"_id": existing_like["_id"]})
-                await posts_col.update_one(
-                    {"_id": obj_id},
-                    {
-                        "$inc": {
-                            "likes_count": -1,
-                            f"reaction_counts.{old_reaction}": -1,
-                        }
-                    },
-                )
                 is_liked = False
                 user_reaction = None
             else:
                 # Different reaction -> Update reaction type
                 await likes_col.update_one({"_id": existing_like["_id"]}, {"$set": {"reaction_type": r_type}})
-                await posts_col.update_one(
-                    {"_id": obj_id},
-                    {
-                        "$inc": {
-                            f"reaction_counts.{old_reaction}": -1,
-                            f"reaction_counts.{r_type}": 1,
-                        }
-                    },
-                )
                 is_liked = True
                 user_reaction = r_type
         else:
             # New reaction
             new_like = PostLikeModel(post_id=post_id, user_id=user_id_str, reaction_type=r_type)
             await likes_col.insert_one(new_like.model_dump(exclude={"id"}))
-            await posts_col.update_one(
-                {"_id": obj_id},
-                {
-                    "$inc": {
-                        "likes_count": 1,
-                        f"reaction_counts.{r_type}": 1,
-                    }
-                },
-            )
             is_liked = True
             user_reaction = r_type
 
-        # Fetch updated post counts
-        updated_post = await posts_col.find_one({"_id": obj_id})
-        raw_counts = updated_post.get("reaction_counts", {}) if updated_post else {}
+        # Recompute exact reaction counts directly from post_likes collection (100% data integrity & non-negative)
+        like_count = await likes_col.count_documents({"post_id": post_id, "$or": [{"reaction_type": "like"}, {"reaction_type": {"$exists": False}}]})
+        love_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "love"})
+        fire_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "fire"})
+        haha_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "haha"})
+        total_likes = like_count + love_count + fire_count + haha_count
         reaction_counts = {
-            "like": max(0, raw_counts.get("like", 0)),
-            "love": max(0, raw_counts.get("love", 0)),
-            "fire": max(0, raw_counts.get("fire", 0)),
-            "haha": max(0, raw_counts.get("haha", 0)),
+            "like": like_count,
+            "love": love_count,
+            "fire": fire_count,
+            "haha": haha_count,
         }
-        likes_count = max(0, updated_post.get("likes_count", 0)) if updated_post else 0
+
+        # Persist synchronized counts to MongoDB post document
+        await posts_col.update_one(
+            {"_id": obj_id},
+            {"$set": {"likes_count": total_likes, "reaction_counts": reaction_counts, "updated_at": datetime.now(timezone.utc)}}
+        )
+        likes_count = total_likes
 
         # Trigger REACTION notification to post author
         if is_liked and post_author_id and post_author_id != user_id_str:
@@ -252,8 +245,17 @@ class CommunityService:
         res = await comments_col.insert_one(comment_dict)
         comment_dict["_id"] = res.inserted_id
 
-        # Increment comments_count on post
-        await posts_col.update_one({"_id": obj_id}, {"$inc": {"comments_count": 1}})
+        # Accurately recount comments_count on post (always non-negative)
+        total_comments = await comments_col.count_documents({"post_id": post_id})
+        await posts_col.update_one({"_id": obj_id}, {"$set": {"comments_count": total_comments}})
+
+        # If this is a reply, recount replies_count on parent comment
+        if parent_comment_id:
+            try:
+                parent_replies = await comments_col.count_documents({"parent_comment_id": parent_comment_id})
+                await comments_col.update_one({"_id": ObjectId(parent_comment_id)}, {"$set": {"replies_count": parent_replies}})
+            except Exception:
+                pass
 
         # Trigger COMMENT notification to post author
         post_author_id = post.get("user_id")
@@ -417,14 +419,22 @@ class CommunityService:
             )
 
         await comments_col.delete_one({"_id": obj_id})
-        if post_id and post:
-            await posts_col.update_one({"_id": ObjectId(post_id)}, {"$inc": {"comments_count": -1}})
+        # Delete any child replies if this was a parent comment
+        await comments_col.delete_many({"parent_comment_id": comment_id})
 
-        # Decrement parent comment's replies_count if this was a reply
+        if post_id:
+            try:
+                total_comments = await comments_col.count_documents({"post_id": post_id})
+                await posts_col.update_one({"_id": ObjectId(post_id)}, {"$set": {"comments_count": total_comments}})
+            except Exception:
+                pass
+
+        # Recount parent comment's replies_count if this was a reply
         parent_c_id = comment.get("parent_comment_id")
         if parent_c_id:
             try:
-                await comments_col.update_one({"_id": ObjectId(parent_c_id)}, {"$inc": {"replies_count": -1}})
+                total_replies = await comments_col.count_documents({"parent_comment_id": parent_c_id})
+                await comments_col.update_one({"_id": ObjectId(parent_c_id)}, {"$set": {"replies_count": total_replies}})
             except Exception:
                 pass
 
@@ -474,17 +484,17 @@ class CommunityService:
         details = await user_details_col.find_one({"user_id": target_user_id})
 
         # Calculate statistics
-        followers_count = await follows_col.count_documents({"following_id": target_user_id})
-        following_count = await follows_col.count_documents({"follower_id": target_user_id})
-        total_posts_count = await posts_col.count_documents({"user_id": target_user_id})
+        followers_count = max(0, await follows_col.count_documents({"following_id": target_user_id}))
+        following_count = max(0, await follows_col.count_documents({"follower_id": target_user_id}))
+        total_posts_count = max(0, await posts_col.count_documents({"user_id": target_user_id, "is_deleted": {"$ne": True}}))
 
-        # Calculate total reactions (likes) across all posts of target user
+        # Calculate total reactions (likes) across all posts of target user (ignoring deleted posts)
         pipeline = [
-            {"$match": {"user_id": target_user_id}},
+            {"$match": {"user_id": target_user_id, "is_deleted": {"$ne": True}}},
             {"$group": {"_id": None, "total_likes": {"$sum": "$likes_count"}}},
         ]
         agg_res = await posts_col.aggregate(pipeline).to_list(length=1)
-        total_reactions_count = agg_res[0]["total_likes"] if agg_res else 0
+        total_reactions_count = max(0, int(agg_res[0]["total_likes"])) if agg_res and "total_likes" in agg_res[0] else 0
 
         # Calculate Two-Way Review Stats (Host vs Buddy)
         reviews_col = db["trip_reviews"]
@@ -550,7 +560,7 @@ class CommunityService:
                 detail="You cannot view posts of this user because a user block is active.",
             )
 
-        query = {"user_id": target_user_id}
+        query = {"user_id": target_user_id, "is_deleted": {"$ne": True}}
         total = await posts_col.count_documents(query)
 
         if offset is not None:
@@ -567,9 +577,23 @@ class CommunityService:
             post_id = formatted["id"]
             if current_user_id:
                 liked = await likes_col.find_one({"post_id": post_id, "user_id": current_user_id})
-                formatted["is_liked"] = liked is not None
+                if liked:
+                    formatted["is_liked"] = True
+                    formatted["user_reaction"] = liked.get("reaction_type", "like")
+                else:
+                    formatted["is_liked"] = False
+                    formatted["user_reaction"] = None
+
+                saved_doc = await db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
+                formatted["is_saved"] = saved_doc is not None
+
+                shared_doc = await db["post_shares"].find_one({"post_id": post_id, "user_id": current_user_id})
+                formatted["is_shared"] = shared_doc is not None
             else:
                 formatted["is_liked"] = False
+                formatted["is_saved"] = False
+                formatted["is_shared"] = False
+                formatted["user_reaction"] = None
             items.append(formatted)
 
         has_more = (skip + len(items)) < total
@@ -945,6 +969,9 @@ class CommunityService:
             else:
                 formatted["is_liked"] = False
                 formatted["user_reaction"] = None
+
+            shared_doc = await db["post_shares"].find_one({"post_id": pid, "user_id": user_id_str})
+            formatted["is_shared"] = shared_doc is not None
 
             items.append(formatted)
 

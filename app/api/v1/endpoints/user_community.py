@@ -6,10 +6,17 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.rate_limiter import limiter
 from app.api.v1.endpoints.auth import get_current_user
-from app.schemas.community import BlockToggleResponse, FollowToggleResponse, UserProfileResponse
+from app.schemas.community import (
+    BlockToggleResponse,
+    FollowerListResponse,
+    FollowingListResponse,
+    FollowToggleResponse,
+    UserProfileResponse,
+)
 from app.schemas.message import BlockedUserListResponse
 from app.schemas.post import PostListResponse
 from app.services.community_service import community_service
+from app.services.follow_service import follow_service
 from app.services.message_service import message_service
 
 router = APIRouter(prefix="/users", tags=["User Community Operations"])
@@ -38,6 +45,88 @@ async def get_blocked_users(
         offset=offset,
     )
     return BlockedUserListResponse(**result)
+
+
+@router.get(
+    "/followers",
+    response_model=FollowerListResponse,
+    summary="Get My Followers (Users Who Follow Me)",
+    description=(
+        "Retrieve a paginated list of users who are following the authenticated user.\n\n"
+        "### 📋 Features & Fields:\n"
+        "- **Mutual Follow Status**: `is_following` indicates if you follow this user back. `is_mutual` indicates mutual friendship.\n"
+        "- **Profile Information**: Returns `username`, `full_name`, `profile_picture`, `city`, `state`, and `experience_label`.\n"
+        "- **Counters**: Returns each follower's total `followers_count` and `total_posts_count`.\n"
+        "- **Search**: Supports optional search filter across username or full name.\n"
+        "- **Safety & Privacy**: Automatically excludes users involved in active block relationships.\n\n"
+        "### 🔍 Supported Query Parameters:\n"
+        "- `page` *(int, default: 1, min: 1)*: Page number for pagination.\n"
+        "- `size` *(int, default: 20, min: 1, max: 100)*: Items per page.\n"
+        "- `offset` *(int, optional, min: 0)*: Zero-based item offset (alternative to page).\n"
+        "- `search` *(string, optional)*: Keyword to filter followers by username or full name."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_my_followers(
+    request: Request,
+    page: int = Query(1, ge=1, description="Page number (default: 1)"),
+    size: int = Query(20, ge=1, le=100, description="Items per page (default: 20, max: 100)"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    search: Optional[str] = Query(None, description="Optional keyword to search followers by username or full name"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await follow_service.get_followers(
+        db=db,
+        current_user=current_user,
+        target_user_id="me",
+        page=page,
+        size=size,
+        offset=offset,
+        search=search,
+    )
+    return FollowerListResponse(**result)
+
+
+@router.get(
+    "/following",
+    response_model=FollowingListResponse,
+    summary="Get My Following List (Users I Follow)",
+    description=(
+        "Retrieve a paginated list of users that the authenticated user is currently following.\n\n"
+        "### 📋 Features & Fields:\n"
+        "- **Mutual Status**: `is_mutual` indicates if the followed user also follows you back.\n"
+        "- **Profile Information**: Returns `username`, `full_name`, `profile_picture`, `city`, `state`, and `experience_label`.\n"
+        "- **Counters**: Returns each user's total `followers_count` and `total_posts_count`.\n"
+        "- **Search**: Supports optional search filter across username or full name.\n"
+        "- **Safety & Privacy**: Automatically excludes users involved in active block relationships.\n\n"
+        "### 🔍 Supported Query Parameters:\n"
+        "- `page` *(int, default: 1, min: 1)*: Page number for pagination.\n"
+        "- `size` *(int, default: 20, min: 1, max: 100)*: Items per page.\n"
+        "- `offset` *(int, optional, min: 0)*: Zero-based item offset (alternative to page).\n"
+        "- `search` *(string, optional)*: Keyword to filter following by username or full name."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_my_following(
+    request: Request,
+    page: int = Query(1, ge=1, description="Page number (default: 1)"),
+    size: int = Query(20, ge=1, le=100, description="Items per page (default: 20, max: 100)"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    search: Optional[str] = Query(None, description="Optional keyword to search followed users by username or full name"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await follow_service.get_following(
+        db=db,
+        current_user=current_user,
+        target_user_id="me",
+        page=page,
+        size=size,
+        offset=offset,
+        search=search,
+    )
+    return FollowingListResponse(**result)
 
 
 @router.get(
@@ -93,6 +182,78 @@ async def get_user_posts(
         offset=offset,
     )
     return PostListResponse(**result)
+
+
+@router.get(
+    "/{user_id}/followers",
+    response_model=FollowerListResponse,
+    summary="Get User Followers (Paginated)",
+    description=(
+        "Retrieve a paginated list of users who are following a specific target user.\n\n"
+        "### 📌 Notes:\n"
+        "- `{user_id}`: Valid 24-character hexadecimal MongoDB user ID, or `'me'` for current authenticated user.\n"
+        "- `is_following`: Indicates whether YOU (the caller) follow each listed user.\n"
+        "- Fails with `403 Forbidden` if a user block is active between you and the target user.\n"
+        "- Fails with `404 Not Found` if the target user does not exist."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_user_followers(
+    request: Request,
+    user_id: str,
+    page: int = Query(1, ge=1, description="Page number (default: 1)"),
+    size: int = Query(20, ge=1, le=100, description="Items per page (default: 20, max: 100)"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    search: Optional[str] = Query(None, description="Optional keyword to search followers by username or full name"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await follow_service.get_followers(
+        db=db,
+        current_user=current_user,
+        target_user_id=user_id,
+        page=page,
+        size=size,
+        offset=offset,
+        search=search,
+    )
+    return FollowerListResponse(**result)
+
+
+@router.get(
+    "/{user_id}/following",
+    response_model=FollowingListResponse,
+    summary="Get User Following List (Paginated)",
+    description=(
+        "Retrieve a paginated list of users that a specific target user is following.\n\n"
+        "### 📌 Notes:\n"
+        "- `{user_id}`: Valid 24-character hexadecimal MongoDB user ID, or `'me'` for current authenticated user.\n"
+        "- `is_following`: Indicates whether YOU (the caller) follow each listed user.\n"
+        "- Fails with `403 Forbidden` if a user block is active between you and the target user.\n"
+        "- Fails with `404 Not Found` if the target user does not exist."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_user_following(
+    request: Request,
+    user_id: str,
+    page: int = Query(1, ge=1, description="Page number (default: 1)"),
+    size: int = Query(20, ge=1, le=100, description="Items per page (default: 20, max: 100)"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    search: Optional[str] = Query(None, description="Optional keyword to search followed users by username or full name"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await follow_service.get_following(
+        db=db,
+        current_user=current_user,
+        target_user_id=user_id,
+        page=page,
+        size=size,
+        offset=offset,
+        search=search,
+    )
+    return FollowingListResponse(**result)
 
 
 @router.post(

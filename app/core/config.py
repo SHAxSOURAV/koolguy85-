@@ -78,7 +78,11 @@ class Settings(BaseSettings):
     # of them returns a direct track flagged as UNVERIFIED rather than hanging.
     MARINE_MAX_ROUTE_NM_FOR_LAND_AVOIDANCE: float = 300.0
     MARINE_PLANNER_TIMEOUT_SECONDS: float = 4.0
-    MARINE_MAX_GRAPH_NODES: int = 400
+    # Cells the routing raster may hold. This sets its resolution: a wider
+    # corridor is searched with coarser cells rather than more of them, so
+    # planning time and memory stay flat no matter how far the route runs.
+    # Raise it for finer channels at the cost of a slower search.
+    MARINE_RASTER_CELL_BUDGET: int = 420000
     MARINE_DEFAULT_SAFETY_MARGIN_METERS: float = 150.0
     MARINE_DEFAULT_CRUISE_SPEED_KNOTS: float = 15.0
 

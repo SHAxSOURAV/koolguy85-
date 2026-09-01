@@ -3737,6 +3737,195 @@ Configure how frequently sponsored advertisements appear in user feeds directly 
 ---
 
 
+# Admin Marine Coastline Cache
+
+### `DELETE` /api/v1/admin/marine/coastline
+**Summary**: Purge Cached Coastline Tiles  
+**Authorization**: `Bearer <ADMIN_JWT_ACCESS_TOKEN>`
+
+**Description**:  
+
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ADMIN_ACCESS_TOKEN>` | **Yes** | Admin authentication JWT token |
+
+#### Query Parameters
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `source` | `Enum (`overpass`, `admin`)` | No | `None` | Limit to a source: overpass or admin |
+| `min_lat` | `number` | No | `None` | Bounding box minimum latitude |
+| `min_lon` | `number` | No | `None` | Bounding box minimum longitude |
+| `max_lat` | `number` | No | `None` | Bounding box maximum latitude |
+| `max_lon` | `number` | No | `None` | Bounding box maximum longitude |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "deleted_tiles": 0,
+  "message": "string"
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `POST` /api/v1/admin/marine/coastline/import
+**Summary**: Import Coastline / Exclusion GeoJSON  
+**Authorization**: `Bearer <ADMIN_JWT_ACCESS_TOKEN>`
+
+**Description**:  
+
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ADMIN_ACCESS_TOKEN>` | **Yes** | Admin authentication JWT token |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `geojson` | `object` | **Yes** | A GeoJSON object. Accepts `FeatureCollection`, `Feature`, `GeometryCollection`, `LineString`, `MultiLineString`, `Polygon` and `MultiPolygon`. Coordinates are `[longitude, latitude]` per the GeoJSON standard. Polygon rings are treated as shoreline to route around - that is how you import a landmass, a shallow reef, a marine sanctuary or any other exclusion zone. |
+| `label` | `string` | No | Operator note stored with the tiles, e.g. `NOAA ENC US5FL11M - Biscayne Bay`. |
+| `replace_existing` | `boolean` | No | `true` overwrites any previous admin geometry in the tiles this upload touches. `false` merges into it. Overpass tiles are never affected either way. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "geojson": {
+    "features": [
+      {
+        "geometry": {
+          "coordinates": [
+            [
+              [
+                -80.2,
+                25.7
+              ],
+              [
+                -80.1,
+                25.7
+              ],
+              [
+                -80.1,
+                25.9
+              ],
+              [
+                -80.2,
+                25.9
+              ],
+              [
+                -80.2,
+                25.7
+              ]
+            ]
+          ],
+          "type": "Polygon"
+        },
+        "properties": {
+          "name": "Restricted zone"
+        },
+        "type": "Feature"
+      }
+    ],
+    "type": "FeatureCollection"
+  },
+  "label": "Biscayne Bay restricted zone",
+  "replace_existing": true
+}
+```
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "segments_imported": 0,
+  "coordinates_rejected": 0,
+  "tiles_written": 0,
+  "label": "string",
+  "replace_existing": true,
+  "bounds": {},
+  "message": "string"
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/admin/marine/coastline/stats
+**Summary**: Coastline Cache Coverage Stats  
+**Authorization**: `Bearer <ADMIN_JWT_ACCESS_TOKEN>`
+
+**Description**:  
+
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ADMIN_ACCESS_TOKEN>` | **Yes** | Admin authentication JWT token |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "tile_degrees": 0.0,
+  "total_tiles": 0,
+  "total_segments": 0,
+  "by_source": [
+    {
+      "source": "string",
+      "tile_count": 0,
+      "segment_count": 0,
+      "empty_tile_count": 0,
+      "oldest_fetched_at": "2026-08-30T12:00:00.000Z",
+      "newest_fetched_at": "2026-08-30T12:00:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
+
 # Health Check
 
 | Method | Path | Summary | Auth |

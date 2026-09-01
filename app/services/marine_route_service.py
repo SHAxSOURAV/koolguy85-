@@ -346,7 +346,7 @@ class MarineRouteService:
                     destination,
                     segments,
                     margin,
-                    int(settings.MARINE_MAX_GRAPH_NODES),
+                    int(settings.MARINE_RASTER_CELL_BUDGET),
                     budget,
                     corridor_half_width,
                 )

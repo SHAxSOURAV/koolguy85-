@@ -1,0 +1,162 @@
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+from bson import ObjectId
+from fastapi import HTTPException, status
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from app.models.community import UserHiddenPostModel
+
+
+class PostHideService:
+    async def get_user_hidden_post_ids(self, db: AsyncIOMotorDatabase, user_id: str) -> List[str]:
+        """
+        Retrieves list of all post IDs that the specified user has hidden from their feed.
+        """
+        if not user_id:
+            return []
+        hidden_col = db["user_hidden_posts"]
+        cursor = hidden_col.find({"user_id": user_id}, {"post_id": 1})
+        return [doc["post_id"] async for doc in cursor if "post_id" in doc]
+
+    async def toggle_hide_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str) -> Dict[str, Any]:
+        """
+        Toggles hide status of a post for the authenticated user's timeline.
+        Does NOT alter the global post or send data to the admin section.
+        """
+        user_id_str = str(user["_id"])
+        posts_col = db["posts"]
+        hidden_col = db["user_hidden_posts"]
+
+        try:
+            obj_id = ObjectId(post_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid post ID format.",
+            )
+
+        post = await posts_col.find_one({"_id": obj_id, "is_deleted": {"$ne": True}})
+        if not post:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Post not found or has been removed.",
+            )
+
+        existing = await hidden_col.find_one({"user_id": user_id_str, "post_id": post_id})
+        if existing:
+            # Unhide post
+            await hidden_col.delete_one({"_id": existing["_id"]})
+            return {
+                "post_id": post_id,
+                "is_hidden": False,
+                "message": "Post unhidden from your feed.",
+            }
+        else:
+            # Hide post
+            new_hidden = UserHiddenPostModel(user_id=user_id_str, post_id=post_id)
+            await hidden_col.insert_one(new_hidden.model_dump(exclude={"id"}))
+            return {
+                "post_id": post_id,
+                "is_hidden": True,
+                "message": "Post hidden from your feed successfully.",
+            }
+
+    async def unhide_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str) -> Dict[str, Any]:
+        """
+        Explicitly unhides a post so it reappears in the user's feed.
+        """
+        user_id_str = str(user["_id"])
+        hidden_col = db["user_hidden_posts"]
+
+        try:
+            ObjectId(post_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid post ID format.",
+            )
+
+        await hidden_col.delete_one({"user_id": user_id_str, "post_id": post_id})
+        return {
+            "post_id": post_id,
+            "is_hidden": False,
+            "message": "Post unhidden from your feed.",
+        }
+
+    async def get_hidden_posts(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        page: int = 1,
+        size: int = 10,
+        offset: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """
+        Retrieves paginated list of posts hidden by the authenticated user.
+        """
+        from app.services.post_service import format_post_doc
+
+        user_id_str = str(user["_id"])
+        hidden_col = db["user_hidden_posts"]
+        posts_col = db["posts"]
+        likes_col = db["post_likes"]
+        saved_col = db["saved_posts"]
+        shares_col = db["post_shares"]
+
+        total = await hidden_col.count_documents({"user_id": user_id_str})
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
+        cursor = hidden_col.find({"user_id": user_id_str}).sort("created_at", -1).skip(skip).limit(size)
+        hidden_items = [doc async for doc in cursor]
+
+        items = []
+        for h_doc in hidden_items:
+            pid = h_doc.get("post_id")
+            if not pid:
+                continue
+            try:
+                p_obj_id = ObjectId(pid)
+            except Exception:
+                continue
+
+            post_doc = await posts_col.find_one({"_id": p_obj_id, "is_deleted": {"$ne": True}})
+            if not post_doc:
+                continue
+
+            formatted = format_post_doc(post_doc)
+            formatted["is_hidden_by_me"] = True
+
+            liked = await likes_col.find_one({"post_id": pid, "user_id": user_id_str})
+            if liked:
+                formatted["is_liked"] = True
+                formatted["user_reaction"] = liked.get("reaction_type", "like")
+            else:
+                formatted["is_liked"] = False
+                formatted["user_reaction"] = None
+
+            saved = await saved_col.find_one({"post_id": pid, "user_id": user_id_str})
+            formatted["is_saved"] = saved is not None
+
+            shared = await shares_col.find_one({"post_id": pid, "user_id": user_id_str})
+            formatted["is_shared"] = shared is not None
+
+            items.append(formatted)
+
+        has_more = (skip + len(items)) < total
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "size": size,
+            "offset": skip,
+            "has_more": has_more,
+        }
+
+
+post_hide_service = PostHideService()

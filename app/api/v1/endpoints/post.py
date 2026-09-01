@@ -15,8 +15,9 @@ from app.schemas.community import (
     PostReactionsDetailResponse,
     SavePostResponse,
 )
-from app.schemas.post import HashtagListResponse, PostListResponse, PostResponse, SharePostResponse
+from app.schemas.post import HashtagListResponse, PostHideToggleResponse, PostListResponse, PostResponse, SharePostResponse
 from app.services.community_service import community_service
+from app.services.post_hide_service import post_hide_service
 from app.services.post_service import post_service
 
 router = APIRouter(prefix="/posts", tags=["User Community Operations"])
@@ -184,6 +185,32 @@ async def get_saved_posts(
     return PostListResponse(**result)
 
 
+@router.get(
+    "/hidden",
+    response_model=PostListResponse,
+    summary="Get My Hidden Posts",
+    tags=["User Community Operations"],
+    description="Retrieve paginated list of posts hidden by the current user from their personal timeline.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_hidden_posts(
+    request: Request,
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await post_hide_service.get_hidden_posts(
+        db=db,
+        user=current_user,
+        page=page,
+        size=size,
+        offset=offset,
+    )
+    return PostListResponse(**result)
+
+
 @router.post(
     "/{post_id}/save",
     response_model=SavePostResponse,
@@ -220,6 +247,49 @@ async def unsave_post(
     return SavePostResponse(**result)
 
 
+@router.post(
+    "/{post_id}/hide",
+    response_model=PostHideToggleResponse,
+    summary="Hide Community Post",
+    tags=["User Community Operations"],
+    description=(
+        "Hide a community post from the authenticated user's personal timeline feed.\n\n"
+        "### 📌 Notes:\n"
+        "- **User-Specific Timeline**: The post will no longer appear in the caller's community or following feeds (`GET /api/v1/posts`).\n"
+        "- **No Admin Impact**: Does NOT modify the post globally or send data to the admin section.\n"
+        "- **Toggle Behavior**: If the post is already hidden by the user, calling this again will unhide it.\n"
+        "- Returns `is_hidden: true` when newly hidden, or `is_hidden: false` when unhidden."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def hide_post(
+    request: Request,
+    post_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await post_hide_service.toggle_hide_post(db=db, user=current_user, post_id=post_id)
+    return PostHideToggleResponse(**result)
+
+
+@router.delete(
+    "/{post_id}/hide",
+    response_model=PostHideToggleResponse,
+    summary="Unhide Community Post",
+    tags=["User Community Operations"],
+    description="Explicitly unhide a previously hidden community post so it reappears on the authenticated user's feed.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def unhide_post(
+    request: Request,
+    post_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await post_hide_service.unhide_post(db=db, user=current_user, post_id=post_id)
+    return PostHideToggleResponse(**result)
+
+
 @router.get(
     "/{post_id}",
     response_model=PostResponse,
@@ -241,16 +311,17 @@ async def get_post_by_id(
     "/{post_id}/share",
     response_model=SharePostResponse,
     summary="Share Community Post",
-    description="Track post share, increment shares_count, and return share_url for deep linking or social sharing.",
+    description="Track post share (1 unique share count per user per post) and return share_url for deep linking or social sharing.",
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def share_post(
     request: Request,
     post_id: str,
+    current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     base_url = str(request.base_url).rstrip("/")
-    result = await post_service.share_post(db=db, post_id=post_id, base_url=base_url)
+    result = await post_service.share_post(db=db, user=current_user, post_id=post_id, base_url=base_url)
     return SharePostResponse(**result)
 
 

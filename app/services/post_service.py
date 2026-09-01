@@ -7,6 +7,7 @@ from fastapi import HTTPException, UploadFile, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from PIL import Image, UnidentifiedImageError
 
+from app.models.community import PostShareModel
 from app.models.post import PostAuthorSummary, PostModel
 from app.services.s3_service import s3_service
 
@@ -88,12 +89,15 @@ def format_post_doc(doc: dict) -> dict:
         doc["updated_at"] = now
     raw_rc = doc.get("reaction_counts", {}) or {}
     doc["reaction_counts"] = {
-        "like": max(0, raw_rc.get("like", 0)),
-        "love": max(0, raw_rc.get("love", 0)),
-        "fire": max(0, raw_rc.get("fire", 0)),
-        "haha": max(0, raw_rc.get("haha", 0)),
+        "like": max(0, int(raw_rc.get("like") or 0)),
+        "love": max(0, int(raw_rc.get("love") or 0)),
+        "fire": max(0, int(raw_rc.get("fire") or 0)),
+        "haha": max(0, int(raw_rc.get("haha") or 0)),
     }
-    doc["shares_count"] = max(0, doc.get("shares_count", 0))
+    doc["likes_count"] = max(0, int(doc.get("likes_count") or 0))
+    doc["comments_count"] = max(0, int(doc.get("comments_count") or 0))
+    doc["views_count"] = max(0, int(doc.get("views_count") or 0))
+    doc["shares_count"] = max(0, int(doc.get("shares_count") or 0))
     return doc
 
 
@@ -244,6 +248,15 @@ class PostService:
                 else:
                     query["is_hidden"] = {"$ne": True}
 
+        # User-specific hidden posts exclusion (hidden from caller's timeline only, does not affect admin)
+        if current_user_id and not user_id:
+            from app.services.post_hide_service import post_hide_service
+            hidden_pids = await post_hide_service.get_user_hidden_post_ids(db, current_user_id)
+            if hidden_pids:
+                hidden_obj_ids = [ObjectId(p) for p in hidden_pids if ObjectId.is_valid(p)]
+                if hidden_obj_ids:
+                    query["_id"] = {"$nin": hidden_obj_ids}
+
         # Specific user_id filter if provided (e.g. Profile posts)
         if user_id:
             uid = user_id.strip()
@@ -379,9 +392,17 @@ class PostService:
 
                 saved_doc = await db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
                 formatted["is_saved"] = saved_doc is not None
+
+                shared_doc = await db["post_shares"].find_one({"post_id": post_id, "user_id": current_user_id})
+                formatted["is_shared"] = shared_doc is not None
+
+                hidden_doc = await db["user_hidden_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
+                formatted["is_hidden_by_me"] = hidden_doc is not None
             else:
                 formatted["is_liked"] = False
                 formatted["is_saved"] = False
+                formatted["is_shared"] = False
+                formatted["is_hidden_by_me"] = False
                 formatted["user_reaction"] = None
             items.append(formatted)
 
@@ -459,9 +480,17 @@ class PostService:
 
             saved_doc = await db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
             formatted["is_saved"] = saved_doc is not None
+
+            shared_doc = await db["post_shares"].find_one({"post_id": post_id, "user_id": current_user_id})
+            formatted["is_shared"] = shared_doc is not None
+
+            hidden_doc = await db["user_hidden_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
+            formatted["is_hidden_by_me"] = hidden_doc is not None
         else:
             formatted["is_liked"] = False
             formatted["is_saved"] = False
+            formatted["is_shared"] = False
+            formatted["is_hidden_by_me"] = False
             formatted["user_reaction"] = None
 
         return formatted
@@ -561,6 +590,12 @@ class PostService:
             )
 
         await posts_col.delete_one({"_id": obj_id})
+        await db["post_likes"].delete_many({"post_id": post_id})
+        await db["post_comments"].delete_many({"post_id": post_id})
+        await db["saved_posts"].delete_many({"post_id": post_id})
+        await db["post_shares"].delete_many({"post_id": post_id})
+        await db["user_hidden_posts"].delete_many({"post_id": post_id})
+        await db["post_reports"].delete_many({"post_id": post_id})
         return {"message": "Post deleted successfully."}
 
     async def get_trending_hashtags(self, db: AsyncIOMotorDatabase, limit: int = 10) -> Dict[str, Any]:
@@ -647,8 +682,11 @@ class PostService:
             "total": len(items),
         }
 
-    async def share_post(self, db: AsyncIOMotorDatabase, post_id: str, base_url: str) -> Dict[str, Any]:
+    async def share_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str, base_url: str) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
         posts_col = db["posts"]
+        shares_col = db["post_shares"]
+
         try:
             obj_id = ObjectId(post_id)
         except Exception:
@@ -657,16 +695,24 @@ class PostService:
                 detail="Invalid post ID format.",
             )
 
-        post = await posts_col.find_one({"_id": obj_id})
+        post = await posts_col.find_one({"_id": obj_id, "is_deleted": {"$ne": True}})
         if not post:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Post not found.",
+                detail="Post not found or has been removed.",
             )
 
-        # Increment shares_count
-        await posts_col.update_one({"_id": obj_id}, {"$inc": {"shares_count": 1}})
-        new_shares_count = post.get("shares_count", 0) + 1
+        # Check if user has already shared this post (strictly 1 share per user per post)
+        existing_share = await shares_col.find_one({"post_id": post_id, "user_id": user_id_str})
+        already_shared = existing_share is not None
+
+        if not existing_share:
+            new_share = PostShareModel(post_id=post_id, user_id=user_id_str)
+            await shares_col.insert_one(new_share.model_dump(exclude={"id"}))
+
+        # Recompute exact unique shares count from post_shares collection
+        unique_shares = await shares_col.count_documents({"post_id": post_id})
+        await posts_col.update_one({"_id": obj_id}, {"$set": {"shares_count": unique_shares}})
 
         share_url = f"{base_url}/api/v1/posts/{post_id}"
         post_title = post.get("title", "Community Post")
@@ -674,9 +720,10 @@ class PostService:
         return {
             "post_id": post_id,
             "share_url": share_url,
-            "shares_count": new_shares_count,
+            "shares_count": unique_shares,
             "title": post_title,
             "message": f"Check out this community post on KoolGuy85: '{post_title}'",
+            "already_shared": already_shared,
         }
 
 

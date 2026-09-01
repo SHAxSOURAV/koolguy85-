@@ -78,6 +78,9 @@ class UserDetailsResponse(BaseModel):
     state: str
     experience_label: ExperienceLabel
     favorite_fishing: List[str] = Field(default_factory=list)
+    followers_count: int = Field(default=0, ge=0, description="Total followers count of this user")
+    total_reactions_count: int = Field(default=0, ge=0, description="Total reactions/likes count across user's community posts")
+    total_reaction_count: Optional[int] = Field(default=0, ge=0, description="Alias for total_reactions_count")
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -93,6 +96,9 @@ class UserDetailsResponse(BaseModel):
                 "state": "NY",
                 "experience_label": "intermediate",
                 "favorite_fishing": ["Fly Fishing", "Bass Fishing"],
+                "followers_count": 150,
+                "total_reactions_count": 340,
+                "total_reaction_count": 340,
                 "created_at": "2026-08-01T10:00:00Z",
                 "updated_at": "2026-08-01T10:00:00Z"
             }

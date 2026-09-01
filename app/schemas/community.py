@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class PostLikeToggleResponse(BaseModel):
     is_liked: bool
     user_reaction: Optional[str] = None
-    likes_count: int
+    likes_count: int = Field(default=0, ge=0)
     reaction_counts: Dict[str, int] = Field(default_factory=lambda: {"like": 0, "love": 0, "fire": 0, "haha": 0})
 
 
@@ -31,7 +31,7 @@ class CommentResponse(BaseModel):
     profile_picture: Optional[str] = None
     content: str
     parent_comment_id: Optional[str] = None
-    replies_count: int = 0
+    replies_count: int = Field(default=0, ge=0)
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -54,7 +54,7 @@ class CommentResponse(BaseModel):
 
 class CommentListResponse(BaseModel):
     items: List[CommentResponse]
-    total: int
+    total: int = Field(default=0, ge=0)
     page: int
     size: int
     offset: int = 0
@@ -69,14 +69,14 @@ class UserProfileResponse(BaseModel):
     city: Optional[str] = None
     state: Optional[str] = None
     experience_label: Optional[str] = None
-    followers_count: int = 0
-    following_count: int = 0
-    total_posts_count: int = 0
-    total_reactions_count: int = 0
+    followers_count: int = Field(default=0, ge=0)
+    following_count: int = Field(default=0, ge=0)
+    total_posts_count: int = Field(default=0, ge=0)
+    total_reactions_count: int = Field(default=0, ge=0)
     host_rating: float = 0.0
-    host_reviews_count: int = 0
+    host_reviews_count: int = Field(default=0, ge=0)
     buddy_rating: float = 0.0
-    buddy_reviews_count: int = 0
+    buddy_reviews_count: int = Field(default=0, ge=0)
     is_following: bool = False
     is_blocked: bool = False
 
@@ -109,7 +109,7 @@ class UserProfileResponse(BaseModel):
 
 class FollowToggleResponse(BaseModel):
     is_following: bool
-    followers_count: int
+    followers_count: int = Field(default=0, ge=0)
     message: str
 
 
@@ -129,9 +129,9 @@ class PostReactionUserSummary(BaseModel):
 
 class PostReactionsDetailResponse(BaseModel):
     reaction_counts: Dict[str, int] = Field(default_factory=lambda: {"like": 0, "love": 0, "fire": 0, "haha": 0})
-    total_reactions: int = 0
+    total_reactions: int = Field(default=0, ge=0)
     items: List[PostReactionUserSummary]
-    total: int
+    total: int = Field(default=0, ge=0)
     page: int
     size: int
     offset: int = 0
@@ -141,3 +141,149 @@ class PostReactionsDetailResponse(BaseModel):
 class SavePostResponse(BaseModel):
     is_saved: bool
     message: str
+
+
+# --- Follower & Following List Schemas ---
+
+class FollowerUserItemResponse(BaseModel):
+    user_id: str
+    username: str
+    full_name: Optional[str] = None
+    profile_picture: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    experience_label: Optional[str] = None
+    is_following: bool = Field(default=False, description="Whether the authenticated user is following this user back (mutual follow status)")
+    is_mutual: bool = Field(default=False, description="Whether both users follow each other")
+    followers_count: int = Field(default=0, ge=0, description="Total followers count of this user")
+    total_posts_count: int = Field(default=0, ge=0, description="Total posts published by this user")
+    followed_at: Optional[datetime] = Field(default=None, description="Timestamp when this user started following")
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "user_id": "64f8a9e102f4a56c7d8e9f01",
+                "username": "@CaptainJack",
+                "full_name": "Jack Dawson",
+                "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg",
+                "city": "Miami",
+                "state": "Florida",
+                "experience_label": "Pro Angler",
+                "is_following": True,
+                "is_mutual": True,
+                "followers_count": 240,
+                "total_posts_count": 35,
+                "followed_at": "2026-08-15T09:30:00Z"
+            }
+        }
+    )
+
+
+class FollowerListResponse(BaseModel):
+    total: int = Field(default=0, ge=0, description="Total number of followers matching the criteria")
+    page: int = Field(default=1, ge=1, description="Current page number")
+    size: int = Field(default=20, ge=1, description="Number of items per page")
+    offset: int = Field(default=0, ge=0, description="Pagination offset")
+    has_more: bool = Field(default=False, description="True if more pages are available")
+    items: List[FollowerUserItemResponse] = Field(default_factory=list, description="Paginated list of follower users")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "total": 1,
+                "page": 1,
+                "size": 20,
+                "offset": 0,
+                "has_more": False,
+                "items": [
+                    {
+                        "user_id": "64f8a9e102f4a56c7d8e9f01",
+                        "username": "@CaptainJack",
+                        "full_name": "Jack Dawson",
+                        "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg",
+                        "city": "Miami",
+                        "state": "Florida",
+                        "experience_label": "Pro Angler",
+                        "is_following": True,
+                        "is_mutual": True,
+                        "followers_count": 240,
+                        "total_posts_count": 35,
+                        "followed_at": "2026-08-15T09:30:00Z"
+                    }
+                ]
+            }
+        }
+    )
+
+
+class FollowingUserItemResponse(BaseModel):
+    user_id: str
+    username: str
+    full_name: Optional[str] = None
+    profile_picture: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    experience_label: Optional[str] = None
+    is_following: bool = Field(default=True, description="Always true since this is a list of users you follow")
+    is_mutual: bool = Field(default=False, description="Whether this user follows you back")
+    followers_count: int = Field(default=0, ge=0, description="Total followers count of this user")
+    total_posts_count: int = Field(default=0, ge=0, description="Total posts published by this user")
+    followed_at: Optional[datetime] = Field(default=None, description="Timestamp when you followed this user")
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "user_id": "64f8a9e102f4a56c7d8e9f02",
+                "username": "@OceanExplorer",
+                "full_name": "Sarah Connor",
+                "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user456.jpg",
+                "city": "Key West",
+                "state": "Florida",
+                "experience_label": "Intermediate",
+                "is_following": True,
+                "is_mutual": False,
+                "followers_count": 1150,
+                "total_posts_count": 82,
+                "followed_at": "2026-08-10T14:15:00Z"
+            }
+        }
+    )
+
+
+class FollowingListResponse(BaseModel):
+    total: int = Field(default=0, ge=0, description="Total number of following users matching the criteria")
+    page: int = Field(default=1, ge=1, description="Current page number")
+    size: int = Field(default=20, ge=1, description="Number of items per page")
+    offset: int = Field(default=0, ge=0, description="Pagination offset")
+    has_more: bool = Field(default=False, description="True if more pages are available")
+    items: List[FollowingUserItemResponse] = Field(default_factory=list, description="Paginated list of followed users")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "total": 1,
+                "page": 1,
+                "size": 20,
+                "offset": 0,
+                "has_more": False,
+                "items": [
+                    {
+                        "user_id": "64f8a9e102f4a56c7d8e9f02",
+                        "username": "@OceanExplorer",
+                        "full_name": "Sarah Connor",
+                        "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user456.jpg",
+                        "city": "Key West",
+                        "state": "Florida",
+                        "experience_label": "Intermediate",
+                        "is_following": True,
+                        "is_mutual": False,
+                        "followers_count": 1150,
+                        "total_posts_count": 82,
+                        "followed_at": "2026-08-10T14:15:00Z"
+                    }
+                ]
+            }
+        }
+    )

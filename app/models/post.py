@@ -18,14 +18,14 @@ class PostModel(BaseModel):
     images: List[str] = Field(default_factory=list)
     city: Optional[str] = None
     hashtags: List[str] = Field(default_factory=list)
-    likes_count: int = 0
-    comments_count: int = 0
-    views_count: int = 0
-    shares_count: int = 0
+    likes_count: int = Field(default=0, ge=0)
+    comments_count: int = Field(default=0, ge=0)
+    views_count: int = Field(default=0, ge=0)
+    shares_count: int = Field(default=0, ge=0)
     is_pinned: bool = False
     is_archived: bool = False
     is_reported: bool = False
-    report_count: int = 0
+    report_count: int = Field(default=0, ge=0)
     is_hidden: bool = False
     hidden_reason: Optional[str] = None
     is_deleted: bool = False

@@ -34,6 +34,12 @@ from app.services.marine_route_service import (
     DEFAULT_HAZARD_SCAN_METERS,
     marine_route_service,
 )
+from app.services.navigation import events
+from app.services.navigation.progress import (
+    assess_fix,
+    compute_progress,
+    normalise_fix_time,
+)
 from app.services.saved_route_service import saved_route_service
 from app.services.vessel_service import vessel_service
 
@@ -41,14 +47,6 @@ logger = logging.getLogger("marine.navigation")
 
 SESSION_COLLECTION = "navigation_sessions"
 LatLon = Tuple[float, float]
-
-# WebSocket event names, all delivered to the skipper's personal channel.
-EVENT_PROGRESS = "navigation_progress"
-EVENT_OFF_ROUTE = "navigation_off_route"
-EVENT_BACK_ON_ROUTE = "navigation_back_on_route"
-EVENT_WAYPOINT_REACHED = "navigation_waypoint_reached"
-EVENT_ARRIVED = "navigation_arrived"
-EVENT_HAZARD_AHEAD = "navigation_hazard_ahead"
 
 # Only sweep for hazards this far ahead; a warning about something 40 NM away is
 # noise, not navigation.
@@ -108,17 +106,6 @@ class NavigationService:
                 track.append((float(lat), float(lon)))
         return track
 
-    async def _emit(self, user_id: str, frame: Dict[str, Any]) -> None:
-        """
-        Pushes a WebSocket frame, never letting a socket problem break the HTTP
-        response - the fix has already been recorded by the time we get here.
-        """
-        try:
-            from app.core.websocket import ws_manager
-            if ws_manager.is_user_connected(user_id):
-                await ws_manager.send_personal_message(frame, user_id)
-        except Exception as exc:
-            logger.warning("Navigation WebSocket emit failed for user %s: %s", user_id, exc)
 
     # ------------------------------------------------------------------
     # Start
@@ -323,17 +310,17 @@ class NavigationService:
         user_id = str(user["_id"])
         position: LatLon = (float(latitude), gm.normalize_longitude(longitude))
         now = datetime.now(timezone.utc)
-        fix_time = self._normalise_fix_time(recorded_at, now)
+        fix_time = normalise_fix_time(recorded_at, now)
 
         previous = doc.get("last_position") or {}
-        stale, anomaly, travelled_meters = self._assess_fix(previous, position, fix_time)
+        stale, anomaly, travelled_meters = assess_fix(previous, position, fix_time)
 
         if stale:
             # An out-of-order fix must not rewind progress or corrupt the
             # distance total; report current state and move on. The response
             # still has to be complete - the client parses the same shape
             # whether or not the fix was used.
-            state = self._compute_progress(doc, track, position, speed_knots)
+            state = compute_progress(doc, track, position, speed_knots)
             state.update(
                 {
                     "session_id": str(doc["_id"]),
@@ -400,10 +387,32 @@ class NavigationService:
             else:
                 break
 
+        # Being at the destination is arriving, however the boat got there.
+        # Leg-by-leg bookkeeping can fall behind - a waypoint rounded wide, a
+        # stretch with no signal, a skipper who cut across - and none of that
+        # should stop the app noticing the passage is over.
+        if not anomaly and leg_index < len(track) - 1:
+            final = track[-1]
+            if gm.haversine_meters(position[0], position[1], final[0], final[1]) <= arrival_radius:
+                waypoint_meta = doc.get("waypoints") or []
+                for index in range(leg_index + 1, len(track)):
+                    reached.append(
+                        {
+                            "waypoint_index": index,
+                            "name": (
+                                waypoint_meta[index].get("name")
+                                if len(waypoint_meta) > index else None
+                            ),
+                            "latitude": track[index][0],
+                            "longitude": track[index][1],
+                        }
+                    )
+                leg_index = len(track) - 1
+
         arrived = leg_index >= len(track) - 1
         doc["current_leg_index"] = min(leg_index, max(0, len(track) - 2))
 
-        state = self._compute_progress(doc, track, position, speed_knots)
+        state = compute_progress(doc, track, position, speed_knots)
 
         # --- Off-route transition ----------------------------------------
         threshold = float(doc.get("off_route_threshold_meters", 250.0))
@@ -489,7 +498,7 @@ class NavigationService:
                 "from the distance-travelled total."
             )
 
-        await self._emit_events(
+        await events.emit_progress_events(
             user_id=user_id,
             session_id=str(doc["_id"]),
             state=state,
@@ -500,141 +509,6 @@ class NavigationService:
             hazards=hazards,
         )
         return state
-
-    def _normalise_fix_time(self, recorded_at: Optional[datetime], now: datetime) -> datetime:
-        """
-        Coerces a client timestamp to aware UTC, refusing anything in the future.
-
-        Phone clocks are routinely wrong; a fix stamped tomorrow would freeze
-        every later fix out as "stale".
-        """
-        if recorded_at is None:
-            return now
-        stamped = recorded_at
-        if stamped.tzinfo is None:
-            stamped = stamped.replace(tzinfo=timezone.utc)
-        return now if stamped > now else stamped
-
-    def _assess_fix(
-        self, previous: Dict[str, Any], position: LatLon, fix_time: datetime
-    ) -> Tuple[bool, bool, float]:
-        """
-        Compares a fix against the previous one.
-
-        Returns ``(is_stale, is_anomaly, travelled_meters)``. An "anomaly" is a
-        fix implying a speed no boat can make - a GPS glitch or a tunnel exit -
-        which is kept for display but excluded from the distance total.
-        """
-        if not previous:
-            return False, False, 0.0
-
-        previous_time = previous.get("recorded_at")
-        if isinstance(previous_time, datetime):
-            if previous_time.tzinfo is None:
-                previous_time = previous_time.replace(tzinfo=timezone.utc)
-            if fix_time < previous_time:
-                return True, False, 0.0
-            elapsed = max(0.0, (fix_time - previous_time).total_seconds())
-        else:
-            elapsed = 0.0
-
-        prev_lat, prev_lon = previous.get("latitude"), previous.get("longitude")
-        if not (gm.is_valid_latitude(prev_lat) and gm.is_valid_longitude(prev_lon)):
-            return False, False, 0.0
-
-        travelled = gm.haversine_meters(float(prev_lat), float(prev_lon), position[0], position[1])
-
-        anomaly = False
-        if elapsed > 0.5:
-            implied_knots = gm.meters_to_nautical_miles(travelled) / (elapsed / 3600.0)
-            anomaly = implied_knots > float(settings.MARINE_MAX_PLAUSIBLE_SPEED_KNOTS)
-
-        return False, anomaly, travelled
-
-    # ------------------------------------------------------------------
-    # Progress maths
-    # ------------------------------------------------------------------
-
-    def _compute_progress(
-        self,
-        doc: Dict[str, Any],
-        track: Sequence[LatLon],
-        position: LatLon,
-        speed_knots: Optional[float],
-    ) -> Dict[str, Any]:
-        """Everything the running-navigation screen displays for one fix."""
-        leg_index = min(int(doc.get("current_leg_index", 0)), max(0, len(track) - 2))
-        leg_start = track[leg_index]
-        leg_end = track[leg_index + 1]
-
-        to_waypoint = gm.haversine_meters(position[0], position[1], leg_end[0], leg_end[1])
-        bearing_to_waypoint = gm.rhumb_bearing_degrees(
-            position[0], position[1], leg_end[0], leg_end[1]
-        )
-        cross_track = gm.cross_track_distance_meters(position, leg_start, leg_end)
-
-        # Remaining = the rest of this leg, plus every leg still untouched.
-        remaining_meters = to_waypoint + sum(
-            gm.haversine_meters(track[i][0], track[i][1], track[i + 1][0], track[i + 1][1])
-            for i in range(leg_index + 1, len(track) - 1)
-        )
-
-        # Prefer the boat's actual speed over the planned cruise: an ETA based
-        # on how fast it is really going is the one a skipper can trust.
-        cruise = float(doc.get("cruise_speed_knots") or settings.MARINE_DEFAULT_CRUISE_SPEED_KNOTS)
-        effective_knots = cruise
-        speed_source = "vessel_cruise_speed"
-        if isinstance(speed_knots, (int, float)) and speed_knots > 0.5:
-            effective_knots = float(speed_knots)
-            speed_source = "observed_speed_over_ground"
-
-        speed_ms = gm.knots_to_meters_per_second(max(0.01, effective_knots))
-        eta_seconds = int(round(remaining_meters / speed_ms)) if speed_ms > 0 else 0
-        now = datetime.now(timezone.utc)
-
-        total_nm = float(doc.get("total_distance_nautical_miles", 0.0) or 0.0)
-        remaining_nm = gm.meters_to_nautical_miles(remaining_meters)
-        progress_percent = (
-            round(max(0.0, min(100.0, (1.0 - (remaining_nm / total_nm)) * 100.0)), 1)
-            if total_nm > 0 else 0.0
-        )
-
-        waypoints = doc.get("waypoints") or []
-        next_name = (
-            waypoints[leg_index + 1].get("name")
-            if len(waypoints) > leg_index + 1 else None
-        )
-
-        return {
-            "latitude": position[0],
-            "longitude": position[1],
-            "current_leg_index": leg_index,
-            "total_legs": max(1, len(track) - 1),
-            "next_waypoint_index": leg_index + 1,
-            "next_waypoint_name": next_name,
-            "next_waypoint_latitude": leg_end[0],
-            "next_waypoint_longitude": leg_end[1],
-            "distance_to_next_waypoint_meters": round(to_waypoint, 1),
-            "distance_to_next_waypoint_nautical_miles": round(
-                gm.meters_to_nautical_miles(to_waypoint), 3
-            ),
-            "bearing_to_next_waypoint_degrees": round(bearing_to_waypoint, 1),
-            "bearing_to_next_waypoint_cardinal": gm.cardinal_from_bearing(bearing_to_waypoint),
-            "bearing_to_next_waypoint_formatted": gm.format_bearing(bearing_to_waypoint),
-            # Negative = boat is left of track, positive = right of track.
-            "cross_track_error_meters": round(cross_track, 1),
-            "cross_track_error_side": "left" if cross_track < 0 else "right",
-            "distance_remaining_nautical_miles": round(remaining_nm, 3),
-            "distance_remaining_meters": round(remaining_meters, 1),
-            "progress_percent": progress_percent,
-            "eta_seconds": eta_seconds,
-            "formatted_eta": gm.format_duration(eta_seconds),
-            "eta_utc": now + timedelta(seconds=eta_seconds),
-            "speed_knots": float(speed_knots) if speed_knots is not None else None,
-            "eta_speed_knots": round(effective_knots, 2),
-            "eta_speed_source": speed_source,
-            "is_off_route": bool(doc.get("is_off_route", False)),
-        }
 
     # ------------------------------------------------------------------
     # Hazards
@@ -673,75 +547,6 @@ class NavigationService:
     # ------------------------------------------------------------------
     # Events
     # ------------------------------------------------------------------
-
-    async def _emit_events(
-        self,
-        user_id: str,
-        session_id: str,
-        state: Dict[str, Any],
-        reached: List[Dict[str, Any]],
-        arrived: bool,
-        was_off_route: bool,
-        is_off_route: bool,
-        hazards: List[Dict[str, Any]],
-    ) -> None:
-        """
-        Pushes the WebSocket frames for this fix.
-
-        Off-route and back-on-route fire only on the *transition*, not on every
-        fix, so a boat holding station 300 m off track does not spam the helm
-        with a warning every three seconds.
-        """
-        base = {"session_id": session_id, "timestamp": datetime.now(timezone.utc).isoformat()}
-
-        for waypoint in reached:
-            await self._emit(user_id, {"event": EVENT_WAYPOINT_REACHED, **base, "waypoint": waypoint})
-
-        if arrived:
-            await self._emit(
-                user_id,
-                {
-                    "event": EVENT_ARRIVED,
-                    **base,
-                    "message": "You have arrived at your destination.",
-                },
-            )
-            return
-
-        if is_off_route and not was_off_route:
-            await self._emit(
-                user_id,
-                {
-                    "event": EVENT_OFF_ROUTE,
-                    **base,
-                    "cross_track_error_meters": state["cross_track_error_meters"],
-                    "side": state["cross_track_error_side"],
-                    "message": (
-                        f"Off track by {abs(state['cross_track_error_meters']):.0f} m "
-                        f"to the {state['cross_track_error_side']}."
-                    ),
-                },
-            )
-        elif was_off_route and not is_off_route:
-            await self._emit(
-                user_id, {"event": EVENT_BACK_ON_ROUTE, **base, "message": "Back on track."}
-            )
-
-        for hazard in hazards[:3]:
-            await self._emit(user_id, {"event": EVENT_HAZARD_AHEAD, **base, "hazard": hazard})
-
-        await self._emit(
-            user_id,
-            {
-                "event": EVENT_PROGRESS,
-                **base,
-                "distance_remaining_nautical_miles": state["distance_remaining_nautical_miles"],
-                "bearing_to_next_waypoint_degrees": state["bearing_to_next_waypoint_degrees"],
-                "cross_track_error_meters": state["cross_track_error_meters"],
-                "formatted_eta": state["formatted_eta"],
-                "progress_percent": state["progress_percent"],
-            },
-        )
 
     # ------------------------------------------------------------------
     # Read / end
@@ -851,10 +656,10 @@ class NavigationService:
         await db[SESSION_COLLECTION].update_one({"_id": doc["_id"]}, {"$set": updates})
         doc.update(updates)
 
-        await self._emit(
+        await events.emit(
             str(user["_id"]),
             {
-                "event": EVENT_ARRIVED if not cancelled else "navigation_cancelled",
+                "event": events.EVENT_ARRIVED if not cancelled else events.EVENT_CANCELLED,
                 "session_id": str(doc["_id"]),
                 "timestamp": now.isoformat(),
                 "message": "Navigation cancelled." if cancelled else "Navigation ended.",

@@ -10,7 +10,7 @@ track that stays on water:
 3. Otherwise rasterise the corridor into an
    :class:`~app.services.marine.occupancy.OccupancyGrid` holding each cell's
    distance to the nearest land, flood-fill to confirm the two points are
-   connected by water at all, then run eight-connected **A\*** over the
+   connected by water at all, then run eight-connected A-star over the
    navigable cells.
 4. "String-pull" the resulting staircase of cells back against the real
    coastline segments, so the skipper gets two or three genuine turns instead
@@ -67,6 +67,12 @@ _MARGIN_RELAXATION_STEPS = (1.0, 0.5, 0.25, 0.1)
 # deadline is checked in batches. Small enough that the budget is still honoured
 # closely; large enough that the clock is not the bottleneck.
 _TIMEOUT_CHECK_GRID_INTERVAL = 2048
+
+# Upper bound on points handed to the string-pull smoother. Smoothing is
+# quadratic and each comparison is a real coastline clearance test, so this
+# is what keeps a long, twisty route from costing more to tidy up than it did
+# to find.
+_MAX_STRING_PULL_POINTS = 250
 
 
 @dataclass
@@ -236,7 +242,7 @@ class RoutePlanner:
         destination: LatLon,
         segments_latlon: Sequence[Tuple[float, float, float, float]],
         safety_margin_meters: float,
-        max_graph_nodes: int,
+        cell_budget: int,
         timeout_seconds: float,
         corridor_half_width_meters: float,
     ) -> PlannerResult:
@@ -247,6 +253,8 @@ class RoutePlanner:
         quads. ``corridor_half_width_meters`` bounds how far off the direct
         track a detour may wander - it must not exceed the area coastline was
         actually loaded for, or the planner could route through unmapped land.
+        ``cell_budget`` caps the raster, and so sets its resolution: a wider
+        corridor is searched with coarser cells rather than more of them.
         """
         started = time.monotonic()
         warnings: List[str] = []
@@ -303,6 +311,7 @@ class RoutePlanner:
                 segments=segments_xy,
                 bounds=bounds,
                 max_clearance_meters=requested_margin,
+                cell_budget=max(10000, int(cell_budget)),
             )
         except (MemoryError, ValueError) as exc:
             logger.warning("Could not rasterise the search corridor: %s", exc)
@@ -365,7 +374,6 @@ class RoutePlanner:
 
         elapsed = time.monotonic() - started
         edge_clearance = achieved_margin * _MIN_CLEARANCE_FACTOR
-        graph_points = cell_path
 
         if timed_out and not cell_path:
             return PlannerResult(
@@ -409,14 +417,30 @@ class RoutePlanner:
                 "narrower than you asked for, so check the chart before running it."
             )
 
-        # The grid path is a staircase of cell centres. Replace its endpoints
-        # with the true origin and destination, then string-pull it against the
-        # real coastline so the skipper gets a handful of real turns instead of
-        # hundreds of cosmetic ones.
+        # The grid path is a staircase of cell centres - potentially thousands
+        # of them. Replace its endpoints with the true origin and destination,
+        # thin the staircase, then string-pull what is left against the real
+        # coastline so the skipper gets a handful of genuine turns.
         cell_path[0] = start_xy
         cell_path[-1] = goal_xy
 
-        pulled = self._string_pull(cell_path, segment_grid, edge_clearance)
+        # Douglas-Peucker first. String-pulling is quadratic in the number of
+        # points and every comparison is a real clearance test against the
+        # coastline, so handing it the raw staircase would be far slower than
+        # the search that produced it. Collapsing collinear runs costs almost
+        # nothing and typically removes over 95% of the points.
+        thinned = gm.douglas_peucker(cell_path, grid.cell * 1.5)
+        if len(thinned) > _MAX_STRING_PULL_POINTS:
+            # Still too many - a genuinely wandering path through an archipelago.
+            # Keep an evenly spaced subset plus both endpoints so the shape
+            # survives and the smoothing stays inside its time budget.
+            step = len(thinned) / float(_MAX_STRING_PULL_POINTS)
+            sampled = [thinned[int(i * step)] for i in range(_MAX_STRING_PULL_POINTS)]
+            sampled[0] = thinned[0]
+            sampled[-1] = thinned[-1]
+            thinned = sampled
+
+        pulled = self._string_pull(thinned, segment_grid, edge_clearance)
         waypoints = [origin] + [frame.from_xy(x, y) for x, y in pulled[1:-1]] + [destination]
 
         # Belt and braces: re-verify every leg of what we are about to hand
@@ -569,9 +593,9 @@ class RoutePlanner:
         """
         Removes waypoints the boat can simply see past.
 
-        A* returns the shortest path *through the graph*, which often threads
-        several offset points along one smooth stretch of shore. Collapsing
-        them gives the skipper two or three real turns instead of a dozen
+        The raster search returns the shortest path *through the grid*, which
+        steps around every cell along a smooth stretch of shore. Collapsing
+        those gives the skipper two or three real turns instead of dozens of
         cosmetic ones.
 
         Shortcuts are held to the same clearance rule as the search, so

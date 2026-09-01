@@ -34,6 +34,9 @@ async def init_db():
 
     # Create community interaction indexes
     await db["post_likes"].create_index([("post_id", 1), ("user_id", 1)], unique=True)
+    await db["post_shares"].create_index([("post_id", 1), ("user_id", 1)], unique=True)
+    await db["saved_posts"].create_index([("post_id", 1), ("user_id", 1)], unique=True)
+    await db["user_hidden_posts"].create_index([("user_id", 1), ("post_id", 1)], unique=True)
     await db["post_comments"].create_index("post_id")
     await db["post_comments"].create_index("user_id")
     await db["user_follows"].create_index([("follower_id", 1), ("following_id", 1)], unique=True)

@@ -1644,18 +1644,22 @@ Retrieve current user's profile details.
 ##### **Status `200`** - Successful Response
 ```json
 {
-  "user_id": "66cd1234567890abcdef1234",
-  "profile_picture": "https://reelcircle-media.s3.amazonaws.com/avatars/user_avatar.jpg",
-  "full_name": "Roberts Junior",
-  "username": "johnny_angler",
-  "city": "100 Ocean Drive, Miami, FL",
-  "state": "State",
-  "experience_label": "beginner",
+  "user_id": "6a6edb134db9b6b7b33c274b",
+  "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user.png",
+  "full_name": "Sadim Hasan",
+  "username": "@Sadim3242",
+  "city": "Mohakhali",
+  "state": "Dhaka",
+  "experience_label": "intermediate",
   "favorite_fishing": [
-    "sample_string"
+    "Alu",
+    "potol"
   ],
-  "created_at": "2026-08-30T12:00:00.000Z",
-  "updated_at": "2026-08-30T12:00:00.000Z"
+  "followers_count": 15,
+  "total_reactions_count": 142,
+  "total_reaction_count": 142,
+  "created_at": "2026-08-02T05:54:22.220000",
+  "updated_at": "2026-08-05T04:06:17.205000"
 }
 ```
 
@@ -1678,18 +1682,22 @@ Retrieve current user's profile details.
 ##### **Status `200`** - Successful Response
 ```json
 {
-  "user_id": "66cd1234567890abcdef1234",
-  "profile_picture": "https://reelcircle-media.s3.amazonaws.com/avatars/user_avatar.jpg",
-  "full_name": "Roberts Junior",
-  "username": "johnny_angler",
-  "city": "100 Ocean Drive, Miami, FL",
-  "state": "State",
-  "experience_label": "beginner",
+  "user_id": "6a6edb134db9b6b7b33c274b",
+  "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user.png",
+  "full_name": "Sadim Hasan",
+  "username": "@Sadim3242",
+  "city": "Mohakhali",
+  "state": "Dhaka",
+  "experience_label": "intermediate",
   "favorite_fishing": [
-    "sample_string"
+    "Alu",
+    "potol"
   ],
-  "created_at": "2026-08-30T12:00:00.000Z",
-  "updated_at": "2026-08-30T12:00:00.000Z"
+  "followers_count": 15,
+  "total_reactions_count": 142,
+  "total_reaction_count": 142,
+  "created_at": "2026-08-02T05:54:22.220000",
+  "updated_at": "2026-08-05T04:06:17.205000"
 }
 ```
 
@@ -1919,18 +1927,22 @@ Retrieve current user's profile details.
 ##### **Status `200`** - Successful Response
 ```json
 {
-  "user_id": "66cd1234567890abcdef1234",
-  "profile_picture": "https://reelcircle-media.s3.amazonaws.com/avatars/user_avatar.jpg",
-  "full_name": "Roberts Junior",
-  "username": "johnny_angler",
-  "city": "100 Ocean Drive, Miami, FL",
-  "state": "State",
-  "experience_label": "beginner",
+  "user_id": "6a6edb134db9b6b7b33c274b",
+  "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user.png",
+  "full_name": "Sadim Hasan",
+  "username": "@Sadim3242",
+  "city": "Mohakhali",
+  "state": "Dhaka",
+  "experience_label": "intermediate",
   "favorite_fishing": [
-    "sample_string"
+    "Alu",
+    "potol"
   ],
-  "created_at": "2026-08-30T12:00:00.000Z",
-  "updated_at": "2026-08-30T12:00:00.000Z"
+  "followers_count": 15,
+  "total_reactions_count": 142,
+  "total_reaction_count": 142,
+  "created_at": "2026-08-02T05:54:22.220000",
+  "updated_at": "2026-08-05T04:06:17.205000"
 }
 ```
 
@@ -2857,11 +2869,11 @@ Delete a community post by post_id (Author or Admin only).
 | `POST` | `/api/v1/posts` | Create Community Post | User Bearer |
 | `GET` | `/api/v1/posts` | Get Community Posts Feed (Smart & Chronological) | User Bearer |
 | `GET` | `/api/v1/posts/saved` | Get My Saved Posts | User Bearer |
-| `GET` | `/api/v1/posts/saved` | Get My Saved Posts | User Bearer |
-| `POST` | `/api/v1/posts/{post_id}/save` | Save Post to Profile | User Bearer |
+| `GET` | `/api/v1/posts/hidden` | Get My Hidden Posts | User Bearer |
 | `POST` | `/api/v1/posts/{post_id}/save` | Save Post to Profile | User Bearer |
 | `DELETE` | `/api/v1/posts/{post_id}/save` | Unsave Post from Profile | User Bearer |
-| `DELETE` | `/api/v1/posts/{post_id}/save` | Unsave Post from Profile | User Bearer |
+| `POST` | `/api/v1/posts/{post_id}/hide` | Hide Community Post (User Timeline Only) | User Bearer |
+| `DELETE` | `/api/v1/posts/{post_id}/hide` | Unhide Community Post | User Bearer |
 | `GET` | `/api/v1/posts/{post_id}` | Get Post By ID | User Bearer |
 | `PUT` | `/api/v1/posts/{post_id}` | Update Community Post | User Bearer |
 | `PUT` | `/api/v1/posts/{post_id}` | Update Community Post | User Bearer |
@@ -2877,6 +2889,10 @@ Delete a community post by post_id (Author or Admin only).
 | `GET` | `/api/v1/advertisements/random` | Get Random Active Advertisement Banner | Public |
 | `POST` | `/api/v1/advertisements/{ad_id}/click` | Track Advertisement Click Event | User Bearer |
 | `GET` | `/api/v1/users/blocked` | Get Blocked Users List | User Bearer |
+| `GET` | `/api/v1/users/followers` | Get My Followers (Users Who Follow Me) | User Bearer |
+| `GET` | `/api/v1/users/following` | Get My Following List (Users I Follow) | User Bearer |
+| `GET` | `/api/v1/users/{user_id}/followers` | Get User Followers (Paginated) | User Bearer |
+| `GET` | `/api/v1/users/{user_id}/following` | Get User Following List (Paginated) | User Bearer |
 | `GET` | `/api/v1/users/{user_id}/profile` | Get User Public Profile | User Bearer |
 | `GET` | `/api/v1/users/{user_id}/posts` | Get User Posts (Paginated) | User Bearer |
 | `POST` | `/api/v1/users/{user_id}/follow` | Follow / Unfollow User | User Bearer |
@@ -3505,6 +3521,68 @@ Retrieve paginated list of posts saved by the current user on their profile.
 
 ---
 
+### `GET` /api/v1/posts/hidden
+**Summary**: Get My Hidden Posts  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Retrieve a paginated list of posts that the authenticated user has hidden from their personal timeline feed.
+
+#### Query Parameters
+| Parameter | Type | Required | Default | Description |
+|:---|:---|:---:|:---|:---|
+| `page` | integer | No | `1` | Page number (default: 1). |
+| `size` | integer | No | `10` | Items per page (default: 10, max: 100). |
+| `offset` | integer | No | None | Zero-based item offset (alternative to `page`). |
+
+#### Headers
+| Header | Value | Required | Description |
+|:---|:---|:---:|:---|
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | Yes | User JWT Access Token |
+
+#### Response `200 OK`
+```json
+{
+  "items": [
+    {
+      "id": "64f8a9e102f4a56c7d8e9f05",
+      "user_id": "64f8a9e102f4a56c7d8e9f01",
+      "author": {
+        "user_id": "64f8a9e102f4a56c7d8e9f01",
+        "username": "@CaptainJack",
+        "full_name": "Jack Dawson",
+        "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg"
+      },
+      "title": "Deep Sea Marlin Catch",
+      "images": [],
+      "city": "Miami",
+      "hashtags": ["#fishing", "#marlin"],
+      "likes_count": 5,
+      "comments_count": 2,
+      "views_count": 42,
+      "shares_count": 1,
+      "is_liked": false,
+      "is_saved": false,
+      "is_shared": false,
+      "is_hidden_by_me": true,
+      "user_reaction": null,
+      "reaction_counts": {"like": 5, "love": 0, "fire": 0, "haha": 0},
+      "is_pinned": false,
+      "is_archived": false,
+      "created_at": "2026-08-20T10:00:00Z",
+      "updated_at": "2026-08-20T10:00:00Z"
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "size": 10,
+  "offset": 0,
+  "has_more": false
+}
+```
+
+---
+
 ### `POST` /api/v1/posts/{post_id}/save
 **Summary**: Save Post to Profile  
 **Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
@@ -3684,6 +3762,68 @@ Remove a saved/bookmarked post from the current user's profile.
       "ctx": {}
     }
   ]
+}
+```
+
+---
+
+### `POST` /api/v1/posts/{post_id}/hide
+**Summary**: Hide Community Post (User Timeline Only)  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Hide a community post from the authenticated user's personal timeline feed (`GET /api/v1/posts`).
+
+#### 📌 Notes:
+- **User-Specific Timeline**: The post will no longer appear in the caller's community or following feeds (`GET /api/v1/posts`).
+- **No Admin Impact**: Does NOT modify the post globally or send data to the admin section. Other users continue to see the post normally.
+- **Toggle Behavior**: If the post is already hidden by the user, calling this again will unhide it.
+- Returns `is_hidden: true` when newly hidden, or `is_hidden: false` when unhidden.
+
+#### Headers
+| Header | Value | Required | Description |
+|:---|:---|:---:|:---|
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | Yes | User JWT Access Token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+|:---|:---|:---:|:---|
+| `post_id` | string | Yes | 24-character hexadecimal MongoDB Post ID |
+
+#### Response `200 OK`
+```json
+{
+  "post_id": "64f8a9e102f4a56c7d8e9f05",
+  "is_hidden": true,
+  "message": "Post hidden from your feed successfully."
+}
+```
+
+---
+
+### `DELETE` /api/v1/posts/{post_id}/hide
+**Summary**: Unhide Community Post  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Explicitly unhide a previously hidden community post so it reappears on the authenticated user's timeline feed.
+
+#### Headers
+| Header | Value | Required | Description |
+|:---|:---|:---:|:---|
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | Yes | User JWT Access Token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+|:---|:---|:---:|:---|
+| `post_id` | string | Yes | 24-character hexadecimal MongoDB Post ID |
+
+#### Response `200 OK`
+```json
+{
+  "post_id": "64f8a9e102f4a56c7d8e9f05",
+  "is_hidden": false,
+  "message": "Post unhidden from your feed."
 }
 ```
 
@@ -4578,6 +4718,62 @@ Retrieve paginated list of users blocked by the current user.
       "type": "Error Type",
       "input": {},
       "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/users/followers
+**Summary**: Get My Followers (Users Who Follow Me)  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Retrieve a paginated list of users who are following the authenticated user.
+
+#### 📋 Features & Fields:
+- **Mutual Follow Status**: `is_following` indicates if you follow this user back. `is_mutual` indicates mutual friendship.
+- **Profile Information**: Returns `username`, `full_name`, `profile_picture`, `city`, `state`, and `experience_label`.
+- **Counters**: Returns each follower's total `followers_count` and `total_posts_count`.
+- **Search**: Supports optional keyword search filtering by `@username` or `full_name`.
+- **Safety & Privacy**: Automatically excludes users involved in active block relationships.
+
+#### Query Parameters
+| Parameter | Type | Required | Default | Description |
+|:---|:---|:---:|:---|:---|
+| `page` | integer | No | `1` | Page number for pagination (minimum: 1). |
+| `size` | integer | No | `20` | Items per page (minimum: 1, maximum: 100). |
+| `offset` | integer | No | None | Zero-based item offset (alternative to `page`). |
+| `search` | string | No | None | Optional keyword to search followers by username or full name. |
+
+#### Headers
+| Header | Value | Required | Description |
+|:---|:---|:---:|:---|
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | Yes | User JWT Access Token |
+
+#### Response `200 OK`
+```json
+{
+  "total": 1,
+  "page": 1,
+  "size": 20,
+  "offset": 0,
+  "has_more": false,
+  "items": [
+    {
+      "user_id": "64f8a9e102f4a56c7d8e9f01",
+      "username": "@CaptainJack",
+      "full_name": "Jack Dawson",
+      "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg",
+      "city": "Miami",
+      "state": "Florida",
+      "experience_label": "Pro Angler",
+      "is_following": true,
+      "is_mutual": true,
+      "followers_count": 240,
+      "total_posts_count": 35,
+      "followed_at": "2026-08-15T09:30:00Z"
     }
   ]
 }
@@ -10769,6 +10965,2055 @@ Admin submits a response to a user support ticket and updates status.
       "type": "Error Type",
       "input": {},
       "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+
+# Marine Navigation & Ocean Routing
+
+### `POST` /api/v1/marine/route/plan
+**Summary**: Plan Marine Route (Full Detail)  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Plans a full ocean route and returns everything a chartplotter screen needs: distance in nautical miles, true bearing with cardinal label, ETA from the boat's speed in knots, a fuel estimate, per-leg headings, a densified drawing polyline, and every community hazard pin near the track.
+
+### How the ocean routing works
+With `avoid_land: true` (the default) the direct track is tested against **OpenStreetMap coastline data**. If land is in the way, a water-only path is found using a visibility-graph A* search that holds a safety margin off the shore, and the extra waypoints come back in `waypoints` with `is_generated: true`.
+
+Coastline is fetched from the free Overpass API and cached permanently in MongoDB by grid tile. The **first** request over a new stretch of coast takes a second or two; every later request over the same water is served from the database.
+
+### Reading the result honestly
+**Check `land_avoidance.verified` before telling a skipper a route is safe.** When it is `false` the waypoints are still returned, but they are a direct line that was never checked against a shoreline. `land_avoidance.status` says exactly why:
+- `clear` - checked, direct track is clear of land.
+- `rerouted` - land was in the way, track redrawn through water.
+- `no_data` - no coastline data for this area. **Unverified.**
+- `blocked` - land in the way, no water route found. **Unverified.**
+- `skipped_disabled` - you passed `avoid_land: false`.
+- `skipped_too_long` - passage exceeds the 300 NM land-avoidance limit.
+- `skipped_polar` - beyond +/-85 degrees latitude.
+- `timeout` - the search ran out of time. **Unverified.**
+
+### Limits
+Land avoidance runs for passages up to **300 NM** and is given a **4 second** budget. Beyond either, a direct great-circle track is returned with the matching status.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `origin_latitude` | `number` | **Yes** | Start latitude, e.g. `25.7617`. |
+| `origin_longitude` | `number` | **Yes** | Start longitude, e.g. `-80.1918`. |
+| `dest_latitude` | `number` | **Yes** | Destination latitude, e.g. `25.7950`. |
+| `dest_longitude` | `number` | **Yes** | Destination longitude, e.g. `-80.1450`. |
+| `origin_label` | `string` | No | Name for the start, e.g. `Home Marina`. |
+| `dest_label` | `string` | No | Name for the destination, e.g. `Sandbar Reef`. |
+| `vessel_profile_id` | `string` | No | Vessel to plan for. Omit to use your default vessel. Its cruise speed sets the ETA, its draft widens the shore clearance, its burn rate produces the fuel estimate. |
+| `cruise_speed_knots` | `number` | No | Override the vessel's cruise speed for this one calculation, in knots. |
+| `travel_mode` | `Enum (`boat`, `drive`, `walk`)` | No | Mode of travel. Supported values: `boat` (default), `drive`, `walk`. |
+| `routing_strategy` | `Enum (`rhumb_line`, `great_circle`)` | No | How the track between two points is drawn.
+
+* ``rhumb_line``    - constant compass heading. What a helm actually steers,
+  and the correct default for the short inshore hops this app is built for.
+* ``great_circle``  - shortest path over the sphere. Only meaningfully
+  different from a rhumb line on long, high-latitude ocean passages. |
+| `avoid_land` | `boolean` | No | Route around land using OpenStreetMap coastline data. The first request over a new stretch of coast fetches and caches it (a second or two); later requests over the same water are served from the database. Set `false` for a plain direct line. |
+| `safety_margin_meters` | `number` | No | Clearance to hold off the shore, in metres. Defaults to 150 m plus 30 m per foot of the vessel's draft. |
+| `include_hazards` | `boolean` | No | Include community hazard pins found near the track. |
+| `hazard_scan_meters` | `number` | No | Half-width of the hazard sweep either side of the track, in metres. Default 926 m (0.5 NM). |
+| `polyline_resolution_meters` | `number` | No | Spacing of the densified drawing polyline, in metres. Smaller means a smoother curve on the map and a larger response. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "avoid_land": true,
+  "dest_label": "Sandbar Reef",
+  "dest_latitude": 25.795,
+  "dest_longitude": -80.145,
+  "include_hazards": true,
+  "origin_label": "Home Marina",
+  "origin_latitude": 25.7617,
+  "origin_longitude": -80.1918,
+  "routing_strategy": "rhumb_line",
+  "travel_mode": "boat"
+}
+```
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "bearing_cardinal": "NE",
+  "bearing_degrees": 51.7,
+  "bearing_formatted": "052 deg NE",
+  "calculated_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "cruise_speed_mph": 25.32,
+  "dest_label": "Sandbar Reef",
+  "dest_latitude": 25.795,
+  "dest_longitude": -80.145,
+  "detour_nautical_miles": 0.0,
+  "direct_distance_nautical_miles": 3.225,
+  "distance_km": 5.97,
+  "distance_meters": 5972.4,
+  "distance_miles": 3.71,
+  "distance_nautical_miles": 3.225,
+  "estimated_duration_seconds": 528,
+  "eta_utc": "2026-08-30T10:08:48Z",
+  "formatted_eta": "8 Min Away",
+  "fuel": {
+    "burn_rate_gph": 14.0,
+    "capacity_gallons": 120.0,
+    "estimated_gallons": 2.05,
+    "note": "One-way estimate at cruising speed. Excludes current, wind, sea state and manoeuvring.",
+    "percent_of_capacity": 1.7,
+    "round_trip_feasible": true
+  },
+  "hazards_along_route": [],
+  "hazards_detected_along_route": 0,
+  "land_avoidance": {
+    "achieved_safety_margin_meters": 225.0,
+    "coastline_segments_checked": 418,
+    "coastline_source": "overpass",
+    "coastline_tiles_cached": 2,
+    "coastline_tiles_fetched": 0,
+    "corridor_half_width_meters": 3583.4,
+    "planner_seconds": 0.012,
+    "safety_margin_meters": 225.0,
+    "status": "clear",
+    "status_message": "Coastline checked - the direct track is clear of land.",
+    "verified": true,
+    "warnings": []
+  },
+  "legs": [
+    {
+      "bearing_cardinal": "NE",
+      "bearing_degrees": 51.7,
+      "bearing_formatted": "052 deg NE",
+      "distance_meters": 5972.4,
+      "distance_nautical_miles": 3.225,
+      "duration_seconds": 528,
+      "formatted_duration": "8 Min Away",
+      "from_latitude": 25.7617,
+      "from_longitude": -80.1918,
+      "leg_index": 0,
+      "to_latitude": 25.795,
+      "to_longitude": -80.145
+    }
+  ],
+  "origin_label": "Home Marina",
+  "origin_latitude": 25.7617,
+  "origin_longitude": -80.1918,
+  "polyline": [
+    [
+      25.7617,
+      -80.1918
+    ],
+    [
+      25.7728,
+      -80.1762
+    ],
+    [
+      25.7839,
+      -80.1606
+    ],
+    [
+      25.795,
+      -80.145
+    ]
+  ],
+  "routing_strategy": "rhumb_line",
+  "travel_mode": "boat",
+  "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+  "waypoint_details": [
+    {
+      "is_generated": false,
+      "latitude": 25.7617,
+      "longitude": -80.1918,
+      "name": "Home Marina"
+    },
+    {
+      "is_generated": false,
+      "latitude": 25.795,
+      "longitude": -80.145,
+      "name": "Sandbar Reef"
+    }
+  ],
+  "waypoints": [
+    [
+      25.7617,
+      -80.1918
+    ],
+    [
+      25.795,
+      -80.145
+    ]
+  ]
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `POST` /api/v1/marine/vessels
+**Summary**: Create Vessel Profile  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Register a boat. Its cruising speed in **knots** becomes the basis of every ETA the app shows, its **draft** widens the clearance held off the shore when routing, and its **fuel burn** produces the fuel and range estimates.
+
+**Fields**:
+- `name` (required): boat name, e.g. `Reel Deal`. Minimum 2 characters.
+- `cruise_speed_knots` (required): normal cruising speed in knots, `0` to `80`. Typical: bass boat `25`, center console `22`, pontoon `10`, sailboat `6`, kayak `3`.
+- `vessel_type`: `center_console`, `bay_boat`, `bass_boat`, `flats_skiff`, `pontoon`, `cabin_cruiser`, `sportfish`, `sailboat`, `kayak`, `canoe`, `jet_ski`, `inflatable`, `yacht`, `other`. Default `center_console`.
+- `max_speed_knots`: wide-open-throttle speed. Must be >= `cruise_speed_knots`.
+- `draft_feet`: depth of hull below the waterline, in feet.
+- `beam_feet`, `length_feet`: hull dimensions in feet.
+- `fuel_capacity_gallons`, `fuel_burn_gph`: US gallons. Supply **both** for range.
+- `is_default`: use this boat when a request names none. Your first boat is set as the default automatically.
+
+Limited to 20 vessels per user.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | **Yes** | Boat name shown in the app, e.g. `Reel Deal`. |
+| `cruise_speed_knots` | `number` | **Yes** | Normal cruising speed in **knots** (1 knot = 1.15078 mph = 1.852 km/h). This drives every ETA the app shows. Typical: bass boat `25`, center console `22`, pontoon `10`, sailboat `6`, kayak `3`. |
+| `vessel_type` | `Enum (`center_console`, `bay_boat`, `bass_boat`, `flats_skiff`, `pontoon`, `cabin_cruiser`, `sportfish`, `sailboat`, `kayak`, `canoe`, `jet_ski`, `inflatable`, `yacht`, `other`)` | No | Hull class of the user's boat. Drives nothing but display today. |
+| `max_speed_knots` | `number` | No | Wide-open-throttle speed in knots. Must be >= `cruise_speed_knots` if given. |
+| `draft_feet` | `number` | No | Depth of hull below the waterline, in feet. Widens the shore clearance used when routing (about 30 m of extra offing per foot of draft). |
+| `beam_feet` | `number` | No | Widest point of the hull, in feet. |
+| `length_feet` | `number` | No | Length overall, in feet. |
+| `fuel_capacity_gallons` | `number` | No | Usable fuel capacity in US gallons. |
+| `fuel_burn_gph` | `number` | No | Fuel burn at cruise, US gallons per hour. Supply this **and** `fuel_capacity_gallons` to get fuel and range estimates on routes. |
+| `is_default` | `boolean` | No | Make this the vessel used when a request names none. Your first boat becomes the default automatically. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "beam_feet": 8.5,
+  "cruise_speed_knots": 22.0,
+  "draft_feet": 2.5,
+  "fuel_burn_gph": 14.0,
+  "fuel_capacity_gallons": 120.0,
+  "is_default": true,
+  "length_feet": 24.0,
+  "max_speed_knots": 42.0,
+  "name": "Reel Deal",
+  "vessel_type": "center_console"
+}
+```
+
+#### Responses
+
+##### **Status `201`** - Successful Response
+```json
+{
+  "beam_feet": 8.5,
+  "created_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "cruise_speed_mph": 25.32,
+  "draft_feet": 2.5,
+  "estimated_range_nautical_miles": 188.6,
+  "fuel_burn_gph": 14.0,
+  "fuel_capacity_gallons": 120.0,
+  "id": "64f8a9e102f4a56c7d8e9f10",
+  "is_default": true,
+  "length_feet": 24.0,
+  "max_speed_knots": 42.0,
+  "name": "Reel Deal",
+  "updated_at": "2026-08-30T10:00:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_type": "center_console"
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/marine/vessels
+**Summary**: List My Vessel Profiles  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Paginated list of your boats, **default first** then newest.
+
+**Query parameters**:
+- `search`: filter by boat name (case-insensitive substring).
+- `page`: page number, from `1`. Default `1`.
+- `size`: results per page, `1` to `100`. Default `20`.
+- `offset`: pagination offset, an alternative to `page`.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Query Parameters
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `search` | `string` | No | `None` | Filter by boat name, e.g. 'reel' |
+| `page` | `integer` | No | `1` | Page number |
+| `size` | `integer` | No | `20` | Page size |
+| `offset` | `integer` | No | `None` | Pagination offset (alternative to page) |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "items": [
+    {
+      "beam_feet": 8.5,
+      "created_at": "2026-08-30T10:00:00Z",
+      "cruise_speed_knots": 22.0,
+      "cruise_speed_mph": 25.32,
+      "draft_feet": 2.5,
+      "estimated_range_nautical_miles": 188.6,
+      "fuel_burn_gph": 14.0,
+      "fuel_capacity_gallons": 120.0,
+      "id": "64f8a9e102f4a56c7d8e9f10",
+      "is_default": true,
+      "length_feet": 24.0,
+      "max_speed_knots": 42.0,
+      "name": "Reel Deal",
+      "updated_at": "2026-08-30T10:00:00Z",
+      "user_id": "64f8a9e102f4a56c7d8e9f01",
+      "vessel_type": "center_console"
+    }
+  ],
+  "total": 0,
+  "page": 1,
+  "size": 20,
+  "offset": 0,
+  "has_more": false
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/marine/vessels/default
+**Summary**: Get My Default Vessel  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+The boat used when a route request names no vessel. Returns `null` when you have not created any vessel yet - routing then falls back to a generic 15-knot assumption.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "beam_feet": 8.5,
+  "created_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "cruise_speed_mph": 25.32,
+  "draft_feet": 2.5,
+  "estimated_range_nautical_miles": 188.6,
+  "fuel_burn_gph": 14.0,
+  "fuel_capacity_gallons": 120.0,
+  "id": "64f8a9e102f4a56c7d8e9f10",
+  "is_default": true,
+  "length_feet": 24.0,
+  "max_speed_knots": 42.0,
+  "name": "Reel Deal",
+  "updated_at": "2026-08-30T10:00:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_type": "center_console"
+}
+```
+
+---
+
+### `GET` /api/v1/marine/vessels/{vessel_id}
+**Summary**: Get Vessel Profile  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Full details of one of your boats, including its estimated full-tank range.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `vessel_id` | `string` | **Yes** |  |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "beam_feet": 8.5,
+  "created_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "cruise_speed_mph": 25.32,
+  "draft_feet": 2.5,
+  "estimated_range_nautical_miles": 188.6,
+  "fuel_burn_gph": 14.0,
+  "fuel_capacity_gallons": 120.0,
+  "id": "64f8a9e102f4a56c7d8e9f10",
+  "is_default": true,
+  "length_feet": 24.0,
+  "max_speed_knots": 42.0,
+  "name": "Reel Deal",
+  "updated_at": "2026-08-30T10:00:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_type": "center_console"
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `PUT` /api/v1/marine/vessels/{vessel_id}
+**Summary**: Update Vessel Profile  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Partial update - send only the fields that changed.
+
+Sending `is_default: false` for your current default is rejected with **409**: promote a different boat instead, so you are never left without a default.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `vessel_id` | `string` | **Yes** |  |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | No | Updated boat name. |
+| `vessel_type` | `Enum (`center_console`, `bay_boat`, `bass_boat`, `flats_skiff`, `pontoon`, `cabin_cruiser`, `sportfish`, `sailboat`, `kayak`, `canoe`, `jet_ski`, `inflatable`, `yacht`, `other`)` | No | Hull class of the user's boat. Drives nothing but display today. |
+| `cruise_speed_knots` | `number` | No | Updated cruising speed in knots. |
+| `max_speed_knots` | `number` | No | Updated top speed in knots. |
+| `draft_feet` | `number` | No | Updated draft in feet. |
+| `beam_feet` | `number` | No | Updated beam in feet. |
+| `length_feet` | `number` | No | Updated length in feet. |
+| `fuel_capacity_gallons` | `number` | No | Updated fuel capacity in US gallons. |
+| `fuel_burn_gph` | `number` | No | Updated burn rate, gallons per hour. |
+| `is_default` | `boolean` | No | Set `true` to make this the default vessel. Sending `false` for the current default is rejected - promote another vessel instead. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "cruise_speed_knots": 24.0,
+  "fuel_burn_gph": 15.5
+}
+```
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "beam_feet": 8.5,
+  "created_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "cruise_speed_mph": 25.32,
+  "draft_feet": 2.5,
+  "estimated_range_nautical_miles": 188.6,
+  "fuel_burn_gph": 14.0,
+  "fuel_capacity_gallons": 120.0,
+  "id": "64f8a9e102f4a56c7d8e9f10",
+  "is_default": true,
+  "length_feet": 24.0,
+  "max_speed_knots": 42.0,
+  "name": "Reel Deal",
+  "updated_at": "2026-08-30T10:00:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_type": "center_console"
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `DELETE` /api/v1/marine/vessels/{vessel_id}
+**Summary**: Delete Vessel Profile  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Deletes a boat. If it was your default, your most recently created remaining boat is promoted automatically and the response message says which one.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `vessel_id` | `string` | **Yes** |  |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "data": {
+    "email": "x1@yopmail.com"
+  },
+  "message": "Operation completed successfully."
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `POST` /api/v1/marine/vessels/{vessel_id}/set-default
+**Summary**: Set Default Vessel  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Makes this boat the one used when a route request names no vessel.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `vessel_id` | `string` | **Yes** |  |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "beam_feet": 8.5,
+  "created_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "cruise_speed_mph": 25.32,
+  "draft_feet": 2.5,
+  "estimated_range_nautical_miles": 188.6,
+  "fuel_burn_gph": 14.0,
+  "fuel_capacity_gallons": 120.0,
+  "id": "64f8a9e102f4a56c7d8e9f10",
+  "is_default": true,
+  "length_feet": 24.0,
+  "max_speed_knots": 42.0,
+  "name": "Reel Deal",
+  "updated_at": "2026-08-30T10:00:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_type": "center_console"
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `POST` /api/v1/navigation/routes
+**Summary**: Save a Route  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Saves a planned passage so it can be re-opened and run again without re-planning.
+
+**Two ways to use this**:
+1. **Let the backend plan it** - send the four coordinates and omit `waypoints`. The route is planned around land (unless `avoid_land: false`) and the resulting track is stored.
+2. **Store your own track** - send `waypoints`. The track is stored **verbatim and is NOT checked against land**; your turns are respected exactly as given, and `land_avoidance_verified` comes back `false`.
+
+**Fields**:
+- `name` (required): route name, minimum 2 characters.
+- `origin_latitude` / `origin_longitude` / `dest_latitude` / `dest_longitude` (required).
+- `origin_label` / `dest_label`: friendly names, e.g. `Home Marina`, `Sandbar Reef`.
+- `notes`: free-form skipper notes, up to 2000 characters.
+- `vessel_profile_id`: vessel to plan for. Omit to use your default vessel.
+- `routing_strategy`: `rhumb_line` (default) or `great_circle`.
+- `avoid_land`: `true` (default) or `false`. Ignored when `waypoints` is supplied.
+- `safety_margin_meters`: shore clearance. Defaults to 150 m plus 30 m per foot of draft.
+- `waypoints`: optional explicit track, `[[lat, lng], ...]` or `[{"latitude": .., "longitude": ..}, ...]`. 2 to 100 points.
+
+Limited to 200 saved routes per user.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | **Yes** | Route name, e.g. `Marina to Sandbar`. |
+| `origin_latitude` | `number` | **Yes** | Start latitude. |
+| `origin_longitude` | `number` | **Yes** | Start longitude. |
+| `dest_latitude` | `number` | **Yes** | Destination latitude. |
+| `dest_longitude` | `number` | **Yes** | Destination longitude. |
+| `origin_label` | `string` | No | Name for the start, e.g. `Home Marina`. |
+| `dest_label` | `string` | No | Name for the destination, e.g. `Sandbar Reef`. |
+| `notes` | `string` | No | Free-form skipper notes. |
+| `vessel_profile_id` | `string` | No | Vessel to plan for. Omit to use your default vessel. |
+| `routing_strategy` | `Enum (`rhumb_line`, `great_circle`)` | No | How the track between two points is drawn.
+
+* ``rhumb_line``    - constant compass heading. What a helm actually steers,
+  and the correct default for the short inshore hops this app is built for.
+* ``great_circle``  - shortest path over the sphere. Only meaningfully
+  different from a rhumb line on long, high-latitude ocean passages. |
+| `avoid_land` | `boolean` | No | Route around land when planning. Ignored if `waypoints` is supplied. |
+| `safety_margin_meters` | `number` | No | Shore clearance in metres. Defaults to 150 m plus 30 m per foot of draft. |
+| `waypoints` | `array[object]` | No | Optional explicit track. Accepts `[[lat, lng], ...]` or `[{"latitude": .., "longitude": ..}, ...]` - so you can post back exactly what a plan response returned. **When supplied the track is stored verbatim and is NOT checked against land**: your turns are respected as given. Minimum 2 points, maximum 100. Omit to have the route planned for you. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "avoid_land": true,
+  "dest_label": "Sandbar Reef",
+  "dest_latitude": 25.795,
+  "dest_longitude": -80.145,
+  "name": "Marina to Sandbar",
+  "notes": "Run at first light, watch the shoal off the point.",
+  "origin_label": "Home Marina",
+  "origin_latitude": 25.7617,
+  "origin_longitude": -80.1918,
+  "routing_strategy": "rhumb_line"
+}
+```
+
+#### Responses
+
+##### **Status `201`** - Successful Response
+```json
+{
+  "bearing_cardinal": "NE",
+  "bearing_degrees": 51.7,
+  "created_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "dest_label": "Sandbar Reef",
+  "dest_latitude": 25.795,
+  "dest_longitude": -80.145,
+  "distance_miles": 3.71,
+  "distance_nautical_miles": 3.225,
+  "estimated_duration_seconds": 528,
+  "formatted_eta": "8 Min Away",
+  "id": "64f8a9e102f4a56c7d8e9f20",
+  "land_avoidance_status": "clear",
+  "land_avoidance_verified": true,
+  "name": "Marina to Sandbar",
+  "notes": "Run at first light.",
+  "origin_label": "Home Marina",
+  "origin_latitude": 25.7617,
+  "origin_longitude": -80.1918,
+  "routing_strategy": "rhumb_line",
+  "updated_at": "2026-08-30T10:00:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+  "waypoint_count": 2,
+  "waypoints": [
+    {
+      "is_generated": false,
+      "latitude": 25.7617,
+      "longitude": -80.1918,
+      "name": "Home Marina"
+    },
+    {
+      "is_generated": false,
+      "latitude": 25.795,
+      "longitude": -80.145,
+      "name": "Sandbar Reef"
+    }
+  ]
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/navigation/routes
+**Summary**: List My Saved Routes  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Paginated list of your saved routes, newest first.
+
+**Query parameters**:
+- `search`: matches route name, notes, origin label or destination label.
+- `page`: page number, from `1`. Default `1`.
+- `size`: results per page, `1` to `100`. Default `20`.
+- `offset`: pagination offset, an alternative to `page`.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Query Parameters
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `search` | `string` | No | `None` | Search route name, notes or endpoint labels |
+| `page` | `integer` | No | `1` | Page number |
+| `size` | `integer` | No | `20` | Page size |
+| `offset` | `integer` | No | `None` | Pagination offset (alternative to page) |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "items": [
+    {
+      "bearing_cardinal": "NE",
+      "bearing_degrees": 51.7,
+      "created_at": "2026-08-30T10:00:00Z",
+      "cruise_speed_knots": 22.0,
+      "dest_label": "Sandbar Reef",
+      "dest_latitude": 25.795,
+      "dest_longitude": -80.145,
+      "distance_miles": 3.71,
+      "distance_nautical_miles": 3.225,
+      "estimated_duration_seconds": 528,
+      "formatted_eta": "8 Min Away",
+      "id": "64f8a9e102f4a56c7d8e9f20",
+      "land_avoidance_status": "clear",
+      "land_avoidance_verified": true,
+      "name": "Marina to Sandbar",
+      "notes": "Run at first light.",
+      "origin_label": "Home Marina",
+      "origin_latitude": 25.7617,
+      "origin_longitude": -80.1918,
+      "routing_strategy": "rhumb_line",
+      "updated_at": "2026-08-30T10:00:00Z",
+      "user_id": "64f8a9e102f4a56c7d8e9f01",
+      "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+      "waypoint_count": 2,
+      "waypoints": [
+        {
+          "is_generated": false,
+          "latitude": 25.7617,
+          "longitude": -80.1918,
+          "name": "Home Marina"
+        },
+        {
+          "is_generated": false,
+          "latitude": 25.795,
+          "longitude": -80.145,
+          "name": "Sandbar Reef"
+        }
+      ]
+    }
+  ],
+  "total": 0,
+  "page": 1,
+  "size": 20,
+  "offset": 0,
+  "has_more": false
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/navigation/routes/{route_id}
+**Summary**: Get Saved Route  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Full details of one saved route, including its stored waypoint track.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `route_id` | `string` | **Yes** |  |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "bearing_cardinal": "NE",
+  "bearing_degrees": 51.7,
+  "created_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "dest_label": "Sandbar Reef",
+  "dest_latitude": 25.795,
+  "dest_longitude": -80.145,
+  "distance_miles": 3.71,
+  "distance_nautical_miles": 3.225,
+  "estimated_duration_seconds": 528,
+  "formatted_eta": "8 Min Away",
+  "id": "64f8a9e102f4a56c7d8e9f20",
+  "land_avoidance_status": "clear",
+  "land_avoidance_verified": true,
+  "name": "Marina to Sandbar",
+  "notes": "Run at first light.",
+  "origin_label": "Home Marina",
+  "origin_latitude": 25.7617,
+  "origin_longitude": -80.1918,
+  "routing_strategy": "rhumb_line",
+  "updated_at": "2026-08-30T10:00:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+  "waypoint_count": 2,
+  "waypoints": [
+    {
+      "is_generated": false,
+      "latitude": 25.7617,
+      "longitude": -80.1918,
+      "name": "Home Marina"
+    },
+    {
+      "is_generated": false,
+      "latitude": 25.795,
+      "longitude": -80.145,
+      "name": "Sandbar Reef"
+    }
+  ]
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `PUT` /api/v1/navigation/routes/{route_id}
+**Summary**: Rename / Annotate Saved Route  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Updates the name, notes or endpoint labels.
+
+Geometry is deliberately **not** editable here - moving an endpoint would invalidate the stored waypoints and the land-avoidance verdict attached to them. Use `POST /navigation/routes/{route_id}/recalculate` for that.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `route_id` | `string` | **Yes** |  |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | No | Updated route name. |
+| `notes` | `string` | No | Updated notes. Send an empty string to clear. |
+| `origin_label` | `string` | No | Updated name for the start. |
+| `dest_label` | `string` | No | Updated name for the destination. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "name": "Marina to Sandbar (dawn run)",
+  "notes": "Best on an incoming tide."
+}
+```
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "bearing_cardinal": "NE",
+  "bearing_degrees": 51.7,
+  "created_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "dest_label": "Sandbar Reef",
+  "dest_latitude": 25.795,
+  "dest_longitude": -80.145,
+  "distance_miles": 3.71,
+  "distance_nautical_miles": 3.225,
+  "estimated_duration_seconds": 528,
+  "formatted_eta": "8 Min Away",
+  "id": "64f8a9e102f4a56c7d8e9f20",
+  "land_avoidance_status": "clear",
+  "land_avoidance_verified": true,
+  "name": "Marina to Sandbar",
+  "notes": "Run at first light.",
+  "origin_label": "Home Marina",
+  "origin_latitude": 25.7617,
+  "origin_longitude": -80.1918,
+  "routing_strategy": "rhumb_line",
+  "updated_at": "2026-08-30T10:00:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+  "waypoint_count": 2,
+  "waypoints": [
+    {
+      "is_generated": false,
+      "latitude": 25.7617,
+      "longitude": -80.1918,
+      "name": "Home Marina"
+    },
+    {
+      "is_generated": false,
+      "latitude": 25.795,
+      "longitude": -80.145,
+      "name": "Sandbar Reef"
+    }
+  ]
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `DELETE` /api/v1/navigation/routes/{route_id}
+**Summary**: Delete Saved Route  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Deletes a saved route. An active navigation session holds its own frozen copy of the waypoints, so this cannot strand a boat that is already under way on it.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `route_id` | `string` | **Yes** |  |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "data": {
+    "email": "x1@yopmail.com"
+  },
+  "message": "Operation completed successfully."
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `POST` /api/v1/navigation/routes/{route_id}/recalculate
+**Summary**: Recalculate Saved Route  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Re-plans a saved route against **current** coastline data and the current vessel, then overwrites the stored track.
+
+A saved route is a frozen snapshot and can go out of date - a corrected chart, a new vessel with a deeper draft. The response carries a `changes` block showing the old and new distance and waypoint count, so you can show the skipper what moved instead of silently swapping the track under them.
+
+**Fields**:
+- `vessel_profile_id`: re-plan for a different vessel. Omit to keep the saved one.
+- `avoid_land`: `true` (default) or `false`.
+- `safety_margin_meters`: shore clearance override, in metres.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `route_id` | `string` | **Yes** |  |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `vessel_profile_id` | `string` | No | Re-plan for a different vessel. Omit to keep the one the route was saved with. |
+| `avoid_land` | `boolean` | No | Route around land using current coastline data. |
+| `safety_margin_meters` | `number` | No | Shore clearance in metres. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "avoid_land": true
+}
+```
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "bearing_cardinal": "NE",
+  "bearing_degrees": 51.7,
+  "created_at": "2026-08-30T10:00:00Z",
+  "cruise_speed_knots": 22.0,
+  "dest_label": "Sandbar Reef",
+  "dest_latitude": 25.795,
+  "dest_longitude": -80.145,
+  "distance_miles": 3.71,
+  "distance_nautical_miles": 3.225,
+  "estimated_duration_seconds": 528,
+  "formatted_eta": "8 Min Away",
+  "id": "64f8a9e102f4a56c7d8e9f20",
+  "land_avoidance_status": "clear",
+  "land_avoidance_verified": true,
+  "name": "Marina to Sandbar",
+  "notes": "Run at first light.",
+  "origin_label": "Home Marina",
+  "origin_latitude": 25.7617,
+  "origin_longitude": -80.1918,
+  "routing_strategy": "rhumb_line",
+  "updated_at": "2026-08-30T10:00:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+  "waypoint_count": 2,
+  "waypoints": [
+    {
+      "is_generated": false,
+      "latitude": 25.7617,
+      "longitude": -80.1918,
+      "name": "Home Marina"
+    },
+    {
+      "is_generated": false,
+      "latitude": 25.795,
+      "longitude": -80.145,
+      "name": "Sandbar Reef"
+    }
+  ]
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/navigation/sessions
+**Summary**: List My Navigation Sessions (History)  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Paginated passage history, newest first.
+
+**Query parameters**:
+- `session_status`: filter by `active`, `arrived`, `completed` or `cancelled`.
+- `page`: page number, from `1`. Default `1`.
+- `size`: results per page, `1` to `100`. Default `20`.
+- `offset`: pagination offset, an alternative to `page`.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Query Parameters
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `session_status` | `Enum (`active`, `arrived`, `completed`, `cancelled`)` | No | `None` | Filter by status: active, arrived, completed, cancelled |
+| `page` | `integer` | No | `1` | Page number |
+| `size` | `integer` | No | `20` | Page size |
+| `offset` | `integer` | No | `None` | Pagination offset (alternative to page) |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "items": [
+    {
+      "arrival_radius_meters": 100.0,
+      "cruise_speed_knots": 22.0,
+      "current_leg_index": 0,
+      "distance_remaining_nautical_miles": 2.221,
+      "distance_travelled_nautical_miles": 1.004,
+      "id": "64f8a9e102f4a56c7d8e9f30",
+      "is_off_route": false,
+      "land_avoidance": {
+        "status": "clear",
+        "status_message": "Coastline checked - the direct track is clear of land.",
+        "verified": true
+      },
+      "last_position": {
+        "accuracy_meters": 4.5,
+        "heading_degrees": 52.0,
+        "latitude": 25.77,
+        "longitude": -80.18,
+        "recorded_at": "2026-08-30T10:05:00Z",
+        "speed_knots": 18.5
+      },
+      "max_speed_knots_observed": 21.3,
+      "off_route_threshold_meters": 250.0,
+      "position_count": 42,
+      "saved_route_id": "64f8a9e102f4a56c7d8e9f20",
+      "started_at": "2026-08-30T10:00:00Z",
+      "status": "active",
+      "total_distance_nautical_miles": 3.225,
+      "updated_at": "2026-08-30T10:05:00Z",
+      "user_id": "64f8a9e102f4a56c7d8e9f01",
+      "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+      "waypoints": [
+        {
+          "is_generated": false,
+          "latitude": 25.7617,
+          "longitude": -80.1918,
+          "name": "Home Marina"
+        },
+        {
+          "is_generated": false,
+          "latitude": 25.795,
+          "longitude": -80.145,
+          "name": "Sandbar Reef"
+        }
+      ]
+    }
+  ],
+  "total": 0,
+  "page": 1,
+  "size": 20,
+  "offset": 0,
+  "has_more": false
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/navigation/sessions/active
+**Summary**: Get My Active Navigation Session  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+The passage currently under way, or `null` when none is running. Call this on app launch to restore the navigation screen after the app was backgrounded or killed.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "arrival_radius_meters": 100.0,
+  "cruise_speed_knots": 22.0,
+  "current_leg_index": 0,
+  "distance_remaining_nautical_miles": 2.221,
+  "distance_travelled_nautical_miles": 1.004,
+  "id": "64f8a9e102f4a56c7d8e9f30",
+  "is_off_route": false,
+  "land_avoidance": {
+    "status": "clear",
+    "status_message": "Coastline checked - the direct track is clear of land.",
+    "verified": true
+  },
+  "last_position": {
+    "accuracy_meters": 4.5,
+    "heading_degrees": 52.0,
+    "latitude": 25.77,
+    "longitude": -80.18,
+    "recorded_at": "2026-08-30T10:05:00Z",
+    "speed_knots": 18.5
+  },
+  "max_speed_knots_observed": 21.3,
+  "off_route_threshold_meters": 250.0,
+  "position_count": 42,
+  "saved_route_id": "64f8a9e102f4a56c7d8e9f20",
+  "started_at": "2026-08-30T10:00:00Z",
+  "status": "active",
+  "total_distance_nautical_miles": 3.225,
+  "updated_at": "2026-08-30T10:05:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+  "waypoints": [
+    {
+      "is_generated": false,
+      "latitude": 25.7617,
+      "longitude": -80.1918,
+      "name": "Home Marina"
+    },
+    {
+      "is_generated": false,
+      "latitude": 25.795,
+      "longitude": -80.145,
+      "name": "Sandbar Reef"
+    }
+  ]
+}
+```
+
+---
+
+### `POST` /api/v1/navigation/sessions/start
+**Summary**: Start Navigation Session  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Begins a passage. Post GPS fixes to `/navigation/sessions/{session_id}/position` while under way.
+
+**Start from either**:
+- a saved route: send `saved_route_id`, or
+- a fresh passage: send `origin_latitude`, `origin_longitude`, `dest_latitude` and `dest_longitude` (all four required), which are planned around land on the spot.
+
+**Fields**:
+- `vessel_profile_id`: vessel in use. Omit to use your default vessel.
+- `avoid_land`: route around land for an ad-hoc passage. Ignored with `saved_route_id`.
+- `arrival_radius_meters`: how close counts as reaching a waypoint. Default `100`. Raise it for a fast boat that cuts corners.
+- `off_route_threshold_meters`: cross-track error that triggers the off-track warning. Default `250`.
+- `replace_active`: see below.
+
+**One session at a time.** Starting a second returns **409** with the running session's ID. Send `replace_active: true` to abandon that one and start this instead.
+
+The session stores a **frozen copy** of the waypoints, so deleting or recalculating the saved route mid-passage cannot change the track under you.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `saved_route_id` | `string` | No | Saved route to follow. When set, the coordinate fields are ignored. |
+| `origin_latitude` | `number` | No | Start latitude. Required if no `saved_route_id`. |
+| `origin_longitude` | `number` | No | Start longitude. Required if no `saved_route_id`. |
+| `dest_latitude` | `number` | No | Destination latitude. Required if no `saved_route_id`. |
+| `dest_longitude` | `number` | No | Destination longitude. Required if no `saved_route_id`. |
+| `vessel_profile_id` | `string` | No | Vessel being used. Omit to use your default vessel. |
+| `avoid_land` | `boolean` | No | Route around land when planning an ad-hoc passage. Ignored with `saved_route_id`. |
+| `arrival_radius_meters` | `number` | No | How close counts as reaching a waypoint or the destination, in metres. Default 100 m. Raise it for a fast boat that cuts corners. |
+| `off_route_threshold_meters` | `number` | No | Cross-track error beyond which you are warned you are off track, in metres. Default 250 m. |
+| `replace_active` | `boolean` | No | You may run only one session at a time. Starting a second returns **409** with the existing session ID. Set `true` to abandon that one and start this instead. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "arrival_radius_meters": 100.0,
+  "off_route_threshold_meters": 250.0,
+  "replace_active": false,
+  "saved_route_id": "64f8a9e102f4a56c7d8e9f20"
+}
+```
+
+#### Responses
+
+##### **Status `201`** - Successful Response
+```json
+{
+  "arrival_radius_meters": 100.0,
+  "cruise_speed_knots": 22.0,
+  "current_leg_index": 0,
+  "distance_remaining_nautical_miles": 2.221,
+  "distance_travelled_nautical_miles": 1.004,
+  "id": "64f8a9e102f4a56c7d8e9f30",
+  "is_off_route": false,
+  "land_avoidance": {
+    "status": "clear",
+    "status_message": "Coastline checked - the direct track is clear of land.",
+    "verified": true
+  },
+  "last_position": {
+    "accuracy_meters": 4.5,
+    "heading_degrees": 52.0,
+    "latitude": 25.77,
+    "longitude": -80.18,
+    "recorded_at": "2026-08-30T10:05:00Z",
+    "speed_knots": 18.5
+  },
+  "max_speed_knots_observed": 21.3,
+  "off_route_threshold_meters": 250.0,
+  "position_count": 42,
+  "saved_route_id": "64f8a9e102f4a56c7d8e9f20",
+  "started_at": "2026-08-30T10:00:00Z",
+  "status": "active",
+  "total_distance_nautical_miles": 3.225,
+  "updated_at": "2026-08-30T10:05:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+  "waypoints": [
+    {
+      "is_generated": false,
+      "latitude": 25.7617,
+      "longitude": -80.1918,
+      "name": "Home Marina"
+    },
+    {
+      "is_generated": false,
+      "latitude": 25.795,
+      "longitude": -80.145,
+      "name": "Sandbar Reef"
+    }
+  ]
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/navigation/sessions/{session_id}
+**Summary**: Get Navigation Session  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Full details of one session, including its frozen waypoint track and final stats.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `session_id` | `string` | **Yes** |  |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "arrival_radius_meters": 100.0,
+  "cruise_speed_knots": 22.0,
+  "current_leg_index": 0,
+  "distance_remaining_nautical_miles": 2.221,
+  "distance_travelled_nautical_miles": 1.004,
+  "id": "64f8a9e102f4a56c7d8e9f30",
+  "is_off_route": false,
+  "land_avoidance": {
+    "status": "clear",
+    "status_message": "Coastline checked - the direct track is clear of land.",
+    "verified": true
+  },
+  "last_position": {
+    "accuracy_meters": 4.5,
+    "heading_degrees": 52.0,
+    "latitude": 25.77,
+    "longitude": -80.18,
+    "recorded_at": "2026-08-30T10:05:00Z",
+    "speed_knots": 18.5
+  },
+  "max_speed_knots_observed": 21.3,
+  "off_route_threshold_meters": 250.0,
+  "position_count": 42,
+  "saved_route_id": "64f8a9e102f4a56c7d8e9f20",
+  "started_at": "2026-08-30T10:00:00Z",
+  "status": "active",
+  "total_distance_nautical_miles": 3.225,
+  "updated_at": "2026-08-30T10:05:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+  "waypoints": [
+    {
+      "is_generated": false,
+      "latitude": 25.7617,
+      "longitude": -80.1918,
+      "name": "Home Marina"
+    },
+    {
+      "is_generated": false,
+      "latitude": 25.795,
+      "longitude": -80.145,
+      "name": "Sandbar Reef"
+    }
+  ]
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `POST` /api/v1/navigation/sessions/{session_id}/end
+**Summary**: End Navigation Session  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+Closes a session.
+
+- `cancelled: false` (default) marks it `completed` - the passage finished normally.
+- `cancelled: true` marks it `cancelled` - the passage was abandoned.
+
+Ending an already-closed session is harmless and returns it unchanged, so a retry from a flaky connection cannot fail.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `session_id` | `string` | **Yes** |  |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `cancelled` | `boolean` | No | `false` marks the passage `completed` (finished normally). `true` marks it `cancelled` (abandoned), which keeps the trip history honest. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "cancelled": false
+}
+```
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "arrival_radius_meters": 100.0,
+  "cruise_speed_knots": 22.0,
+  "current_leg_index": 0,
+  "distance_remaining_nautical_miles": 2.221,
+  "distance_travelled_nautical_miles": 1.004,
+  "id": "64f8a9e102f4a56c7d8e9f30",
+  "is_off_route": false,
+  "land_avoidance": {
+    "status": "clear",
+    "status_message": "Coastline checked - the direct track is clear of land.",
+    "verified": true
+  },
+  "last_position": {
+    "accuracy_meters": 4.5,
+    "heading_degrees": 52.0,
+    "latitude": 25.77,
+    "longitude": -80.18,
+    "recorded_at": "2026-08-30T10:05:00Z",
+    "speed_knots": 18.5
+  },
+  "max_speed_knots_observed": 21.3,
+  "off_route_threshold_meters": 250.0,
+  "position_count": 42,
+  "saved_route_id": "64f8a9e102f4a56c7d8e9f20",
+  "started_at": "2026-08-30T10:00:00Z",
+  "status": "active",
+  "total_distance_nautical_miles": 3.225,
+  "updated_at": "2026-08-30T10:05:00Z",
+  "user_id": "64f8a9e102f4a56c7d8e9f01",
+  "vessel_profile_id": "64f8a9e102f4a56c7d8e9f10",
+  "waypoints": [
+    {
+      "is_generated": false,
+      "latitude": 25.7617,
+      "longitude": -80.1918,
+      "name": "Home Marina"
+    },
+    {
+      "is_generated": false,
+      "latitude": 25.795,
+      "longitude": -80.145,
+      "name": "Sandbar Reef"
+    }
+  ]
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `POST` /api/v1/navigation/sessions/{session_id}/position
+**Summary**: Post GPS Fix & Get Live Progress  
+**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+
+**Description**:  
+The hot path while under way - post one of these every few seconds. Returns everything the running-navigation screen shows.
+
+**What comes back**:
+- `distance_to_next_waypoint_nautical_miles` and `bearing_to_next_waypoint_degrees` - the heading to steer right now.
+- `cross_track_error_meters` - **XTE**, how far off the drawn track you are. Negative is left of track, positive is right of track. `is_off_route` is `true` once it passes this session's threshold.
+- `distance_remaining_nautical_miles`, `progress_percent`, `formatted_eta`, `eta_utc`.
+- `waypoints_reached` - waypoints passed on this fix. Usually empty; may hold several at once if a corner was cut at speed.
+- `hazards_ahead` - hazard pins within 5 NM ahead on the remaining track.
+
+**ETA speed**: when `speed_knots` is above `0.5` it is used for the ETA in place of the planned cruise speed, so the ETA reflects what the boat is really doing. `eta_speed_source` tells you which was used.
+
+**Automatic behaviour**:
+- Waypoints advance on their own once inside `arrival_radius_meters`, or once clearly past the mark.
+- Reaching the last waypoint sets the session to `arrived` and closes it.
+- A fix older than the last recorded one is ignored: `position_accepted` comes back `false` and progress reflects the last good fix, so a delayed packet cannot rewind you.
+- A fix implying an impossible speed sets `gps_anomaly: true`. It is still used for display but excluded from the distance-travelled total.
+
+**WebSocket**: `navigation_progress`, `navigation_off_route`, `navigation_back_on_route`, `navigation_waypoint_reached`, `navigation_hazard_ahead` and `navigation_arrived` are pushed to your personal channel. Off-track warnings fire on the **transition** only, not on every fix.
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+
+#### Path Parameters
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `session_id` | `string` | **Yes** |  |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `latitude` | `number` | **Yes** | Current latitude, e.g. `25.7700`. |
+| `longitude` | `number` | **Yes** | Current longitude, e.g. `-80.1800`. |
+| `speed_knots` | `number` | No | Speed over ground in **knots**. When above 0.5 it is used for the live ETA in place of the planned cruise speed, which makes the ETA reflect what the boat is really doing. Convert from mph by dividing by 1.15078. |
+| `heading_degrees` | `number` | No | Course over ground, 0-360 degrees from true north. |
+| `accuracy_meters` | `number` | No | GPS accuracy radius in metres, as reported by the device. |
+| `recorded_at` | `string` | No | When the fix was taken, ISO-8601 UTC. Defaults to now. A fix older than the last one recorded is ignored (the response says so) so a delayed packet cannot rewind your progress. |
+| `include_hazards` | `boolean` | No | Include hazard pins lying ahead on the remaining track. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "accuracy_meters": 4.5,
+  "heading_degrees": 52.0,
+  "include_hazards": true,
+  "latitude": 25.77,
+  "longitude": -80.18,
+  "recorded_at": "2026-08-30T10:05:00Z",
+  "speed_knots": 18.5
+}
+```
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "bearing_to_next_waypoint_cardinal": "NE",
+  "bearing_to_next_waypoint_degrees": 51.9,
+  "bearing_to_next_waypoint_formatted": "052 deg NE",
+  "cross_track_error_meters": -38.4,
+  "cross_track_error_side": "left",
+  "current_leg_index": 0,
+  "distance_remaining_meters": 4113.2,
+  "distance_remaining_nautical_miles": 2.221,
+  "distance_to_next_waypoint_meters": 4113.2,
+  "distance_to_next_waypoint_nautical_miles": 2.221,
+  "distance_travelled_nautical_miles": 1.004,
+  "eta_seconds": 432,
+  "eta_speed_knots": 18.5,
+  "eta_speed_source": "observed_speed_over_ground",
+  "eta_utc": "2026-08-30T10:12:12Z",
+  "formatted_eta": "7 Min Away",
+  "gps_anomaly": false,
+  "hazards_ahead": [],
+  "is_off_route": false,
+  "latitude": 25.77,
+  "longitude": -80.18,
+  "next_waypoint_index": 1,
+  "next_waypoint_latitude": 25.795,
+  "next_waypoint_longitude": -80.145,
+  "next_waypoint_name": "Sandbar Reef",
+  "position_accepted": true,
+  "position_count": 42,
+  "progress_percent": 31.1,
+  "recorded_at": "2026-08-30T10:05:00Z",
+  "session_id": "64f8a9e102f4a56c7d8e9f30",
+  "speed_knots": 18.5,
+  "status": "active",
+  "total_legs": 1,
+  "waypoints_reached": []
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+# Admin Marine Coastline Cache
+
+### `DELETE` /api/v1/admin/marine/coastline
+**Summary**: Purge Cached Coastline Tiles  
+**Authorization**: `Bearer <ADMIN_JWT_ACCESS_TOKEN>`
+
+**Description**:  
+
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ADMIN_ACCESS_TOKEN>` | **Yes** | Admin authentication JWT token |
+
+#### Query Parameters
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `source` | `Enum (`overpass`, `admin`)` | No | `None` | Limit to a source: overpass or admin |
+| `min_lat` | `number` | No | `None` | Bounding box minimum latitude |
+| `min_lon` | `number` | No | `None` | Bounding box minimum longitude |
+| `max_lat` | `number` | No | `None` | Bounding box maximum latitude |
+| `max_lon` | `number` | No | `None` | Bounding box maximum longitude |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "deleted_tiles": 0,
+  "message": "string"
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `POST` /api/v1/admin/marine/coastline/import
+**Summary**: Import Coastline / Exclusion GeoJSON  
+**Authorization**: `Bearer <ADMIN_JWT_ACCESS_TOKEN>`
+
+**Description**:  
+
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ADMIN_ACCESS_TOKEN>` | **Yes** | Admin authentication JWT token |
+
+#### Request Body (`application/json`)
+
+**Request Fields**:
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `geojson` | `object` | **Yes** | A GeoJSON object. Accepts `FeatureCollection`, `Feature`, `GeometryCollection`, `LineString`, `MultiLineString`, `Polygon` and `MultiPolygon`. Coordinates are `[longitude, latitude]` per the GeoJSON standard. Polygon rings are treated as shoreline to route around - that is how you import a landmass, a shallow reef, a marine sanctuary or any other exclusion zone. |
+| `label` | `string` | No | Operator note stored with the tiles, e.g. `NOAA ENC US5FL11M - Biscayne Bay`. |
+| `replace_existing` | `boolean` | No | `true` overwrites any previous admin geometry in the tiles this upload touches. `false` merges into it. Overpass tiles are never affected either way. |
+
+**Example Request Body (JSON)**:
+```json
+{
+  "geojson": {
+    "features": [
+      {
+        "geometry": {
+          "coordinates": [
+            [
+              [
+                -80.2,
+                25.7
+              ],
+              [
+                -80.1,
+                25.7
+              ],
+              [
+                -80.1,
+                25.9
+              ],
+              [
+                -80.2,
+                25.9
+              ],
+              [
+                -80.2,
+                25.7
+              ]
+            ]
+          ],
+          "type": "Polygon"
+        },
+        "properties": {
+          "name": "Restricted zone"
+        },
+        "type": "Feature"
+      }
+    ],
+    "type": "FeatureCollection"
+  },
+  "label": "Biscayne Bay restricted zone",
+  "replace_existing": true
+}
+```
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "segments_imported": 0,
+  "coordinates_rejected": 0,
+  "tiles_written": 0,
+  "label": "string",
+  "replace_existing": true,
+  "bounds": {},
+  "message": "string"
+}
+```
+
+##### **Status `422`** - Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": [
+        {}
+      ],
+      "msg": "Message",
+      "type": "Error Type",
+      "input": {},
+      "ctx": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET` /api/v1/admin/marine/coastline/stats
+**Summary**: Coastline Cache Coverage Stats  
+**Authorization**: `Bearer <ADMIN_JWT_ACCESS_TOKEN>`
+
+**Description**:  
+
+
+#### Headers
+| Header | Value | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `Authorization` | `Bearer <ADMIN_ACCESS_TOKEN>` | **Yes** | Admin authentication JWT token |
+
+#### Responses
+
+##### **Status `200`** - Successful Response
+```json
+{
+  "tile_degrees": 0.0,
+  "total_tiles": 0,
+  "total_segments": 0,
+  "by_source": [
+    {
+      "source": "string",
+      "tile_count": 0,
+      "segment_count": 0,
+      "empty_tile_count": 0,
+      "oldest_fetched_at": "2026-08-30T12:00:00.000Z",
+      "newest_fetched_at": "2026-08-30T12:00:00.000Z"
     }
   ]
 }
