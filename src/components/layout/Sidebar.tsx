@@ -18,7 +18,10 @@ export default function Sidebar({ isCollapsed = false }: SidebarProps) {
 
   const handleConfirmLogout = () => {
     setIsLogoutModalOpen(false);
-    router.push("/login");
+    document.cookie = "token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
+    document.cookie = "accessToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
+    document.cookie = "auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
+    window.location.href = "/login";
   };
 
   return (

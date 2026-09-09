@@ -23,7 +23,10 @@ export default function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   const handleConfirmLogout = () => {
     setIsLogoutModalOpen(false);
     onClose();
-    router.push("/login");
+    document.cookie = "token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
+    document.cookie = "accessToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
+    document.cookie = "auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
+    window.location.href = "/login";
   };
 
   return (
