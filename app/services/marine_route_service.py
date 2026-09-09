@@ -43,10 +43,14 @@ LatLon = Tuple[float, float]
 # not worth interrupting the skipper for; a submerged hazard is.
 ROUTE_HAZARD_CATEGORIES = (
     PinCategory.HAZARD.value,
-    PinCategory.DANGER_ZONE.value,
+    PinCategory.DEBRIS.value,
+    PinCategory.SHALLOW_WATER.value,
+    PinCategory.DISABLED_BOAT.value,
+    PinCategory.ACCIDENT.value,
+    PinCategory.DIVER_DOWN.value,
     PinCategory.POLICE.value,
-    PinCategory.NO_FISHING.value,
-    PinCategory.PRIVATE_PROPERTY.value,
+    PinCategory.COAST_GUARD.value,
+    PinCategory.WILDLIFE_OFFICER.value,
 )
 
 # Default half-width of the hazard sweep either side of the track: 0.5 NM.

@@ -2454,7 +2454,7 @@ Create a new community post. Accepts title, optional city, optional hashtags, an
 **Request Fields**:
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `title` | `string` | **Yes** | Post title/caption |
+| `title` | `string` | No | Optional post title/caption |
 | `city` | `string` | No | Optional city name |
 | `hashtags` | `string` | No | Optional hashtags (e.g. '#travel, #reels' or comma-separated) |
 | `files` | `Array[string]` | No | Optional list of image files (Maximum 5 images) |
@@ -3042,7 +3042,7 @@ Create a new community post. Accepts title, optional city, optional hashtags, an
 **Request Fields**:
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `title` | `string` | **Yes** | Post title/caption |
+| `title` | `string` | No | Optional post title/caption |
 | `city` | `string` | No | Optional city name |
 | `hashtags` | `string` | No | Optional hashtags (e.g. '#travel, #reels' or comma-separated) |
 | `files` | `Array[string]` | No | Optional list of image files (Maximum 5 images) |
@@ -3131,7 +3131,7 @@ Create a new community post. Accepts title, optional city, optional hashtags, an
 **Request Fields**:
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `title` | `string` | **Yes** | Post title/caption |
+| `title` | `string` | No | Optional post title/caption |
 | `city` | `string` | No | Optional city name |
 | `hashtags` | `string` | No | Optional hashtags (e.g. '#travel, #reels' or comma-separated) |
 | `files` | `Array[string]` | No | Optional list of image files (Maximum 5 images) |
@@ -7267,6 +7267,8 @@ Check if target user is in current user's saved buddies list.
 | `GET` | `/api/v1/maps/pins` | Get Active Map Pins (Bounding Box or Radius Query) | User Bearer |
 | `GET` | `/api/v1/maps/pins/{pin_id}` | Get Single Map Pin Details | User Bearer |
 | `DELETE` | `/api/v1/maps/pins/{pin_id}` | Delete Map Pin | User Bearer |
+| `POST` | `/api/v1/maps/pins/{pin_id}/comments` | Verify / Comment on Map Pin (3 False Votes Auto-Removes) | User Bearer |
+| `GET` | `/api/v1/maps/pins/{pin_id}/comments` | Get Map Pin Comments & Verifications | User Bearer |
 | `GET` | `/api/v1/maps/categories` | Get Pin Categories List | Public |
 | `POST` | `/api/v1/maps/saved-locations` | Save Location (Quick Access) | User Bearer |
 | `GET` | `/api/v1/maps/saved-locations` | Get User Saved Locations (Paginated & Searchable) | User Bearer |
@@ -7284,7 +7286,7 @@ Check if target user is in current user's saved buddies list.
 **Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
 
 **Description**:  
-Drop a temporary community map report pin (e.g. Police, Hazard, Danger Zone, Bait Shop). Pins auto-expire after 1 hour. Automatically dispatches real-time proximity push notifications to users within 500m radius.
+Drop a temporary community map report pin (e.g. Police, Hazard, Danger Zone, Shallow Water, Debris). Pins auto-expire after 1 hour. Automatically dispatches real-time proximity push notifications to users within 500m radius.
 
 #### Headers
 | Header | Value | Required | Description |
@@ -7296,8 +7298,8 @@ Drop a temporary community map report pin (e.g. Police, Hazard, Danger Zone, Bai
 **Request Fields**:
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `title` | `string` | **Yes** | Pin title or report label (e.g. Police Ahead, Hazard Spot) |
-| `category` | `Enum (`hazard`, `camping`, `drinking_water`, `parking_spot`, `no_fishing`, `restroom`, `bait_shop`, `wildlife_hotspot`, `police`, `danger_zone`, `private_property`, `custom`)` | **Yes** | Report category |
+| `title` | `string` | **Yes** | Pin title or report label (e.g. Police Ahead, Shallow Sandbar) |
+| `category` | `Enum (`hazard`, `debris`, `shallow_water`, `disabled_boat`, `accident`, `diver_down`, `drinking_water`, `parking_full`, `bait_fishing`, `wildlife_officer`, `police`, `coast_guard`)` | **Yes** | Report category |
 | `latitude` | `number` | **Yes** | Latitude coordinate |
 | `longitude` | `number` | **Yes** | Longitude coordinate |
 | `description` | `string` | No | Optional detail note for map report |

@@ -6,17 +6,17 @@ from pydantic import BaseModel, Field
 
 class PinCategory(str, enum.Enum):
     HAZARD = "hazard"
-    CAMPING = "camping"
+    DEBRIS = "debris"
+    SHALLOW_WATER = "shallow_water"
+    DISABLED_BOAT = "disabled_boat"
+    ACCIDENT = "accident"
+    DIVER_DOWN = "diver_down"
     DRINKING_WATER = "drinking_water"
-    PARKING_SPOT = "parking_spot"
-    NO_FISHING = "no_fishing"
-    RESTROOM = "restroom"
-    BAIT_SHOP = "bait_shop"
-    WILDLIFE_HOTSPOT = "wildlife_hotspot"
+    PARKING_FULL = "parking_full"
+    BAIT_FISHING = "bait_fishing"
+    WILDLIFE_OFFICER = "wildlife_officer"
     POLICE = "police"
-    DANGER_ZONE = "danger_zone"
-    PRIVATE_PROPERTY = "private_property"
-    CUSTOM = "custom"
+    COAST_GUARD = "coast_guard"
 
 
 class TravelMode(str, enum.Enum):
@@ -40,10 +40,25 @@ class CommunityMapPinModel(BaseModel):
     longitude: float = Field(..., description="Longitude coordinate")
     address: Optional[str] = Field(default=None, description="Optional street address or location name")
     location: GeoJsonPoint = Field(..., description="GeoJSON Point for 2DSphere indexing")
+    correct_votes: List[str] = Field(default_factory=list, description="List of user IDs who verified pin as correct")
+    incorrect_votes: List[str] = Field(default_factory=list, description="List of user IDs who verified pin as incorrect/false")
+    comments_count: int = Field(default=0, ge=0, description="Total comments count")
     expires_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc) + timedelta(hours=1),
         description="Automatic expiration timestamp (default 1 hour)",
     )
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class MapPinCommentModel(BaseModel):
+    id: Optional[str] = Field(default=None, alias="_id")
+    pin_id: str = Field(..., description="Target map pin ID")
+    user_id: str = Field(..., description="User ID who left comment/verification")
+    username: str = Field(..., description="Username of the commenter")
+    profile_picture: Optional[str] = Field(default=None, description="User profile picture URL")
+    is_correct: bool = Field(..., description="Whether the user verified the pin as correct (true) or incorrect/false (false)")
+    comment: Optional[str] = Field(default=None, description="Optional user comment or reason")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

@@ -39,6 +39,10 @@ class MapPinResponse(BaseModel):
     address: Optional[str] = Field(None, description="Optional address")
     expires_at: datetime = Field(..., description="Expiration timestamp")
     is_my_pin: bool = Field(False, description="Whether current user dropped this pin")
+    correct_votes_count: int = Field(0, description="Number of users who verified this pin as correct")
+    incorrect_votes_count: int = Field(0, description="Number of users who reported this pin as incorrect/false (auto-removed at 3)")
+    comments_count: int = Field(0, description="Total number of comments/verifications on this pin")
+    user_vote: Optional[bool] = Field(None, description="Current user's verification vote (true: correct, false: incorrect, null: not voted)")
     created_at: Optional[datetime] = None
 
     model_config = ConfigDict(
@@ -356,4 +360,89 @@ class HazardProximityAlertEvent(BaseModel):
             }
         }
     )
+
+
+class MapPinCommentCreateRequest(BaseModel):
+    is_correct: bool = Field(
+        ...,
+        description="Whether this pin report is correct (true) or incorrect/false (false). If 3 distinct users submit false, the pin is automatically removed.",
+    )
+    comment: Optional[str] = Field(
+        None,
+        max_length=500,
+        description="Optional comment or reason verifying or refuting the pin",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "is_correct": False,
+                "comment": "Hazard has already been cleared by marina staff."
+            }
+        }
+    )
+
+
+class MapPinCommentResponse(BaseModel):
+    id: str = Field(..., description="Comment ID")
+    pin_id: str = Field(..., description="Target map pin ID")
+    user_id: str = Field(..., description="User ID of the commenter")
+    username: str = Field(..., description="Username")
+    profile_picture: Optional[str] = Field(None, description="Profile picture URL")
+    is_correct: bool = Field(..., description="Whether user voted correct (true) or false (false)")
+    comment: Optional[str] = Field(None, description="User comment")
+    created_at: Optional[datetime] = None
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "id": "64f8a9e102f4a56c7d8e9f22",
+                "pin_id": "64f8a9e102f4a56c7d8e9f99",
+                "user_id": "64f8a9e102f4a56c7d8e9f01",
+                "username": "@john_boater",
+                "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg",
+                "is_correct": False,
+                "comment": "Debris has been removed by Coast Guard.",
+                "created_at": "2026-08-30T10:15:00Z"
+            }
+        }
+    )
+
+
+class MapPinCommentListResponse(BaseModel):
+    items: List[MapPinCommentResponse] = Field(default_factory=list, description="List of comments/verifications")
+    total: int = Field(0, description="Total number of comments")
+    correct_votes_count: int = Field(0, description="Total correct votes")
+    incorrect_votes_count: int = Field(0, description="Total false/incorrect votes")
+    pin_removed: bool = Field(False, description="Whether the pin was removed due to 3 false votes")
+
+
+class MapPinVerificationResultResponse(BaseModel):
+    pin_id: str = Field(..., description="Pin ID")
+    user_id: str = Field(..., description="User ID")
+    username: str = Field(..., description="Username")
+    is_correct: bool = Field(..., description="Submitted vote")
+    comment: Optional[str] = Field(None, description="Submitted comment")
+    correct_votes_count: int = Field(0, description="Total correct votes on pin")
+    incorrect_votes_count: int = Field(0, description="Total false/incorrect votes on pin")
+    pin_removed: bool = Field(False, description="True if pin received 3 false votes and was deleted from database")
+    message: str = Field(..., description="Result message")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "pin_id": "64f8a9e102f4a56c7d8e9f99",
+                "user_id": "64f8a9e102f4a56c7d8e9f01",
+                "username": "@john_boater",
+                "is_correct": False,
+                "comment": "No hazard seen here.",
+                "correct_votes_count": 1,
+                "incorrect_votes_count": 3,
+                "pin_removed": True,
+                "message": "Verification submitted. The pin received 3 false reports and has been removed from the map."
+            }
+        }
+    )
+
 

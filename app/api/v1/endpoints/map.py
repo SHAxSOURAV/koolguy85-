@@ -12,6 +12,10 @@ from app.schemas.map import (
     MapPinCreateRequest,
     MapPinListResponse,
     MapPinResponse,
+    MapPinCommentCreateRequest,
+    MapPinCommentResponse,
+    MapPinCommentListResponse,
+    MapPinVerificationResultResponse,
     PinCategoryInfo,
     PinCategoryListResponse,
     RouteCalculationResponse,
@@ -134,6 +138,60 @@ async def delete_community_map_pin(
 ):
     result = await map_service.delete_community_map_pin(db=db, user=current_user, pin_id=pin_id)
     return MessageResponse(message=result["message"])
+
+
+@router.post(
+    "/pins/{pin_id}/comments",
+    response_model=MapPinVerificationResultResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Verify / Comment on Map Pin",
+    description=(
+        "Submit community verification on whether this pin is correct (true) or incorrect/false (false). "
+        "Any authenticated user can submit a boolean verification and optional comment. "
+        "If three distinct users submit 'is_correct = false', the pin is automatically removed from the database."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def comment_and_verify_map_pin(
+    request: Request,
+    pin_id: str,
+    body: MapPinCommentCreateRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await map_service.add_pin_comment_verification(
+        db=db,
+        user=current_user,
+        pin_id=pin_id,
+        is_correct=body.is_correct,
+        comment=body.comment,
+    )
+    return MapPinVerificationResultResponse(**result)
+
+
+@router.get(
+    "/pins/{pin_id}/comments",
+    response_model=MapPinCommentListResponse,
+    summary="Get Map Pin Comments & Verifications",
+    description="Retrieve paginated list of user comments and verifications for a specific map pin.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_map_pin_comments(
+    request: Request,
+    pin_id: str,
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(20, ge=1, le=100, description="Page size"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await map_service.get_pin_comments(
+        db=db,
+        user=current_user,
+        pin_id=pin_id,
+        page=page,
+        size=size,
+    )
+    return MapPinCommentListResponse(**result)
 
 
 @router.get(

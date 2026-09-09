@@ -84,7 +84,7 @@ async def get_trending_hashtags(
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def create_post(
     request: Request,
-    title: str = Form(..., description="Post title/caption"),
+    title: Optional[str] = Form(None, description="Optional post title/caption"),
     city: Optional[str] = Form(None, description="Optional city name"),
     hashtags: Optional[str] = Form(None, description="Optional hashtags (e.g. '#travel, #reels' or comma-separated)"),
     files: Optional[List[UploadFile]] = File(None, description="Optional list of image files (Maximum 5 images)"),

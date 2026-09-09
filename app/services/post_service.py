@@ -123,7 +123,7 @@ class PostService:
         self,
         db: AsyncIOMotorDatabase,
         user: dict,
-        title: str,
+        title: Optional[str] = None,
         files: Optional[List[UploadFile]] = None,
         city: Optional[str] = None,
         hashtags: Optional[Any] = None,
@@ -131,18 +131,20 @@ class PostService:
         user_id_str = str(user["_id"])
         posts_col = db["posts"]
 
-        if not title or not title.strip():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Title is required to create a post.",
-            )
-
         # Validate maximum 5 images
         valid_files = [f for f in (files or []) if f and f.filename]
         if len(valid_files) > 5:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Maximum 5 images allowed per post.",
+            )
+
+        clean_title = title.strip() if (title and title.strip()) else None
+
+        if not clean_title and not valid_files:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A post must contain either a caption/title or at least one image.",
             )
 
         # Process and upload images to AWS S3
@@ -170,7 +172,7 @@ class PostService:
         new_post = PostModel(
             user_id=user_id_str,
             author=PostAuthorSummary(**author_summary) if author_summary else None,
-            title=title.strip(),
+            title=clean_title,
             images=image_urls,
             city=city.strip() if city else None,
             hashtags=parsed_tags,

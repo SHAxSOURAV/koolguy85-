@@ -8,7 +8,7 @@ class PostResponse(BaseModel):
     id: str
     user_id: str
     author: Optional[PostAuthorSummary] = None
-    title: str
+    title: Optional[str] = None
     images: List[str] = Field(default_factory=list)
     city: Optional[str] = None
     hashtags: List[str] = Field(default_factory=list)
@@ -143,7 +143,7 @@ class SharePostResponse(BaseModel):
     post_id: str
     share_url: str
     shares_count: int = Field(default=0, ge=0)
-    title: str
+    title: Optional[str] = None
     message: str
     already_shared: bool = False
 

@@ -27,6 +27,10 @@ def haversine_distance_miles(lat1: float, lon1: float, lat2: float, lon2: float)
     return EARTH_RADIUS_MILES * c
 
 
+# In-memory recent alerts suppression cache: "user_id:pin_id" -> timestamp
+_RECENT_USER_PIN_ALERTS: Dict[str, datetime] = {}
+
+
 class ProximityService:
     """
     Modular Geospatial Proximity & User GPS Tracking Engine:
@@ -57,6 +61,7 @@ class ProximityService:
     ) -> Dict[str, Any]:
         """
         Records or updates an angler's latest GPS position in MongoDB with 2dsphere indexing.
+        Also scans for any active pins within a quarter-mile radius and alerts the user if entering.
         """
         await self.ensure_location_indexes(db)
 
@@ -86,6 +91,17 @@ class ProximityService:
             upsert=True,
         )
 
+        # Scan for existing active pins within quarter-mile radius that this moving user just approached
+        try:
+            await self.check_and_alert_nearby_pins_for_user(
+                db=db,
+                user_id=str(user_id),
+                latitude=lat_clean,
+                longitude=lng_clean,
+            )
+        except Exception as scan_err:
+            logger.warning(f"Error scanning nearby pins for user {user_id}: {scan_err}")
+
         return {
             "user_id": str(user_id),
             "latitude": lat_clean,
@@ -96,6 +112,124 @@ class ProximityService:
             "updated_at": now,
             "message": "Location updated successfully.",
         }
+
+    async def check_and_alert_nearby_pins_for_user(
+        self,
+        db: AsyncIOMotorDatabase,
+        user_id: str,
+        latitude: float,
+        longitude: float,
+        radius_meters: float = QUARTER_MILE_METERS,
+    ) -> int:
+        """
+        When a user updates their GPS position, finds all active community pins within quarter-mile (402.3m).
+        If the user has not been alerted for that pin in the last 15 minutes, dispatches:
+        1. WebSocket 'hazard_proximity_alert' frame if connected.
+        2. Push Notification via OneSignal/FCM if in background/offline.
+        """
+        pins_col = db["community_map_pins"]
+        now = datetime.now(timezone.utc)
+
+        # Purge stale suppression cache entries older than 1 hour
+        cutoff_cleanup = now - timedelta(hours=1)
+        for k in list(_RECENT_USER_PIN_ALERTS.keys()):
+            if _RECENT_USER_PIN_ALERTS[k] < cutoff_cleanup:
+                _RECENT_USER_PIN_ALERTS.pop(k, None)
+
+        # Geospatial query for active pins within quarter-mile
+        query = {
+            "location": {
+                "$nearSphere": {
+                    "$geometry": {
+                        "type": "Point",
+                        "coordinates": [longitude, latitude],
+                    },
+                    "$maxDistance": radius_meters,
+                }
+            },
+            "expires_at": {"$gt": now},
+            "user_id": {"$ne": str(user_id)},
+        }
+
+        cursor = pins_col.find(query).limit(10)
+        alerts_sent = 0
+
+        from app.core.websocket import ws_manager
+        from app.services.notification_service import notification_service
+
+        is_online = ws_manager.is_user_connected(str(user_id))
+
+        async for pin in cursor:
+            pin_id = str(pin["_id"])
+            alert_key = f"{user_id}:{pin_id}"
+
+            # 15-minute suppression window to prevent alert spamming on every GPS tick
+            last_alerted = _RECENT_USER_PIN_ALERTS.get(alert_key)
+            if last_alerted and (now - last_alerted) < timedelta(minutes=15):
+                continue
+
+            pin_lat = pin.get("latitude")
+            pin_lng = pin.get("longitude")
+            if pin_lat is None or pin_lng is None:
+                continue
+
+            dist_miles = haversine_distance_miles(latitude, longitude, pin_lat, pin_lng)
+            dist_meters = dist_miles * 1609.344
+
+            if dist_miles > (QUARTER_MILE_MILES + 0.01):
+                continue
+
+            _RECENT_USER_PIN_ALERTS[alert_key] = now
+
+            category = str(pin.get("category") or "hazard")
+            category_label = category.replace("_", " ").title()
+            alert_title = f"⚠️ {category_label} Alert Ahead!"
+            pin_title = pin.get("title") or "Report"
+
+            formatted_pin = {
+                "id": pin_id,
+                "user_id": str(pin.get("user_id")),
+                "title": pin_title,
+                "category": category,
+                "description": pin.get("description"),
+                "latitude": pin_lat,
+                "longitude": pin_lng,
+                "address": pin.get("address"),
+                "expires_at": pin.get("expires_at").isoformat() if hasattr(pin.get("expires_at"), "isoformat") else str(pin.get("expires_at")),
+                "is_my_pin": False,
+                "created_at": pin.get("created_at").isoformat() if hasattr(pin.get("created_at"), "isoformat") else str(pin.get("created_at")),
+            }
+
+            # 1. Real-time WebSocket delivery
+            if is_online:
+                alert_frame = {
+                    "event": "hazard_proximity_alert",
+                    "distance_miles": round(dist_miles, 2),
+                    "distance_meters": round(dist_meters, 0),
+                    "pin": formatted_pin,
+                }
+                await ws_manager.send_personal_message(alert_frame, str(user_id))
+                alerts_sent += 1
+
+            # 2. Push Notification fallback / companion
+            try:
+                dist_str = f"{round(dist_miles, 2)} mi" if dist_miles >= 0.1 else f"{int(round(dist_meters, 0))}m"
+                msg_body = f"Caution: '{pin_title}' is {dist_str} ahead of your current location."
+                await notification_service.create_and_send_notification(
+                    db=db,
+                    recipient_user_id=str(user_id),
+                    notification_type="SYSTEM",
+                    title=alert_title,
+                    message=msg_body,
+                    target_id=pin_id,
+                    sender_id=str(pin.get("user_id")),
+                )
+                if not is_online:
+                    alerts_sent += 1
+            except Exception as notify_err:
+                logger.warning(f"Push notification error for user {user_id}: {notify_err}")
+
+        return alerts_sent
 
     async def get_user_location(self, db: AsyncIOMotorDatabase, user_id: str) -> Optional[Dict[str, Any]]:
         """Retrieves last known GPS coordinate for a user."""
