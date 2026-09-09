@@ -5,6 +5,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -27,9 +30,9 @@ jobs:
             # 1. Navigate to project directory
             cd /home/ubuntu/koolguy85 || cd /home/ubuntu/backend
 
-            # 2. Pull latest code from GitHub
-            git fetch origin main
-            git reset --hard origin/main
+            # 2. Pull latest code from GitHub using GitHub Token
+            git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/koolguy85-.git main
+            git reset --hard FETCH_HEAD
 
             # 3. Build and restart Docker container with zero downtime
             sudo docker compose up -d --build --remove-orphans
