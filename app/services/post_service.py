@@ -219,8 +219,11 @@ class PostService:
             page = max(1, page)
             skip = (page - 1) * size
 
+        blocked_ids_all: List[Any] = []
         if current_user_id:
             blocked_ids = await community_service.get_blocked_user_ids(db, current_user_id)
+            if blocked_ids:
+                blocked_ids_all = list(blocked_ids) + [ObjectId(b) for b in blocked_ids if ObjectId.is_valid(b)]
 
         # Handle feed_type: 'following' vs 'community'
         if feed_type == "following":
@@ -230,17 +233,22 @@ class PostService:
             cursor = follows_col.find({"follower_id": current_user_id})
             following_ids = [doc["following_id"] async for doc in cursor]
 
-            allowed_following_ids = [uid for uid in following_ids if uid not in blocked_ids]
+            allowed_following_ids = [
+                uid for uid in following_ids
+                if uid not in blocked_ids and (not ObjectId.is_valid(uid) or ObjectId(uid) not in blocked_ids_all)
+            ]
             if not allowed_following_ids:
                 return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
 
-            query["user_id"] = {"$in": allowed_following_ids}
+            allowed_following_all = list(allowed_following_ids) + [ObjectId(uid) for uid in allowed_following_ids if ObjectId.is_valid(uid)]
+            query["user_id"] = {"$in": allowed_following_all}
             # In following feed, only show non-hidden posts
             query["is_hidden"] = {"$ne": True}
         else:
-            # 'community' feed: exclude posts from blocked users
-            if blocked_ids:
-                query["user_id"] = {"$nin": blocked_ids}
+            # 'community' feed: exclude posts from blocked users across user_id and author.user_id
+            if blocked_ids_all:
+                query["user_id"] = {"$nin": blocked_ids_all}
+                query["author.user_id"] = {"$nin": blocked_ids_all}
 
             # Hidden posts rule: ONLY author who posted can see it in their feed
             if not user_id:
@@ -262,7 +270,7 @@ class PostService:
         # Specific user_id filter if provided (e.g. Profile posts)
         if user_id:
             uid = user_id.strip()
-            if current_user_id and uid in blocked_ids:
+            if current_user_id and (uid in blocked_ids or (ObjectId.is_valid(uid) and ObjectId(uid) in blocked_ids_all)):
                 return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
             if feed_type == "following" and "user_id" in query and isinstance(query["user_id"], dict) and "$in" in query["user_id"]:
                 if uid not in query["user_id"]["$in"]:
@@ -565,7 +573,115 @@ class PostService:
 
         return format_post_doc(existing_post)
 
+    async def patch_post(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        post_id: str,
+        title: Optional[str] = None,
+        city: Optional[str] = None,
+        hashtags: Optional[Any] = None,
+        images: Optional[List[str]] = None,
+        files: Optional[List[UploadFile]] = None,
+        is_pinned: Optional[bool] = None,
+        is_archived: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        posts_col = db["posts"]
+
+        try:
+            obj_id = ObjectId(post_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid post ID format.",
+            )
+
+        existing_post = await posts_col.find_one({"_id": obj_id})
+        if not existing_post:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Post not found.",
+            )
+
+        # Check authorization (only author or admin can update post)
+        if existing_post.get("user_id") != user_id_str and user.get("role") != "Admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not authorized to update this post.",
+            )
+
+        update_fields: Dict[str, Any] = {"updated_at": datetime.now(timezone.utc)}
+
+        # Image management:
+        # If 'images' is explicitly provided, it specifies the retained/reordered existing images.
+        # Otherwise, existing images are preserved.
+        current_images = list(existing_post.get("images") or [])
+        retained_images = current_images if images is None else list(images)
+
+        valid_files = [f for f in (files or []) if f and f.filename]
+        if len(retained_images) + len(valid_files) > 5:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Maximum 5 images allowed per post. Current retained ({len(retained_images)}) + new ({len(valid_files)}) exceeds 5.",
+            )
+
+        new_image_urls: List[str] = []
+        if valid_files:
+            for file in valid_files:
+                try:
+                    file_bytes = await file.read()
+                    processed_bytes = resize_image_width_1080(file_bytes, target_width=1080)
+                    filename = file.filename or "post_img.jpg"
+                    object_name = f"posts/{user_id_str}_{uuid.uuid4().hex[:8]}_{filename}"
+                    content_type = file.content_type or "image/jpeg"
+                    s3_url = s3_service.upload_file(file_bytes=processed_bytes, object_name=object_name, content_type=content_type)
+                    new_image_urls.append(s3_url)
+                except HTTPException:
+                    raise
+                except Exception as e:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail=f"Failed to process and upload image '{file.filename}': {str(e)}",
+                    )
+
+        final_images = retained_images + new_image_urls
+        if images is not None or valid_files:
+            update_fields["images"] = final_images
+
+        # Title management
+        final_title = existing_post.get("title")
+        if title is not None:
+            clean_title = title.strip() if title.strip() else None
+            update_fields["title"] = clean_title
+            final_title = clean_title
+
+        # Validate that post contains either a title/caption or at least one image
+        if not final_title and not final_images:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A post must contain either a caption/title or at least one image.",
+            )
+
+        if city is not None:
+            update_fields["city"] = city.strip() if city.strip() else None
+
+        if hashtags is not None:
+            update_fields["hashtags"] = parse_hashtags(hashtags)
+
+        if is_pinned is not None:
+            update_fields["is_pinned"] = bool(is_pinned)
+
+        if is_archived is not None:
+            update_fields["is_archived"] = bool(is_archived)
+
+        await posts_col.update_one({"_id": obj_id}, {"$set": update_fields})
+        existing_post.update(update_fields)
+
+        return format_post_doc(existing_post)
+
     async def delete_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str) -> Dict[str, str]:
+        from urllib.parse import urlparse
         user_id_str = str(user["_id"])
         posts_col = db["posts"]
 
@@ -591,13 +707,48 @@ class PostService:
                 detail="You are not authorized to delete this post.",
             )
 
+        target_ids = [post_id, obj_id, str(obj_id)]
+
+        # 1. Collect all comment IDs belonging to this post
+        comments_cursor = db["post_comments"].find({"post_id": {"$in": target_ids}}, {"_id": 1})
+        comment_ids_list = [str(c["_id"]) async for c in comments_cursor]
+
+        # 2. Delete all notifications associated with this post and its comments
+        notif_query: Dict[str, Any] = {
+            "$or": [
+                {"target_id": {"$in": target_ids}},
+            ]
+        }
+        if comment_ids_list:
+            notif_query["$or"].extend([
+                {"comment_id": {"$in": comment_ids_list}},
+                {"target_id": {"$in": comment_ids_list}},
+            ])
+        try:
+            await db["user_notifications"].delete_many(notif_query)
+        except Exception:
+            pass
+
+        # 3. Delete uploaded images from AWS S3
+        post_images = existing_post.get("images") or []
+        for img_url in post_images:
+            if img_url and isinstance(img_url, str):
+                try:
+                    parsed_path = urlparse(img_url).path.lstrip("/")
+                    if parsed_path:
+                        s3_service.delete_file(parsed_path)
+                except Exception:
+                    pass
+
+        # 4. Cascade delete all sub-resources
         await posts_col.delete_one({"_id": obj_id})
-        await db["post_likes"].delete_many({"post_id": post_id})
-        await db["post_comments"].delete_many({"post_id": post_id})
-        await db["saved_posts"].delete_many({"post_id": post_id})
-        await db["post_shares"].delete_many({"post_id": post_id})
-        await db["user_hidden_posts"].delete_many({"post_id": post_id})
-        await db["post_reports"].delete_many({"post_id": post_id})
+        await db["post_likes"].delete_many({"post_id": {"$in": target_ids}})
+        await db["post_comments"].delete_many({"post_id": {"$in": target_ids}})
+        await db["saved_posts"].delete_many({"post_id": {"$in": target_ids}})
+        await db["post_shares"].delete_many({"post_id": {"$in": target_ids}})
+        await db["user_hidden_posts"].delete_many({"post_id": {"$in": target_ids}})
+        await db["post_reports"].delete_many({"post_id": {"$in": target_ids}})
+
         return {"message": "Post deleted successfully."}
 
     async def get_trending_hashtags(self, db: AsyncIOMotorDatabase, limit: int = 10) -> Dict[str, Any]:

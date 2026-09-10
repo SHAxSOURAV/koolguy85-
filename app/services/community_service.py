@@ -284,12 +284,21 @@ class CommunityService:
         self,
         db: AsyncIOMotorDatabase,
         post_id: str,
+        current_user: Optional[dict] = None,
         page: int = 1,
         size: int = 20,
         offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         comments_col = db["post_comments"]
-        query = {"post_id": post_id, "parent_comment_id": {"$in": [None, ""]}}
+        query: Dict[str, Any] = {"post_id": post_id, "parent_comment_id": {"$in": [None, ""]}}
+
+        blocked_all: List[Any] = []
+        if current_user:
+            current_user_id = str(current_user["_id"])
+            blocked_ids = await self.get_blocked_user_ids(db, current_user_id)
+            if blocked_ids:
+                blocked_all = blocked_ids + [ObjectId(b) for b in blocked_ids if ObjectId.is_valid(b)]
+                query["user_id"] = {"$nin": blocked_all}
 
         total = await comments_col.count_documents(query)
 
@@ -305,7 +314,10 @@ class CommunityService:
         async for doc in cursor:
             formatted = format_doc(doc)
             comment_id_str = formatted["id"]
-            formatted["replies_count"] = await comments_col.count_documents({"parent_comment_id": comment_id_str})
+            reply_query: Dict[str, Any] = {"parent_comment_id": comment_id_str}
+            if blocked_all:
+                reply_query["user_id"] = {"$nin": blocked_all}
+            formatted["replies_count"] = await comments_col.count_documents(reply_query)
             items.append(formatted)
 
         has_more = (skip + len(items)) < total
@@ -323,6 +335,7 @@ class CommunityService:
         db: AsyncIOMotorDatabase,
         post_id: str,
         comment_id: str,
+        current_user: Optional[dict] = None,
         page: int = 1,
         size: int = 20,
         offset: Optional[int] = None,
@@ -344,7 +357,16 @@ class CommunityService:
                 detail="Parent comment not found.",
             )
 
-        query = {"post_id": post_id, "parent_comment_id": comment_id}
+        query: Dict[str, Any] = {"post_id": post_id, "parent_comment_id": comment_id}
+
+        blocked_all: List[Any] = []
+        if current_user:
+            current_user_id = str(current_user["_id"])
+            blocked_ids = await self.get_blocked_user_ids(db, current_user_id)
+            if blocked_ids:
+                blocked_all = blocked_ids + [ObjectId(b) for b in blocked_ids if ObjectId.is_valid(b)]
+                query["user_id"] = {"$nin": blocked_all}
+
         total = await comments_col.count_documents(query)
 
         if offset is not None:
@@ -359,7 +381,10 @@ class CommunityService:
         async for doc in cursor:
             formatted = format_doc(doc)
             child_id_str = formatted["id"]
-            formatted["replies_count"] = await comments_col.count_documents({"parent_comment_id": child_id_str})
+            sub_reply_query: Dict[str, Any] = {"parent_comment_id": child_id_str}
+            if blocked_all:
+                sub_reply_query["user_id"] = {"$nin": blocked_all}
+            formatted["replies_count"] = await comments_col.count_documents(sub_reply_query)
             items.append(formatted)
 
         has_more = (skip + len(items)) < total
@@ -418,23 +443,45 @@ class CommunityService:
                 detail="You are not authorized to delete this comment.",
             )
 
-        await comments_col.delete_one({"_id": obj_id})
-        # Delete any child replies if this was a parent comment
-        await comments_col.delete_many({"parent_comment_id": comment_id})
+        parent_c_id = comment.get("parent_comment_id")
 
+        # Recursively collect all child and descendant comment IDs
+        all_comment_ids_to_delete = [comment_id]
+        frontier = [comment_id]
+        while frontier:
+            children_cursor = comments_col.find({"parent_comment_id": {"$in": frontier}}, {"_id": 1})
+            child_ids = [str(c["_id"]) async for c in children_cursor]
+            frontier = child_ids
+            all_comment_ids_to_delete.extend(child_ids)
+
+        all_obj_ids = [ObjectId(cid) for cid in all_comment_ids_to_delete if ObjectId.is_valid(cid)]
+        await comments_col.delete_many({"_id": {"$in": all_obj_ids}})
+        await comments_col.delete_many({"parent_comment_id": {"$in": all_comment_ids_to_delete}})
+
+        # Clean up notifications associated with deleted comment(s)
+        try:
+            await db["user_notifications"].delete_many({
+                "$or": [
+                    {"comment_id": {"$in": all_comment_ids_to_delete}},
+                    {"target_id": {"$in": all_comment_ids_to_delete}},
+                ]
+            })
+        except Exception:
+            pass
+
+        # If deleted comment was a reply, accurately recount parent comment's replies_count
+        if parent_c_id and parent_c_id not in all_comment_ids_to_delete:
+            try:
+                total_replies = await comments_col.count_documents({"parent_comment_id": parent_c_id})
+                await comments_col.update_one({"_id": ObjectId(parent_c_id)}, {"$set": {"replies_count": total_replies}})
+            except Exception:
+                pass
+
+        # Accurately recount total comments on the post
         if post_id:
             try:
                 total_comments = await comments_col.count_documents({"post_id": post_id})
                 await posts_col.update_one({"_id": ObjectId(post_id)}, {"$set": {"comments_count": total_comments}})
-            except Exception:
-                pass
-
-        # Recount parent comment's replies_count if this was a reply
-        parent_c_id = comment.get("parent_comment_id")
-        if parent_c_id:
-            try:
-                total_replies = await comments_col.count_documents({"parent_comment_id": parent_c_id})
-                await comments_col.update_one({"_id": ObjectId(parent_c_id)}, {"$set": {"replies_count": total_replies}})
             except Exception:
                 pass
 

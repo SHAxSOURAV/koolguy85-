@@ -5,7 +5,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.rate_limiter import limiter
-from app.api.v1.endpoints.auth import get_current_user
+from app.api.v1.endpoints.auth import get_current_user, get_optional_current_user
 from app.schemas.auth import MessageResponse
 from app.schemas.community import (
     CommentCreateRequest,
@@ -15,7 +15,14 @@ from app.schemas.community import (
     PostReactionsDetailResponse,
     SavePostResponse,
 )
-from app.schemas.post import HashtagListResponse, PostHideToggleResponse, PostListResponse, PostResponse, SharePostResponse
+from app.schemas.post import (
+    HashtagListResponse,
+    PostHideToggleResponse,
+    PostListResponse,
+    PostPatchRequest,
+    PostResponse,
+    SharePostResponse,
+)
 from app.services.community_service import community_service
 from app.services.post_hide_service import post_hide_service
 from app.services.post_service import post_service
@@ -416,11 +423,13 @@ async def get_post_comments(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    current_user: Optional[dict] = Depends(get_optional_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     result = await community_service.get_post_comments(
         db=db,
         post_id=post_id,
+        current_user=current_user,
         page=page,
         size=size,
         offset=offset,
@@ -442,12 +451,14 @@ async def get_child_comments(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    current_user: Optional[dict] = Depends(get_optional_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     result = await community_service.get_child_comments(
         db=db,
         post_id=post_id,
         comment_id=comment_id,
+        current_user=current_user,
         page=page,
         size=size,
         offset=offset,
@@ -515,6 +526,38 @@ async def update_post(
         city=city,
         hashtags=hashtags,
         files=files,
+    )
+    return PostResponse(**result)
+
+
+@router.patch(
+    "/{post_id}",
+    response_model=PostResponse,
+    summary="Partially Update Community Post",
+    tags=["User Profile Flow"],
+    description=(
+        "Partially update an existing post caption/title, city, hashtags, retained images, pinned status, or archived status (Author only). "
+        "Accepts a JSON payload (`PostPatchRequest`)."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def patch_post(
+    request: Request,
+    post_id: str,
+    payload: PostPatchRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await post_service.patch_post(
+        db=db,
+        user=current_user,
+        post_id=post_id,
+        title=payload.title,
+        city=payload.city,
+        hashtags=payload.hashtags,
+        images=payload.images,
+        is_pinned=payload.is_pinned,
+        is_archived=payload.is_archived,
     )
     return PostResponse(**result)
 

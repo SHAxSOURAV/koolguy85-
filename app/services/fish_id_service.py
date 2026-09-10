@@ -205,6 +205,24 @@ def build_water_regulation_card(rules: dict, jurisdiction_type: str = "Local Wat
     }
 
 
+def ensure_utc_datetime(dt: Any) -> Optional[datetime]:
+    if not dt:
+        return None
+    if isinstance(dt, datetime):
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    if isinstance(dt, str):
+        try:
+            parsed = datetime.fromisoformat(dt.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                return parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc)
+        except Exception:
+            pass
+    return None
+
+
 def format_fish_scan_summary_doc(doc: dict) -> dict:
     scan_id = str(doc.get("_id", doc.get("id", "")))
     conf = float(doc.get("confidence_score", 0.96))
@@ -228,7 +246,7 @@ def format_fish_scan_summary_doc(doc: dict) -> dict:
         "is_restricted": is_restr_overall,
         "is_restricted_local": is_restr_local,
         "is_restricted_federal": is_restr_fed,
-        "scanned_at": doc.get("scanned_at"),
+        "scanned_at": ensure_utc_datetime(doc.get("scanned_at")),
     }
 
 
@@ -260,7 +278,7 @@ def format_fish_scan_doc(doc: dict) -> dict:
         "state_rules": state_r,
         "federal_rules": fed_r,
         "disclaimer": "Regulations Displayed Are For Guidance Only. Always Check The Latest Local And Federal Rules Before Fishing.",
-        "scanned_at": doc.get("scanned_at"),
+        "scanned_at": ensure_utc_datetime(doc.get("scanned_at")),
     }
 
 

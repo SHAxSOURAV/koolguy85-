@@ -249,42 +249,7 @@ class UserProfileFlowService:
         }
 
     async def delete_user_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str) -> Dict[str, str]:
-        user_id_str = str(user["_id"])
-        is_admin = user.get("role") == "admin"
-        posts_col = db["posts"]
-        likes_col = db["post_likes"]
-        comments_col = db["post_comments"]
-
-        try:
-            obj_id = ObjectId(post_id)
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid post ID format.",
-            )
-
-        existing = await posts_col.find_one({"_id": obj_id})
-        if not existing:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Post not found.",
-            )
-
-        if not is_admin and existing.get("user_id") != user_id_str:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You can only delete your own posts.",
-            )
-
-        await posts_col.delete_one({"_id": obj_id})
-        await likes_col.delete_many({"post_id": post_id})
-        await comments_col.delete_many({"post_id": post_id})
-        await db["saved_posts"].delete_many({"post_id": post_id})
-        await db["post_shares"].delete_many({"post_id": post_id})
-        await db["user_hidden_posts"].delete_many({"post_id": post_id})
-        await db["post_reports"].delete_many({"post_id": post_id})
-
-        return {"message": "Post deleted successfully."}
+        return await post_service.delete_post(db=db, user=user, post_id=post_id)
 
 
 user_profile_flow_service = UserProfileFlowService()

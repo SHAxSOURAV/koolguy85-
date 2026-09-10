@@ -40,5 +40,22 @@ class S3Service:
             logger.error(f"S3 upload error: {e}")
             raise Exception(f"Failed to upload file to S3: {str(e)}")
 
+    def delete_file(self, object_name: str) -> bool:
+        """Delete an object from the configured S3 bucket."""
+        client = self.get_client()
+        if not client:
+            return False
+        try:
+            client.delete_object(
+                Bucket=settings.AWS_S3_BUCKET_NAME,
+                Key=object_name,
+            )
+            logger.info(f"File deleted from S3: {object_name}")
+            return True
+        except (BotoCoreError, ClientError) as e:
+            logger.error(f"S3 delete error for {object_name}: {e}")
+            return False
+
 
 s3_service = S3Service()
+

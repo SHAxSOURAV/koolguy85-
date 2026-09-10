@@ -12,7 +12,7 @@ db_instance = Database()
 
 async def connect_to_mongo():
     logger.info(f"Connecting to MongoDB database '{settings.MONGO_DB_NAME}'...")
-    db_instance.client = AsyncIOMotorClient(settings.MONGO_URL)
+    db_instance.client = AsyncIOMotorClient(settings.MONGO_URL, tz_aware=True)
     db_instance.db = db_instance.client[settings.MONGO_DB_NAME]
 
     # Create unique indexes
@@ -33,6 +33,6 @@ async def close_mongo_connection():
 def get_db() -> AsyncIOMotorDatabase:
     if db_instance.db is None:
         # Fallback synchronous client setup if needed
-        client = AsyncIOMotorClient(settings.MONGO_URL)
+        client = AsyncIOMotorClient(settings.MONGO_URL, tz_aware=True)
         return client[settings.MONGO_DB_NAME]
     return db_instance.db

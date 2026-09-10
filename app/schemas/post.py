@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 from app.models.post import PostAuthorSummary
 
@@ -174,3 +174,28 @@ class PostHideToggleResponse(BaseModel):
             }
         }
     )
+
+
+class PostPatchRequest(BaseModel):
+    title: Optional[str] = Field(None, description="Optional updated post title/caption")
+    city: Optional[str] = Field(None, description="Optional updated city name")
+    hashtags: Optional[Any] = Field(None, description="Optional updated hashtags (list of strings or comma-separated string)")
+    images: Optional[List[str]] = Field(None, description="Optional list of existing image URLs to retain or reorder")
+    is_pinned: Optional[bool] = Field(None, description="Optional pin/unpin status on user profile")
+    is_archived: Optional[bool] = Field(None, description="Optional archive/unarchive status")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "title": "Updated post title/caption",
+                "city": "Miami, FL",
+                "hashtags": ["#fishing", "#bass"],
+                "images": [
+                    "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/posts/64f8a9e102f4a56c7d8e9f01_img1.jpg"
+                ],
+                "is_pinned": False,
+                "is_archived": False
+            }
+        }
+    )
+
