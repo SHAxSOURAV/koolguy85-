@@ -13,6 +13,16 @@ export interface WarningToasterProps {
   confirmText?: string;
   cancelText?: string;
   loading?: boolean;
+  /** Renders an optional free-text reason captured alongside the confirmation. */
+  withReason?: boolean;
+  reasonValue?: string;
+  onReasonChange?: (value: string) => void;
+  reasonLabel?: string;
+  reasonPlaceholder?: string;
+  /** Blocks confirming until a reason is typed. */
+  reasonRequired?: boolean;
+  /** Extra controls rendered above the reason field (e.g. a duration picker). */
+  children?: React.ReactNode;
 }
 
 export default function WarningToaster({
@@ -24,7 +34,16 @@ export default function WarningToaster({
   confirmText = "Confirm",
   cancelText = "Cancel",
   loading = false,
+  withReason = false,
+  reasonValue = "",
+  onReasonChange,
+  reasonLabel = "Reason",
+  reasonPlaceholder = "Add a short reason (optional)",
+  reasonRequired = false,
+  children,
 }: WarningToasterProps) {
+  const isConfirmDisabled = withReason && reasonRequired && !reasonValue.trim();
+
   return (
     <Modal
       open={isOpen}
@@ -51,6 +70,23 @@ export default function WarningToaster({
           {message}
         </p>
 
+        {children}
+
+        {withReason && (
+          <div className="mb-5 text-left">
+            <label className="mb-2 block text-xs font-semibold text-slate-300">
+              {reasonLabel}
+            </label>
+            <textarea
+              value={reasonValue}
+              onChange={(event) => onReasonChange?.(event.target.value)}
+              placeholder={reasonPlaceholder}
+              rows={3}
+              className="w-full resize-none rounded-xl border border-[#0a3452] bg-[#021424] px-4 py-3 text-xs text-white placeholder-slate-500 outline-none focus:border-primary-lime"
+            />
+          </div>
+        )}
+
         <div className="flex items-center gap-3">
           <CustomButton
             title={cancelText}
@@ -64,6 +100,7 @@ export default function WarningToaster({
             function={onConfirm}
             variant="primary"
             loading={loading}
+            disabled={isConfirmDisabled}
             fullWidth
             className="!py-3 !rounded-xl font-bold"
           />

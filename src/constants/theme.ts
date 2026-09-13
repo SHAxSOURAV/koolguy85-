@@ -43,5 +43,12 @@ export const darkThemeConfig: ThemeConfig = {
       colorBgContainer: "#041c2e",
       colorBorder: "#082842",
     },
+    Tooltip: {
+      // Antd paints tooltips light by default; these two alias tokens are what
+      // the arrow and the bubble both read from, so overriding here covers
+      // every Tooltip in the app at once.
+      colorBgSpotlight: "#041c2e",
+      colorTextLightSolid: "#e2e8f0",
+    },
   },
 };

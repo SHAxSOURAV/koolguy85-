@@ -11,6 +11,8 @@ interface UserDetailsCardProps {
   joinedOn: string;
   verificationStatus: "Verified" | "Unverified";
   status: UserStatus;
+  /** Shown only when the account is blocked or hidden with a recorded reason. */
+  note?: string | null;
 }
 
 export default function UserDetailsCard({
@@ -22,6 +24,7 @@ export default function UserDetailsCard({
   joinedOn,
   verificationStatus,
   status,
+  note,
 }: UserDetailsCardProps) {
   return (
     <div className="bg-dark-card border border-dark-borderLight rounded-2xl overflow-hidden shadow-none mb-6 ">
@@ -72,6 +75,12 @@ export default function UserDetailsCard({
             <StatusBadge status={status} />
           </div>
         </div>
+
+        {note && (
+          <p className="mt-5 rounded-xl border border-[#7a2228] bg-[#3d161a]/40 px-4 py-3 text-xs text-slate-300">
+            {note}
+          </p>
+        )}
       </div>
     </div>
   );

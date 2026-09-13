@@ -2,15 +2,29 @@
 
 import React from "react";
 import Image from "next/image";
-import { Select, Input } from "antd";
-import { SearchIcon } from "@/components/icons/HeaderIcons";
+import { Segmented, Select, Input } from "antd";
 import { useRouter } from "next/navigation";
+import { SearchIcon } from "@/components/icons/HeaderIcons";
+import type { VerificationStatus } from "@/types/verification";
+
+/** "all" is UI-only; the rest are the API's documented status values. */
+export type VerificationStatusFilter = "all" | VerificationStatus;
+
+const STATUS_OPTIONS: { value: VerificationStatusFilter; label: string }[] = [
+  { value: "all", label: "Filter by Status" },
+  { value: "pending_admin_approval", label: "Pending Approval" },
+  { value: "draft", label: "Draft" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+];
 
 interface VerificationFilterHeaderProps {
   searchTerm: string;
   onSearchChange: (term: string) => void;
-  statusFilter: string;
-  onStatusFilterChange: (status: string) => void;
+  statusFilter: VerificationStatusFilter;
+  onStatusFilterChange: (status: VerificationStatusFilter) => void;
+  showHidden: boolean;
+  onShowHiddenChange: (showHidden: boolean) => void;
 }
 
 export default function VerificationFilterHeader({
@@ -18,6 +32,8 @@ export default function VerificationFilterHeader({
   onSearchChange,
   statusFilter,
   onStatusFilterChange,
+  showHidden,
+  onShowHiddenChange,
 }: VerificationFilterHeaderProps) {
   const router = useRouter();
 
@@ -33,25 +49,29 @@ export default function VerificationFilterHeader({
         <span>Verification</span>
       </button>
 
-      <div className="flex items-center gap-3">
-        <Select
-          value={statusFilter}
-          onChange={onStatusFilterChange}
-          className="w-44 !h-10 !bg-[#021424] !border-[#0a3452] !rounded-full text-xs"
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          value={showHidden ? "hidden" : "active"}
+          onChange={(value) => onShowHiddenChange(value === "hidden")}
           options={[
-            { value: "all", label: "Filter by Status" },
-            { value: "Approved", label: "Approved" },
-            { value: "Rejected", label: "Rejected" },
-            { value: "Pending", label: "Pending" },
-            { value: "Active", label: "Active" },
+            { value: "active", label: "Review Queue" },
+            { value: "hidden", label: "Hidden" },
           ]}
         />
 
+        <Select<VerificationStatusFilter>
+          value={statusFilter}
+          onChange={onStatusFilterChange}
+          className="w-44 !h-10 !bg-[#021424] !border-[#0a3452] !rounded-full text-xs"
+          options={STATUS_OPTIONS}
+        />
+
         <Input
-          placeholder="Search By Name"
+          placeholder="Search this page"
           prefix={<SearchIcon className="w-4 h-4 text-slate-400 mr-2 shrink-0" />}
           value={searchTerm}
           onChange={(e) => onSearchChange(e.target.value)}
+          allowClear
           className="w-56 !h-10 !bg-[#021424] !border-[#0a3452] !text-white !rounded-full px-4 placeholder:!text-slate-500 text-xs flex items-center"
         />
       </div>

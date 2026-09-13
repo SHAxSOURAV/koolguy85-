@@ -3,14 +3,25 @@
 import React from "react";
 import Image from "next/image";
 import { Select, Input } from "antd";
-import { SearchIcon } from "@/components/icons/HeaderIcons";
 import { useRouter } from "next/navigation";
+import { SearchIcon } from "@/components/icons/HeaderIcons";
+
+/** "all" is the UI-only default; the rest map onto the API's status_filter values. */
+export type UsersStatusFilter = "all" | "active" | "blocked" | "hidden" | "unverified";
+
+const STATUS_OPTIONS: { value: UsersStatusFilter; label: string }[] = [
+  { value: "all", label: "Filter by Status" },
+  { value: "active", label: "Active Users" },
+  { value: "blocked", label: "Blocked Users" },
+  { value: "unverified", label: "Unverified Users" },
+  { value: "hidden", label: "Hidden Users" },
+];
 
 interface UsersFilterHeaderProps {
   searchTerm: string;
   onSearchChange: (term: string) => void;
-  statusFilter: string;
-  onStatusFilterChange: (status: string) => void;
+  statusFilter: UsersStatusFilter;
+  onStatusFilterChange: (status: UsersStatusFilter) => void;
 }
 
 export default function UsersFilterHeader({
@@ -34,22 +45,19 @@ export default function UsersFilterHeader({
       </button>
 
       <div className="flex items-center gap-3">
-        <Select
+        <Select<UsersStatusFilter>
           value={statusFilter}
           onChange={onStatusFilterChange}
           className="w-44 !h-10 !bg-[#021424] !border-[#0a3452] !rounded-full text-xs"
-          options={[
-            { value: "all", label: "Filter by Status" },
-            { value: "Active", label: "Active Users" },
-            { value: "Blocked", label: "Blocked Users" },
-          ]}
+          options={STATUS_OPTIONS}
         />
 
         <Input
-          placeholder="Search By Name"
+          placeholder="Search by name or email"
           prefix={<SearchIcon className="w-4 h-4 text-slate-400 mr-2 shrink-0" />}
           value={searchTerm}
           onChange={(e) => onSearchChange(e.target.value)}
+          allowClear
           className="w-56 !h-10 !bg-[#021424] !border-[#0a3452] !text-white !rounded-full px-4 placeholder:!text-slate-500 text-xs flex items-center"
         />
       </div>

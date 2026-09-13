@@ -1,27 +1,24 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import LogoIcon from "@/components/icons/LogoIcon";
 import SidebarNav from "@/components/layout/SidebarNav";
 import CustomButton from "@/components/common/CustomButton";
 import Image from "next/image";
 import { WarningToaster } from "@/components/toaster";
+import { useLogout } from "@/hooks/useLogout";
 
 interface SidebarProps {
   isCollapsed?: boolean;
 }
 
 export default function Sidebar({ isCollapsed = false }: SidebarProps) {
-  const router = useRouter();
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const { handleLogout, isLoggingOut } = useLogout();
 
-  const handleConfirmLogout = () => {
+  const handleConfirmLogout = async () => {
     setIsLogoutModalOpen(false);
-    document.cookie = "token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-    document.cookie = "accessToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-    document.cookie = "auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-    window.location.href = "/login";
+    await handleLogout();
   };
 
   return (
@@ -44,7 +41,7 @@ export default function Sidebar({ isCollapsed = false }: SidebarProps) {
           variant="danger"
           icon={<Image src="/logout.svg" alt="Logout" width={20} height={20} className="w-5 h-5 shrink-0" />}
           fullWidth
-          className={`py-3 rounded-xl font-bold ${isCollapsed ? '!px-0 justify-center' : ''}`}
+          className={`py-3 rounded-xl font-bold hover:!text-white ${isCollapsed ? '!px-0 justify-center' : ''}`}
         />
       </div>
 
@@ -52,6 +49,7 @@ export default function Sidebar({ isCollapsed = false }: SidebarProps) {
         isOpen={isLogoutModalOpen}
         onClose={() => setIsLogoutModalOpen(false)}
         onConfirm={handleConfirmLogout}
+        loading={isLoggingOut}
         title="Log Out !"
         message="Are you sure you want to log out of the admin dashboard? You will need to log in again to access the system."
       />

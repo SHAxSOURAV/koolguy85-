@@ -6,8 +6,8 @@ import SidebarNav from "@/components/layout/SidebarNav";
 import CustomButton from "@/components/common/CustomButton";
 import { LogoutIcon } from "@/components/icons/NavIcons";
 import { CloseIcon } from "@/components/icons/HeaderIcons";
-import { useRouter } from "next/navigation";
 import { WarningToaster } from "@/components/toaster";
+import { useLogout } from "@/hooks/useLogout";
 
 interface MobileDrawerProps {
   isOpen: boolean;
@@ -15,18 +15,15 @@ interface MobileDrawerProps {
 }
 
 export default function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
-  const router = useRouter();
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const { handleLogout, isLoggingOut } = useLogout();
 
   if (!isOpen && !isLogoutModalOpen) return null;
 
-  const handleConfirmLogout = () => {
+  const handleConfirmLogout = async () => {
     setIsLogoutModalOpen(false);
     onClose();
-    document.cookie = "token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-    document.cookie = "accessToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-    document.cookie = "auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-    window.location.href = "/login";
+    await handleLogout();
   };
 
   return (
@@ -57,7 +54,7 @@ export default function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             variant="danger"
             icon={<LogoutIcon className="w-5 h-5" />}
             fullWidth
-            className="py-3 rounded-xl font-bold"
+            className="py-3 rounded-xl font-bold hover:!text-white"
           />
         </div>
       </div>
@@ -67,6 +64,7 @@ export default function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           isOpen={isLogoutModalOpen}
           onClose={() => setIsLogoutModalOpen(false)}
           onConfirm={handleConfirmLogout}
+          loading={isLoggingOut}
           title="Log Out !"
           message="Are you sure you want to log out of the admin dashboard? You will need to log in again to access the system."
         />

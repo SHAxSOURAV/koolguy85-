@@ -4,9 +4,11 @@ import { UserStatus } from "@/types";
 interface StatusBadgeProps {
   status: UserStatus;
   className?: string;
+  /** Overrides the visible text while keeping `status` as the colour key. */
+  label?: string;
 }
 
-export default function StatusBadge({ status, className = "" }: StatusBadgeProps) {
+export default function StatusBadge({ status, className = "", label }: StatusBadgeProps) {
   const getBadgeStyle = () => {
     switch (status) {
       case "Active":
@@ -26,7 +28,7 @@ export default function StatusBadge({ status, className = "" }: StatusBadgeProps
     <span
       className={`inline-flex items-center justify-center px-3 py-1 text-xs font-semibold rounded-full shadow-none ${getBadgeStyle()} ${className}`}
     >
-      {status}
+      {label ?? status}
     </span>
   );
 }

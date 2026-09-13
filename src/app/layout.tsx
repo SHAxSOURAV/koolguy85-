@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import AntdProvider from "@/providers/AntdProvider";
+import ReduxProvider from "@/providers/ReduxProvider";
 import "antd/dist/reset.css";
 // @ts-ignore: side-effect import for global CSS
 import "./globals.css";
@@ -21,7 +22,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="bg-dark-main text-white font-sans antialiased min-h-screen">
-        <AntdProvider>{children}</AntdProvider>
+        <ReduxProvider>
+          <AntdProvider>{children}</AntdProvider>
+        </ReduxProvider>
       </body>
     </html>
   );

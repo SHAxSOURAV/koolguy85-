@@ -2,7 +2,7 @@
 
 import React from "react";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
-import { ConfigProvider } from "antd";
+import { App, ConfigProvider } from "antd";
 import { darkThemeConfig } from "@/constants/theme";
 
 export default function AntdProvider({
@@ -13,7 +13,7 @@ export default function AntdProvider({
   return (
     <AntdRegistry>
       <ConfigProvider theme={darkThemeConfig}>
-        {children}
+        <App>{children}</App>
       </ConfigProvider>
     </AntdRegistry>
   );

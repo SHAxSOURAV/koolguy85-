@@ -5,6 +5,8 @@ interface UserAvatarProps {
   size?: "sm" | "md" | "lg" | "xl";
   className?: string;
   src?: string;
+  /** Pre-computed badge from the API; falls back to initials derived from `name`. */
+  initials?: string | null;
 }
 
 export default function UserAvatar({
@@ -12,9 +14,12 @@ export default function UserAvatar({
   size = "md",
   className = "",
   src,
+  initials,
 }: UserAvatarProps) {
   const getInitials = (n: string) => {
-    const parts = n.split(" ");
+    if (initials?.trim()) return initials.trim().toUpperCase();
+    const parts = n.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "??";
     if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
     return n.slice(0, 2).toUpperCase();
   };

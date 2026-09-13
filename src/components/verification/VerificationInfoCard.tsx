@@ -1,27 +1,28 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
 import StatusBadge from "@/components/common/StatusBadge";
 import IdPhotoModal from "@/components/verification/IdPhotoModal";
-import { UserStatus } from "@/types";
+import type { VerificationRequest } from "@/types/verification";
+import {
+  formatIdType,
+  verificationStatusLabel,
+  verificationStatusTone,
+} from "@/utils/verification";
 
 interface VerificationInfoCardProps {
-  status?: UserStatus;
-  identificationType?: string;
+  request: VerificationRequest;
 }
 
-export default function VerificationInfoCard({
-  status = "Pending",
-  identificationType = "Roberts Junior",
-}: VerificationInfoCardProps) {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [activeImageSrc, setActiveImageSrc] = useState("/images/nidfront.png");
+/** The three documents the applicant uploads, in review order. */
+const DOCUMENT_SLOTS = [
+  { key: "id_front_url", label: "Upload ID (Front)" },
+  { key: "id_back_url", label: "Upload ID (Back)" },
+  { key: "selfie_url", label: "Selfie" },
+] as const;
 
-  const handleOpenPhoto = (imageSrc: string) => {
-    setActiveImageSrc(imageSrc);
-    setModalOpen(true);
-  };
+export default function VerificationInfoCard({ request }: VerificationInfoCardProps) {
+  const [activeImageSrc, setActiveImageSrc] = useState<string | null>(null);
 
   return (
     <div className="bg-dark-card border border-dark-borderLight rounded-2xl overflow-hidden shadow-none ">
@@ -32,51 +33,65 @@ export default function VerificationInfoCard({
         <div className="grid grid-cols-2 gap-4">
           <div>
             <span className="text-slate-400 block mb-1">Identification Type</span>
-            <span className="font-semibold text-white">{identificationType}</span>
+            <span className="font-semibold text-white">{formatIdType(request.id_type)}</span>
           </div>
           <div>
             <span className="text-slate-400 block mb-1">Verification Status</span>
-            <StatusBadge status={status} />
+            <StatusBadge
+              status={verificationStatusTone(request.status)}
+              label={verificationStatusLabel(request.status)}
+            />
+          </div>
+          <div>
+            <span className="text-slate-400 block mb-1">Accuracy Declared</span>
+            <span className={`font-semibold ${request.is_agree_accurate ? "text-primary-lime" : "text-[#ff5252]"}`}>
+              {request.is_agree_accurate ? "Yes" : "No"}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-400 block mb-1">Queue</span>
+            <span className="font-semibold text-white">
+              {request.is_hidden ? "Hidden" : "Active review queue"}
+            </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 pt-2">
-          <div>
-            <span className="text-slate-400 block mb-2">Upload ID (Front)</span>
-            <button
-              onClick={() => handleOpenPhoto("/images/nidfront.png")}
-              className="w-24 h-16 rounded-xl border border-dark-borderLight hover:border-primary-lime transition-all overflow-hidden relative group cursor-pointer block"
-            >
-              <Image
-                src="/images/nidfront.png"
-                alt="ID Front"
-                fill
-                className="object-cover rounded-xl group-hover:scale-105 transition-transform"
-              />
-            </button>
-          </div>
-
-          <div>
-            <span className="text-slate-400 block mb-2">Upload ID (Back)</span>
-            <button
-              onClick={() => handleOpenPhoto("/images/nidback.png")}
-              className="w-24 h-16 rounded-xl border border-dark-borderLight hover:border-primary-lime transition-all overflow-hidden relative group cursor-pointer block"
-            >
-              <Image
-                src="/images/nidback.png"
-                alt="ID Back"
-                fill
-                className="object-cover rounded-xl group-hover:scale-105 transition-transform"
-              />
-            </button>
-          </div>
+        <div className="grid grid-cols-2 gap-4 pt-2 sm:grid-cols-3">
+          {DOCUMENT_SLOTS.map((slot) => {
+            const url = request[slot.key];
+            return (
+              <div key={slot.key}>
+                <span className="text-slate-400 block mb-2">{slot.label}</span>
+                {url ? (
+                  <button
+                    onClick={() => setActiveImageSrc(url)}
+                    aria-label={`View ${slot.label}`}
+                    className="w-24 h-16 rounded-xl border border-dark-borderLight hover:border-primary-lime transition-all overflow-hidden group cursor-pointer block"
+                  >
+                    {/* Remote S3 host, and the modal needs the raw file: plain img keeps
+                        this independent of next/image remotePatterns config. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt={slot.label}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    />
+                  </button>
+                ) : (
+                  <div className="w-24 h-16 rounded-xl border border-dashed border-dark-borderLight flex items-center justify-center text-[10px] text-slate-500">
+                    Not uploaded
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
       <IdPhotoModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        imageSrc={activeImageSrc}
+        isOpen={activeImageSrc !== null}
+        onClose={() => setActiveImageSrc(null)}
+        imageSrc={activeImageSrc ?? undefined}
       />
     </div>
   );

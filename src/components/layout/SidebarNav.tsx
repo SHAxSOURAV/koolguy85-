@@ -17,8 +17,8 @@ export default function SidebarNav({ onItemClick, isCollapsed = false }: { onIte
   const pathname = mounted ? rawPathname || "" : "";
 
   const getIcon = (iconName: string, isActive: boolean) => {
-    const className = `w-5 h-5 shrink-0 transition-colors ${
-      isActive ? "text-dark-main font-bold" : "text-slate-300"
+    const className = `w-5 h-5 shrink-0 transition-opacity ${
+      isActive ? "opacity-100" : "opacity-70 group-hover:opacity-100"
     }`;
     let src = "/dashboard.svg";
     switch (iconName) {
@@ -49,11 +49,11 @@ export default function SidebarNav({ onItemClick, isCollapsed = false }: { onIte
             onClick={onItemClick}
             title={isCollapsed ? item.label : undefined}
             className={`
-              flex items-center py-3 rounded-xl text-sm font-semibold transition-all duration-200 whitespace-nowrap
+              group flex items-center py-3 rounded-xl text-sm font-semibold transition-all duration-200 whitespace-nowrap
               ${isCollapsed ? 'px-0 justify-center gap-0' : 'px-4 gap-3'}
               ${
                 isActive
-                  ? "bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-white font-bold shadow-none"
+                  ? "bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-white hover:text-white font-bold shadow-none"
                   : "text-slate-300 hover:text-white hover:bg-dark-hover"
               }
             `}

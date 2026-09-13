@@ -1,99 +1,148 @@
 "use client";
 
-import React, { useState } from "react";
-import { Table } from "antd";
-import type { ColumnsType } from "antd/es/table";
-import Link from "next/link";
-import UserAvatar from "@/components/common/UserAvatar";
-import StatusBadge from "@/components/common/StatusBadge";
-import UserActionButtons from "@/components/dashboard/UserActionButtons";
-import UsersFilterHeader from "@/components/users/UsersFilterHeader";
+import React, { useEffect, useMemo, useState } from "react";
+import { App, Table } from "antd";
+import UsersFilterHeader, { type UsersStatusFilter } from "@/components/users/UsersFilterHeader";
+import { buildUserColumns } from "@/components/users/userTableColumns";
+import { EmptyState, ErrorState } from "@/components/common/QueryStateView";
 import { WarningToaster } from "@/components/toaster";
-import { DashboardUser } from "@/types";
-import { MOCK_RECENT_USERS } from "@/constants/mockData";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import {
+  useGetBlockedUsersQuery,
+  useGetHiddenUsersQuery,
+  useGetUsersQuery,
+  useUpdateUserStatusMutation,
+  useUpdateUserVisibilityMutation,
+} from "@/redux/features/users/usersApi";
+import { getApiErrorMessage } from "@/utils/apiError";
+import { getUserDisplayName } from "@/utils/user";
+import type { AdminUserListItem, UserListQuery } from "@/types/admin";
+
+const PAGE_SIZE = 10;
+
+type PendingAction =
+  | { kind: "block"; user: AdminUserListItem }
+  | { kind: "hide"; user: AdminUserListItem }
+  | null;
 
 export default function UsersPage() {
-  const [users, setUsers] = useState<DashboardUser[]>(MOCK_RECENT_USERS);
+  const { message } = App.useApp();
+
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [selectedUser, setSelectedUser] = useState<DashboardUser | null>(null);
-  const [toasterOpen, setToasterOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<UsersStatusFilter>("all");
+  const [page, setPage] = useState(1);
 
-  const filteredUsers = users.filter((u) => {
-    const matchesSearch =
-      u.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      u.email.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === "all" || u.status === statusFilter;
-    return matchesSearch && matchesStatus;
+  const [pendingAction, setPendingAction] = useState<PendingAction>(null);
+  const [reason, setReason] = useState("");
+
+  const debouncedSearch = useDebouncedValue(searchTerm);
+
+  // A new search or filter invalidates the current page number.
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, statusFilter]);
+
+  const query: UserListQuery = useMemo(
+    () => ({
+      page,
+      size: PAGE_SIZE,
+      search: debouncedSearch.trim() || undefined,
+      status_filter: statusFilter === "all" || statusFilter === "hidden" || statusFilter === "blocked"
+        ? undefined
+        : statusFilter,
+    }),
+    [page, debouncedSearch, statusFilter]
+  );
+
+  // "hidden" and "blocked" have purpose-built endpoints; everything else goes
+  // through /admin/users with a status_filter. `skip` keeps exactly one in flight.
+  const allUsers = useGetUsersQuery(query, {
+    skip: statusFilter === "hidden" || statusFilter === "blocked",
   });
+  const hiddenUsers = useGetHiddenUsersQuery(query, { skip: statusFilter !== "hidden" });
+  const blockedUsers = useGetBlockedUsersQuery(query, { skip: statusFilter !== "blocked" });
 
-  const handleBlockClick = (user: DashboardUser) => {
-    setSelectedUser(user);
-    setToasterOpen(true);
+  const active =
+    statusFilter === "hidden" ? hiddenUsers : statusFilter === "blocked" ? blockedUsers : allUsers;
+
+  const [updateUserStatus, { isLoading: isUpdatingStatus }] = useUpdateUserStatusMutation();
+  const [updateUserVisibility, { isLoading: isUpdatingVisibility }] = useUpdateUserVisibilityMutation();
+
+  const isMutating = isUpdatingStatus || isUpdatingVisibility;
+
+  const openAction = (kind: "block" | "hide", user: AdminUserListItem) => {
+    setReason("");
+    setPendingAction({ kind, user });
   };
 
-  const handleConfirmToggleBlock = () => {
-    if (selectedUser) {
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === selectedUser.id
-            ? { ...u, status: u.status === "Blocked" ? "Active" : "Blocked" }
-            : u
-        )
-      );
+  const closeAction = () => {
+    setPendingAction(null);
+    setReason("");
+  };
+
+  const handleConfirm = async () => {
+    if (!pendingAction) return;
+    const { kind, user } = pendingAction;
+    const name = getUserDisplayName(user);
+
+    try {
+      if (kind === "block") {
+        const nextBlocked = !user.is_blocked;
+        await updateUserStatus({
+          userId: user.id,
+          is_blocked: nextBlocked,
+          reason: reason.trim() || undefined,
+        }).unwrap();
+        message.success(`${name} has been ${nextBlocked ? "blocked" : "unblocked"}.`);
+      } else {
+        const nextHidden = !user.is_hidden;
+        await updateUserVisibility({
+          userId: user.id,
+          is_hidden: nextHidden,
+          reason: reason.trim() || undefined,
+        }).unwrap();
+        message.success(`${name} is now ${nextHidden ? "hidden from" : "visible on"} the dashboard.`);
+      }
+      closeAction();
+    } catch (error) {
+      message.error(getApiErrorMessage(error, "The action could not be completed."));
     }
-    setToasterOpen(false);
   };
 
-  const columns: ColumnsType<DashboardUser> = [
-    {
-      title: "User Name",
-      dataIndex: "name",
-      key: "name",
-      align: "start",
-      render: (text, record) => (
-        <Link href={`/users/${record.id}`} className="flex items-center gap-3 group">
-          <UserAvatar name={record.name} size="sm" />
-          <span className="font-semibold text-white group-hover:text-primary-lime transition-colors">
-            {text}
-          </span>
-        </Link>
-      ),
-    },
-    {
-      title: "Email",
-      dataIndex: "email",
-      key: "email",
-      align: "start",
-      render: (text) => <span className="text-slate-300 text-xs">{text}</span>,
-    },
-    {
-      title: "Joined On",
-      dataIndex: "joinedOn",
-      key: "joinedOn",
-      align: "start",
-      render: (text) => <span className="text-[#94a3b8] text-xs">{text}</span>,
-    },
-    {
-      title: "Status",
-      dataIndex: "status",
-      key: "status",
-      align: "start",
-      render: (status) => <StatusBadge status={status} />,
-    },
-    {
-      title: "Actions",
-      key: "actions",
-      align: "start",
-      width: 110,
-      render: (_, record) => (
-        <UserActionButtons
-          userId={record.id}
-          onBlock={() => handleBlockClick(record)}
-        />
-      ),
-    },
-  ];
+  const columns = useMemo(
+    () =>
+      buildUserColumns({
+        onToggleBlock: (user) => openAction("block", user),
+        onToggleHidden: (user) => openAction("hide", user),
+        busyUserId: isMutating ? pendingAction?.user.id ?? null : null,
+      }),
+    [isMutating, pendingAction]
+  );
+
+  const toasterCopy = (() => {
+    if (!pendingAction) return { title: "", body: "" };
+    const { kind, user } = pendingAction;
+    if (kind === "block") {
+      return user.is_blocked
+        ? {
+            title: "Unblock Account !",
+            body: "Are you sure you want to unblock this account? The user will regain access to the platform.",
+          }
+        : {
+            title: "Block Account !",
+            body: "Are you sure you want to block this account? The user will no longer be able to log in or access the platform.",
+          };
+    }
+    return user.is_hidden
+      ? {
+          title: "Unhide Account !",
+          body: "This user will start appearing on the dashboard widgets again.",
+        }
+      : {
+          title: "Hide Account !",
+          body: "This user will be hidden from the dashboard widgets. Their account stays active.",
+        };
+  })();
 
   return (
     <div className="space-y-6">
@@ -104,32 +153,61 @@ export default function UsersPage() {
         onStatusFilterChange={setStatusFilter}
       />
 
-      <div className="bg-dark-card border border-dark-borderLight rounded-2xl p-5 shadow-none">
-        <div className="overflow-x-auto">
-          <Table
-            columns={columns}
-            dataSource={filteredUsers}
-            rowKey="id"
-            pagination={{
-              pageSize: 9,
-              position: ["bottomCenter"],
-              showSizeChanger: false,
-            }}
-            className="table-border-dividers w-full min-w-[650px]"
-          />
+      {active.isError ? (
+        <ErrorState
+          message={getApiErrorMessage(active.error, "Could not load the user list.")}
+          onRetry={active.refetch}
+        />
+      ) : (
+        <div className="bg-dark-card border border-dark-borderLight rounded-2xl p-5 shadow-none">
+          <div className="overflow-x-auto">
+            <Table
+              columns={columns}
+              dataSource={active.data?.items ?? []}
+              rowKey="id"
+              loading={active.isFetching}
+              pagination={{
+                current: page,
+                pageSize: PAGE_SIZE,
+                total: active.data?.total ?? 0,
+                onChange: setPage,
+                position: ["bottomCenter"],
+                showSizeChanger: false,
+                showTotal: (total, range) => (
+                  <span className="text-xs text-slate-400">
+                    {range[0]}-{range[1]} of {total} users
+                  </span>
+                ),
+              }}
+              locale={{
+                emptyText: (
+                  <EmptyState
+                    message={
+                      debouncedSearch
+                        ? `No users match "${debouncedSearch}".`
+                        : "No users to show for this filter."
+                    }
+                    className="!border-0 !bg-transparent"
+                  />
+                ),
+              }}
+              className="table-border-dividers w-full min-w-[650px]"
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       <WarningToaster
-        isOpen={toasterOpen}
-        onClose={() => setToasterOpen(false)}
-        onConfirm={handleConfirmToggleBlock}
-        title={selectedUser?.status === "Blocked" ? "Unblock Account !" : "Block Account !"}
-        message={
-          selectedUser?.status === "Blocked"
-            ? "Are you sure you want to unblock this account? The user will regain access to the platform."
-            : "Are you sure you want to block this account? The user will no longer be able to log in or access the platform."
-        }
+        isOpen={pendingAction !== null}
+        onClose={closeAction}
+        onConfirm={handleConfirm}
+        loading={isMutating}
+        title={toasterCopy.title}
+        message={toasterCopy.body}
+        withReason
+        reasonValue={reason}
+        onReasonChange={setReason}
+        reasonPlaceholder="Add a short reason (optional)"
       />
     </div>
   );

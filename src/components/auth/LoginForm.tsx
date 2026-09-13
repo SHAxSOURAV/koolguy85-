@@ -2,15 +2,37 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { App } from "antd";
 import LogoIcon from "@/components/icons/LogoIcon";
+import { useSigninMutation } from "@/redux/features/auth/authApi";
+import { getApiErrorMessage } from "@/utils/apiError";
 
 export default function LoginForm() {
+  const { message } = App.useApp();
   const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const [signin, { isLoading }] = useSigninMutation();
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    document.cookie = "token=true; path=/; max-age=86400";
-    window.location.href = "/";
+    setError(null);
+
+    if (!email.trim() || !password) {
+      setError("Please enter both your email and password.");
+      return;
+    }
+
+    try {
+      await signin({ email: email.trim(), password }).unwrap();
+      message.success("Logged in successfully.");
+      // Hard navigation: the middleware must see the just-written cookie.
+      window.location.replace("/");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Invalid email or password."));
+    }
   };
 
   return (
@@ -29,6 +51,9 @@ export default function LoginForm() {
           <label className="block text-xs font-semibold text-slate-300 mb-2">Email Address</label>
           <input
             type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
             placeholder="Enter your email address"
             className="w-full h-11 px-4 rounded-xl bg-[#021424] border border-[#0a3452] text-white placeholder-slate-500 focus:border-primary-lime outline-none text-sm"
           />
@@ -39,6 +64,9 @@ export default function LoginForm() {
           <div className="relative">
             <input
               type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
               placeholder="••••••••"
               className="w-full h-11 px-4 rounded-xl bg-[#021424] border border-[#0a3452] text-white placeholder-slate-500 focus:border-primary-lime outline-none text-sm pr-12"
             />
@@ -62,6 +90,12 @@ export default function LoginForm() {
           </div>
         </div>
 
+        {error && (
+          <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
+            {error}
+          </p>
+        )}
+
         <div className="flex items-center justify-between text-xs pt-1">
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" className="w-4 h-4 rounded border-[#0a3452] bg-[#021424] checked:bg-primary-lime cursor-pointer appearance-none checked:bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMjBkMTgiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cG9seWxpbmUgcG9pbnRzPSIyMCA2IDkgMTcgNCAxMiI+PC9wb2x5bGluZT48L3N2Zz4=')] bg-center bg-no-repeat" />
@@ -74,9 +108,10 @@ export default function LoginForm() {
 
         <button
           type="submit"
-          className="w-full py-3.5 px-4 bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-[#020d18] font-bold rounded-xl hover:opacity-90 transition-opacity mt-6 text-sm"
+          disabled={isLoading}
+          className="w-full py-3.5 px-4 bg-gradient-to-r from-[#74bf22] to-[#009ce3] text-[#020d18] font-bold rounded-xl hover:opacity-90 transition-opacity mt-6 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          Log In
+          {isLoading ? "Logging in..." : "Log In"}
         </button>
       </form>
     </div>

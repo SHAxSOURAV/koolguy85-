@@ -58,6 +58,10 @@ export interface ActivityData {
   percentage: string;
   isHigher: boolean;
   iconType: "users" | "verification" | "support";
+  /** Server-authored comparison wording, e.g. "12% higher than yesterday". */
+  comparisonText?: string;
+  /** No movement against the previous period — render a neutral note. */
+  isFlat?: boolean;
 }
 
 export interface NavItem {

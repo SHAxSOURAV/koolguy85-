@@ -31,15 +31,23 @@ export default function ActivityItem({ data }: { data: ActivityData }) {
         </div>
       </div>
       <div className="flex items-center gap-1.5 text-xs font-semibold">
-        {data.isHigher ? (
+        {data.isFlat ? (
+          <span className="text-slate-400">
+            {data.comparisonText || "No change from the previous period"}
+          </span>
+        ) : data.isHigher ? (
           <>
             <TrendUpIcon className="w-4 h-4" />
-            <span className="text-[#2ce67a]">{data.percentage} Higher Than Yesterday</span>
+            <span className="text-[#2ce67a]">
+              {data.comparisonText || `${data.percentage} Higher Than Yesterday`}
+            </span>
           </>
         ) : (
           <>
             <TrendDownIcon className="w-4 h-4" />
-            <span className="text-[#ff5252]">{data.percentage} Lower Than Yesterday</span>
+            <span className="text-[#ff5252]">
+              {data.comparisonText || `${data.percentage} Lower Than Yesterday`}
+            </span>
           </>
         )}
       </div>
