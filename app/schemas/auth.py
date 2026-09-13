@@ -150,13 +150,18 @@ class CreateAdminRequest(BaseModel):
     email: EmailStr = Field(..., description="Admin email address")
     password: str = Field(..., min_length=8, max_length=32, description="Secure password for admin")
     confirm_password: str = Field(..., min_length=8, max_length=32, description="Confirm admin password")
+    secret_key: Optional[str] = Field(
+        None,
+        description="Admin creation secret key (configured in .env; can also be passed as query parameter ?secret_key=...)",
+    )
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "confirm_password": "Secure123@",
                 "email": "x@yopmail.com",
-                "password": "Secure123@"
+                "password": "Secure123@",
+                "confirm_password": "Secure123@",
+                "secret_key": "rc_admin_secret_2026_x9k2"
             }
         }
     )
