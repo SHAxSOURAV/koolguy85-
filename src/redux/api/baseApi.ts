@@ -9,11 +9,22 @@ import type { RootState } from "@/redux/store";
 import type { TokenResponse } from "@/types/auth";
 import { logout, setCredentials } from "@/redux/features/auth/authSlice";
 
+/**
+ * Upstream origin. Only `next.config.mjs` talks to it directly (server-side);
+ * the browser never does — see the proxy note there.
+ */
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || "http://localhost:8000";
 
+/**
+ * Same-origin path handled by the rewrite in `next.config.mjs`. Keeping every
+ * request on this app's own origin means no mixed-content block on HTTPS
+ * deployments and no CORS preflights, in dev and in production alike.
+ */
+export const API_PROXY_PATH = "/api/proxy/v1";
+
 const rawBaseQuery = fetchBaseQuery({
-  baseUrl: `${API_BASE_URL}/api/v1`,
+  baseUrl: API_PROXY_PATH,
   prepareHeaders: (headers, { getState }) => {
     const token = (getState() as RootState).auth.accessToken;
     if (token) headers.set("authorization", `Bearer ${token}`);
