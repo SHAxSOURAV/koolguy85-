@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Dict, Optional
 from bson import ObjectId
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -436,21 +436,33 @@ async def get_me(
     response_model=MessageResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create Admin User",
-    description="Create a new Admin user. Can only be accessed by authenticated Admin users.",
+    description="Create a new Admin user. Requires the admin creation secret key configured in .env (can be passed via 'secret_key' query parameter or in the JSON request body).",
 )
 @router.post(
     "/admin/create-admin",
     response_model=MessageResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create Admin User",
-    description="Create a new Admin user. Can only be accessed by authenticated Admin users.",
+    description="Create a new Admin user. Requires the admin creation secret key configured in .env (can be passed via 'secret_key' query parameter or in the JSON request body).",
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def create_admin(
     request: Request,
     body: CreateAdminRequest,
-    current_admin: dict = Depends(get_current_admin_user),
+    secret_key: Optional[str] = Query(None, description="Admin creation secret key configured in .env"),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    provided_secret = (body.secret_key or secret_key or "").strip()
+    if not provided_secret:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Admin creation secret key is required. Pass it in query parameter '?secret_key=...' or in the request body.",
+        )
+    if not settings.ADMIN_CREATION_SECRET or provided_secret != settings.ADMIN_CREATION_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid admin creation secret key.",
+        )
     result = await auth_service.create_admin(db, body)
     return MessageResponse(message=result["message"], data=result.get("user"))
+

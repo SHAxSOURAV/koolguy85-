@@ -103,7 +103,7 @@ Authorization: Bearer <YOUR_ACCESS_TOKEN>
 | `POST` | `/api/v1/auth/forgot-password` | Forgot Password | Public |
 | `POST` | `/api/v1/auth/reset-password` | Reset Password | Public |
 | `POST` | `/api/v1/auth/change-password` | Change Password | User Bearer |
-| `POST` | `/api/v1/auth/admin/create-admin` | Create Admin User | Admin Bearer |
+| `POST` | `/api/v1/auth/admin/create-admin` | Create Admin User | Secret Key (Parameter / Body) |
 
 ---
 
@@ -729,15 +729,15 @@ Change password for currently authenticated user.
 
 ### `POST` /api/v1/auth/admin/create-admin
 **Summary**: Create Admin User  
-**Authorization**: `Bearer <JWT_ACCESS_TOKEN>`
+**Authorization**: `Admin Creation Secret Key (via query parameter ?secret_key=... or JSON body)`
 
 **Description**:  
-Create a new Admin user. Can only be accessed by authenticated Admin users.
+Create a new Admin user using the `ADMIN_CREATION_SECRET` configured in `.env`. The secret key must be passed via the `secret_key` query parameter or inside the JSON request body.
 
-#### Headers
-| Header | Value | Required | Description |
+#### Query Parameters
+| Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `Authorization` | `Bearer <ACCESS_TOKEN>` | **Yes** | Authentication JWT token |
+| `secret_key` | `string` | **Optional\*** | Admin creation secret key from `.env` (*Required if not provided in JSON body) |
 
 #### Request Body (`application/json`)
 
@@ -747,13 +747,15 @@ Create a new Admin user. Can only be accessed by authenticated Admin users.
 | `email` | `string (email)` | **Yes** | Admin email address |
 | `password` | `string` | **Yes** | Secure password for admin |
 | `confirm_password` | `string` | **Yes** | Confirm admin password |
+| `secret_key` | `string` | **Optional\*** | Admin creation secret key from `.env` (*Required if not provided in query param) |
 
 **Example Request Body (JSON)**:
 ```json
 {
   "email": "admin.roberts@reelcircle.com",
   "password": "SecurePass123!",
-  "confirm_password": "SecurePass123!"
+  "confirm_password": "SecurePass123!",
+  "secret_key": "rc_admin_secret_2026_x9k2"
 }
 ```
 

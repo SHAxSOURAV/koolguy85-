@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     # Security & JWT Settings
     JWT_SECRET_KEY: str = "super-secret-jwt-key-change-this-in-production"
+    ADMIN_CREATION_SECRET: str = "rc_admin_secret_2026_x9k2"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
