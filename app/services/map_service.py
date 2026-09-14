@@ -40,10 +40,15 @@ def haversine_distance_miles(lat1: float, lon1: float, lat2: float, lon2: float)
 
 
 class MapService:
+    def __init__(self) -> None:
+        self._indexes_ready = False
+
     async def ensure_map_indexes(self, db: AsyncIOMotorDatabase) -> None:
         """
-        Ensures 2DSphere and TTL indexes are created on MongoDB collections.
+        Ensures 2DSphere and TTL indexes are created on MongoDB collections once per server lifecycle.
         """
+        if self._indexes_ready:
+            return
         try:
             pins_col = db["community_map_pins"]
             await pins_col.create_index([("location", "2dsphere")])
@@ -51,6 +56,7 @@ class MapService:
 
             saved_col = db["saved_locations"]
             await saved_col.create_index([("location", "2dsphere")])
+            self._indexes_ready = True
         except Exception as e:
             print(f"[Warning] Map indexes creation notice: {str(e)}")
 

@@ -19,7 +19,6 @@ from app.schemas.post import (
     HashtagListResponse,
     PostHideToggleResponse,
     PostListResponse,
-    PostPatchRequest,
     PostResponse,
     SharePostResponse,
 )
@@ -414,7 +413,7 @@ async def add_comment(
     "/{post_id}/comments",
     response_model=CommentListResponse,
     summary="Get Post Top-Level Comments",
-    description="Retrieve paginated top-level comments for a post. Each comment includes replies_count.",
+    description="Retrieve paginated top-level comments for a post. Each comment includes replies_count. Sorted with latest comments first by default.",
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def get_post_comments(
@@ -423,6 +422,7 @@ async def get_post_comments(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    order: str = Query("desc", description="Sort order: 'desc' (latest comment first) or 'asc' (oldest comment first)"),
     current_user: Optional[dict] = Depends(get_optional_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -433,6 +433,7 @@ async def get_post_comments(
         page=page,
         size=size,
         offset=offset,
+        order=order,
     )
     return CommentListResponse(**result)
 
@@ -451,6 +452,7 @@ async def get_child_comments(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    order: str = Query("desc", description="Sort order: 'desc' (latest replies first) or 'asc' (oldest replies first)"),
     current_user: Optional[dict] = Depends(get_optional_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -462,6 +464,7 @@ async def get_child_comments(
         page=page,
         size=size,
         offset=offset,
+        order=order,
     )
     return CommentListResponse(**result)
 
@@ -536,15 +539,22 @@ async def update_post(
     summary="Partially Update Community Post",
     tags=["User Profile Flow"],
     description=(
-        "Partially update an existing post caption/title, city, hashtags, retained images, pinned status, or archived status (Author only). "
-        "Accepts a JSON payload (`PostPatchRequest`)."
+        "Partially update an existing post caption/title, city, hashtags, image files (upload files), "
+        "retained images, pinned status, or archived status (Author only). "
+        "Accepts multipart/form-data with optional file uploads."
     ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def patch_post(
     request: Request,
     post_id: str,
-    payload: PostPatchRequest,
+    title: Optional[str] = Form(None, description="Optional post title/caption"),
+    city: Optional[str] = Form(None, description="Optional city name"),
+    hashtags: Optional[str] = Form(None, description="Optional hashtags (e.g. '#travel, #reels' or comma-separated)"),
+    files: Optional[List[UploadFile]] = File(None, description="Optional list of image files (Maximum 5 images)"),
+    images: Optional[str] = Form(None, description="Optional JSON array or comma-separated list of existing image URLs to retain"),
+    is_pinned: Optional[bool] = Form(None, description="Optional pin status (true to pin, false to unpin)"),
+    is_archived: Optional[bool] = Form(None, description="Optional archive status (true to archive, false to unarchive)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -552,12 +562,13 @@ async def patch_post(
         db=db,
         user=current_user,
         post_id=post_id,
-        title=payload.title,
-        city=payload.city,
-        hashtags=payload.hashtags,
-        images=payload.images,
-        is_pinned=payload.is_pinned,
-        is_archived=payload.is_archived,
+        title=title,
+        city=city,
+        hashtags=hashtags,
+        images=images,
+        files=files,
+        is_pinned=is_pinned,
+        is_archived=is_archived,
     )
     return PostResponse(**result)
 

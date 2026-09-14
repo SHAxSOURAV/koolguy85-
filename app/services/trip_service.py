@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import uuid
@@ -279,8 +280,6 @@ class TripService:
             else:
                 query["$or"] = search_conditions
 
-        total = await trips_col.count_documents(query)
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -288,11 +287,103 @@ class TripService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = trips_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        users_col = db["users"]
+        total_task = trips_col.count_documents(query)
+        docs_task = trips_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        total, raw_docs = await asyncio.gather(total_task, docs_task)
+
         items = []
-        async for doc in cursor:
-            formatted = await self._format_trip_response(db, doc, current_user_id=user_id_str)
-            items.append(formatted)
+        if raw_docs:
+            owner_ids = list({str(d["owner_id"]) for d in raw_docs if d.get("owner_id")})
+            member_uids = set()
+            for d in raw_docs:
+                for req in d.get("join_requests", []) or []:
+                    if req.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED):
+                        if req.get("user_id"):
+                            member_uids.add(str(req.get("user_id")))
+            all_uids = list(set(owner_ids).union(member_uids))
+
+            all_obj_ids = []
+            for uid in all_uids:
+                try:
+                    all_obj_ids.append(ObjectId(uid))
+                except Exception:
+                    pass
+
+            users_task = users_col.find({"_id": {"$in": all_obj_ids}}).to_list(length=len(all_obj_ids))
+            details_task = user_details_col.find({"user_id": {"$in": all_uids}}).to_list(length=len(all_uids))
+            users_docs, details_docs = await asyncio.gather(users_task, details_task)
+
+            users_map = {str(u["_id"]): u for u in users_docs}
+            details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
+
+            for trip_doc in raw_docs:
+                trip_id = str(trip_doc["_id"])
+                owner_id = str(trip_doc.get("owner_id", ""))
+                owner_user = users_map.get(owner_id, {})
+                owner_details = details_map.get(owner_id, {})
+
+                owner_summary = {
+                    "owner_id": owner_id,
+                    "owner_name": owner_details.get("full_name") if owner_details else None,
+                    "owner_username": owner_details.get("username") if owner_details else None,
+                    "owner_profile_picture": owner_details.get("profile_picture") if owner_details else None,
+                    "owner_is_verified": owner_user.get("is_identity_verified", False) if owner_user else False,
+                }
+
+                join_requests_raw = trip_doc.get("join_requests", []) or []
+                joined_members = []
+                my_join_status = "none"
+
+                for req in join_requests_raw:
+                    req_user_id = str(req.get("user_id", ""))
+                    req_status = req.get("status")
+
+                    if user_id_str and req_user_id == user_id_str:
+                        my_join_status = req_status
+
+                    if req_status in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED):
+                        m_user = users_map.get(req_user_id, {})
+                        m_details = details_map.get(req_user_id, {})
+                        joined_members.append({
+                            "user_id": req_user_id,
+                            "email": m_user.get("email") if m_user else None,
+                            "full_name": m_details.get("full_name") if m_details else None,
+                            "username": m_details.get("username") if m_details else None,
+                            "profile_picture": m_details.get("profile_picture") if m_details else None,
+                            "city": m_details.get("city") if m_details else None,
+                            "state": m_details.get("state") if m_details else None,
+                            "joined_at": req.get("responded_at") or req.get("requested_at"),
+                        })
+
+                is_owner = (user_id_str == owner_id) if user_id_str else False
+                what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
+
+                items.append({
+                    "id": trip_id,
+                    "trip_name": trip_doc.get("trip_name"),
+                    "trip_cover_photo": trip_doc.get("trip_cover_photo"),
+                    "water_type": trip_doc.get("water_type"),
+                    "fishing_from": trip_doc.get("fishing_from"),
+                    "boat_type": trip_doc.get("boat_type"),
+                    "required_skill_level": trip_doc.get("required_skill_level"),
+                    "description": trip_doc.get("description"),
+                    "what_to_bring": what_to_bring_parsed,
+                    "date": trip_doc.get("date"),
+                    "time": trip_doc.get("time"),
+                    "rsvp_deadline": str(trip_doc.get("rsvp_deadline")) if trip_doc.get("rsvp_deadline") else None,
+                    "open_spots": trip_doc.get("open_spots", 0),
+                    "meeting_address": trip_doc.get("meeting_address"),
+                    "status": trip_doc.get("status", "upcoming"),
+                    "completed_at": trip_doc.get("completed_at"),
+                    "owner": owner_summary,
+                    "joined_members": joined_members,
+                    "total_member_already_join": len(joined_members),
+                    "is_owner": is_owner,
+                    "my_join_status": my_join_status,
+                    "created_at": trip_doc.get("created_at"),
+                    "updated_at": trip_doc.get("updated_at"),
+                })
 
         has_more = (skip + len(items)) < total
         return {

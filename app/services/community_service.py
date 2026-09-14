@@ -288,6 +288,7 @@ class CommunityService:
         page: int = 1,
         size: int = 20,
         offset: Optional[int] = None,
+        order: str = "desc",
     ) -> Dict[str, Any]:
         comments_col = db["post_comments"]
         query: Dict[str, Any] = {"post_id": post_id, "parent_comment_id": {"$in": [None, ""]}}
@@ -309,7 +310,9 @@ class CommunityService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = comments_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        # Ensure latest comment comes first by default (descending created_at and _id)
+        sort_dir = -1 if (order or "desc").strip().lower() != "asc" else 1
+        cursor = comments_col.find(query).sort([("created_at", sort_dir), ("_id", sort_dir)]).skip(skip).limit(size)
         items = []
         async for doc in cursor:
             formatted = format_doc(doc)
@@ -339,6 +342,7 @@ class CommunityService:
         page: int = 1,
         size: int = 20,
         offset: Optional[int] = None,
+        order: str = "desc",
     ) -> Dict[str, Any]:
         comments_col = db["post_comments"]
 
@@ -376,7 +380,8 @@ class CommunityService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = comments_col.find(query).sort("created_at", 1).skip(skip).limit(size)
+        sort_dir = -1 if (order or "desc").strip().lower() != "asc" else 1
+        cursor = comments_col.find(query).sort([("created_at", sort_dir), ("_id", sort_dir)]).skip(skip).limit(size)
         items = []
         async for doc in cursor:
             formatted = format_doc(doc)

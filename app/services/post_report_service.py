@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
@@ -144,8 +145,6 @@ class PostReportService:
 
             query["$or"] = or_clauses
 
-        total = await reports_col.count_documents(query)
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -153,69 +152,88 @@ class PostReportService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = reports_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        total_task = reports_col.count_documents(query)
+        docs_task = reports_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        total, raw_docs = await asyncio.gather(total_task, docs_task)
+
         items: List[Dict[str, Any]] = []
+        if raw_docs:
+            reporter_uids = [d.get("reporter_user_id") for d in raw_docs if d.get("reporter_user_id")]
+            owner_uids = [d.get("post_owner_id") for d in raw_docs if d.get("post_owner_id")]
+            all_uids = list(set(reporter_uids).union(set(owner_uids)))
+            all_obj_uids = [ObjectId(u) for u in all_uids if ObjectId.is_valid(u)]
 
-        async for doc in cursor:
-            report_id = str(doc["_id"])
-            post_id = doc.get("post_id", "")
-            reporter_uid = doc.get("reporter_user_id", "")
-            owner_uid = doc.get("post_owner_id", "")
+            post_ids = [d.get("post_id") for d in raw_docs if d.get("post_id")]
+            all_post_pids = list(set(post_ids))
+            all_obj_pids = [ObjectId(p) for p in all_post_pids if ObjectId.is_valid(p)]
 
-            # Fetch reporter profile
-            reporter_ud = await user_details_col.find_one({"user_id": reporter_uid})
-            reporter_u = await users_col.find_one({"_id": ObjectId(reporter_uid)}) if ObjectId.is_valid(reporter_uid) else None
-            reporter_name = reporter_ud.get("full_name") if reporter_ud else (reporter_u.get("email", "").split("@")[0] if reporter_u else "User")
-            reporter_username = reporter_ud.get("username") if reporter_ud else None
-            reporter_avatar = reporter_ud.get("profile_picture") if reporter_ud else None
+            ud_task = user_details_col.find({"user_id": {"$in": all_uids}}).to_list(length=len(all_uids))
+            users_task = users_col.find({"_id": {"$in": all_obj_uids}}).to_list(length=len(all_obj_uids))
+            posts_task = posts_col.find({"_id": {"$in": all_obj_pids}}).to_list(length=len(all_obj_pids))
 
-            # Fetch post owner profile
-            owner_ud = await user_details_col.find_one({"user_id": owner_uid})
-            owner_u = await users_col.find_one({"_id": ObjectId(owner_uid)}) if ObjectId.is_valid(owner_uid) else None
-            post_owner_name = owner_ud.get("full_name") if owner_ud else (owner_u.get("email", "").split("@")[0] if owner_u else "Author")
-            post_owner_username = owner_ud.get("username") if owner_ud else None
-            post_owner_avatar = owner_ud.get("profile_picture") if owner_ud else None
-            is_owner_blocked = bool(owner_u.get("is_blocked", False)) if owner_u else False
-            owner_blocked_reason = owner_u.get("blocked_reason") if owner_u else None
-            owner_blocked_until = owner_u.get("blocked_until") if owner_u else None
+            details_docs, users_docs, posts_docs = await asyncio.gather(ud_task, users_task, posts_task)
 
-            # Fetch post snippet
-            post_doc = await posts_col.find_one({"_id": ObjectId(post_id)}) if ObjectId.is_valid(post_id) else None
-            post_title = post_doc.get("title") if post_doc else None
-            post_images = post_doc.get("images", []) if post_doc else []
-            post_image_url = post_images[0] if post_images else None
-            is_post_hidden = bool(post_doc.get("is_hidden", False)) if post_doc else False
-            is_post_deleted = bool(post_doc.get("is_deleted", False)) if post_doc else False
+            details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
+            users_map = {str(u["_id"]): u for u in users_docs}
+            posts_map = {str(p["_id"]): p for p in posts_docs}
 
-            created_dt = doc.get("created_at") or datetime.now(timezone.utc)
-            reported_on_str = created_dt.strftime("%b %d, %Y")
-            status_str = str(doc.get("status", "pending")).capitalize()
+            for doc in raw_docs:
+                report_id = str(doc["_id"])
+                post_id = doc.get("post_id", "")
+                reporter_uid = doc.get("reporter_user_id", "")
+                owner_uid = doc.get("post_owner_id", "")
 
-            items.append({
-                "id": report_id,
-                "post_id": post_id,
-                "post_title": post_title,
-                "post_image_url": post_image_url,
-                "post_owner_id": owner_uid,
-                "post_owner_name": post_owner_name,
-                "post_owner_username": post_owner_username,
-                "post_owner_avatar": post_owner_avatar,
-                "is_owner_blocked": is_owner_blocked,
-                "owner_blocked_reason": owner_blocked_reason,
-                "owner_blocked_until": owner_blocked_until,
-                "reporter_id": reporter_uid,
-                "reporter_name": reporter_name,
-                "reporter_username": reporter_username,
-                "reporter_avatar": reporter_avatar,
-                "report_type": doc.get("reason", "Inappropriate Content"),
-                "description": doc.get("description"),
-                "reported_on": reported_on_str,
-                "created_at": created_dt,
-                "status": status_str,
-                "action_taken": doc.get("action_taken"),
-                "is_post_hidden": is_post_hidden,
-                "is_post_deleted": is_post_deleted,
-            })
+                reporter_ud = details_map.get(reporter_uid)
+                reporter_u = users_map.get(reporter_uid)
+                reporter_name = reporter_ud.get("full_name") if reporter_ud else (reporter_u.get("email", "").split("@")[0] if reporter_u else "User")
+                reporter_username = reporter_ud.get("username") if reporter_ud else None
+                reporter_avatar = reporter_ud.get("profile_picture") if reporter_ud else None
+
+                owner_ud = details_map.get(owner_uid)
+                owner_u = users_map.get(owner_uid)
+                post_owner_name = owner_ud.get("full_name") if owner_ud else (owner_u.get("email", "").split("@")[0] if owner_u else "Author")
+                post_owner_username = owner_ud.get("username") if owner_ud else None
+                post_owner_avatar = owner_ud.get("profile_picture") if owner_ud else None
+                is_owner_blocked = bool(owner_u.get("is_blocked", False)) if owner_u else False
+                owner_blocked_reason = owner_u.get("blocked_reason") if owner_u else None
+                owner_blocked_until = owner_u.get("blocked_until") if owner_u else None
+
+                post_doc = posts_map.get(post_id)
+                post_title = post_doc.get("title") if post_doc else None
+                post_images = post_doc.get("images", []) if post_doc else []
+                post_image_url = post_images[0] if post_images else None
+                is_post_hidden = bool(post_doc.get("is_hidden", False)) if post_doc else False
+                is_post_deleted = bool(post_doc.get("is_deleted", False)) if post_doc else False
+
+                created_dt = doc.get("created_at") or datetime.now(timezone.utc)
+                reported_on_str = created_dt.strftime("%b %d, %Y")
+                status_str = str(doc.get("status", "pending")).capitalize()
+
+                items.append({
+                    "id": report_id,
+                    "post_id": post_id,
+                    "post_title": post_title,
+                    "post_image_url": post_image_url,
+                    "post_owner_id": owner_uid,
+                    "post_owner_name": post_owner_name,
+                    "post_owner_username": post_owner_username,
+                    "post_owner_avatar": post_owner_avatar,
+                    "is_owner_blocked": is_owner_blocked,
+                    "owner_blocked_reason": owner_blocked_reason,
+                    "owner_blocked_until": owner_blocked_until,
+                    "reporter_id": reporter_uid,
+                    "reporter_name": reporter_name,
+                    "reporter_username": reporter_username,
+                    "reporter_avatar": reporter_avatar,
+                    "report_type": doc.get("reason", "Inappropriate Content"),
+                    "description": doc.get("description"),
+                    "reported_on": reported_on_str,
+                    "created_at": created_dt,
+                    "status": status_str,
+                    "action_taken": doc.get("action_taken"),
+                    "is_post_hidden": is_post_hidden,
+                    "is_post_deleted": is_post_deleted,
+                })
 
         has_more = (skip + len(items)) < total
         return {
@@ -230,6 +248,8 @@ class PostReportService:
     async def get_reported_post_detail(self, db: AsyncIOMotorDatabase, report_id: str) -> Dict[str, Any]:
         reports_col = db["post_reports"]
         posts_col = db["posts"]
+        users_col = db["users"]
+        user_details_col = db["user_details"]
 
         try:
             rep_obj_id = ObjectId(report_id)
@@ -240,19 +260,68 @@ class PostReportService:
         if not report_doc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found.")
 
-        # Re-use item mapping
-        list_res = await self.get_reported_posts(db=db, page=1, size=1, search=None)
-        # Find single mapped item
         post_id = report_doc.get("post_id", "")
-        post_doc = await posts_col.find_one({"_id": ObjectId(post_id)}) if ObjectId.is_valid(post_id) else None
+        reporter_uid = report_doc.get("reporter_user_id", "")
+        owner_uid = report_doc.get("post_owner_id", "")
 
-        reports_count = await reports_col.count_documents({"post_id": post_id})
+        # Concurrent fetches for post, counts, reporter, and owner
+        post_task = posts_col.find_one({"_id": ObjectId(post_id)}) if ObjectId.is_valid(post_id) else asyncio.sleep(0, result=None)
+        reports_count_task = reports_col.count_documents({"post_id": post_id})
+        reporter_ud_task = user_details_col.find_one({"user_id": reporter_uid}) if reporter_uid else asyncio.sleep(0, result=None)
+        reporter_u_task = users_col.find_one({"_id": ObjectId(reporter_uid)}) if ObjectId.is_valid(reporter_uid) else asyncio.sleep(0, result=None)
+        owner_ud_task = user_details_col.find_one({"user_id": owner_uid}) if owner_uid else asyncio.sleep(0, result=None)
+        owner_u_task = users_col.find_one({"_id": ObjectId(owner_uid)}) if ObjectId.is_valid(owner_uid) else asyncio.sleep(0, result=None)
 
-        # Fetch basic mapped report
-        all_single = await self.get_reported_posts(db=db, page=1, size=10, search=None)
-        report_item = next((item for item in all_single["items"] if item["id"] == report_id), None)
-        if not report_item:
-            report_item = (await self.get_reported_posts(db=db, page=1, size=100))["items"][0]
+        post_doc, reports_count, reporter_ud, reporter_u, owner_ud, owner_u = await asyncio.gather(
+            post_task, reports_count_task, reporter_ud_task, reporter_u_task, owner_ud_task, owner_u_task
+        )
+
+        reporter_name = reporter_ud.get("full_name") if reporter_ud else (reporter_u.get("email", "").split("@")[0] if reporter_u else "User")
+        reporter_username = reporter_ud.get("username") if reporter_ud else None
+        reporter_avatar = reporter_ud.get("profile_picture") if reporter_ud else None
+
+        post_owner_name = owner_ud.get("full_name") if owner_ud else (owner_u.get("email", "").split("@")[0] if owner_u else "Author")
+        post_owner_username = owner_ud.get("username") if owner_ud else None
+        post_owner_avatar = owner_ud.get("profile_picture") if owner_ud else None
+        is_owner_blocked = bool(owner_u.get("is_blocked", False)) if owner_u else False
+        owner_blocked_reason = owner_u.get("blocked_reason") if owner_u else None
+        owner_blocked_until = owner_u.get("blocked_until") if owner_u else None
+
+        post_title = post_doc.get("title") if post_doc else None
+        post_images = post_doc.get("images", []) if post_doc else []
+        post_image_url = post_images[0] if post_images else None
+        is_post_hidden = bool(post_doc.get("is_hidden", False)) if post_doc else False
+        is_post_deleted = bool(post_doc.get("is_deleted", False)) if post_doc else False
+
+        created_dt = report_doc.get("created_at") or datetime.now(timezone.utc)
+        reported_on_str = created_dt.strftime("%b %d, %Y")
+        status_str = str(report_doc.get("status", "pending")).capitalize()
+
+        report_item = {
+            "id": report_id,
+            "post_id": post_id,
+            "post_title": post_title,
+            "post_image_url": post_image_url,
+            "post_owner_id": owner_uid,
+            "post_owner_name": post_owner_name,
+            "post_owner_username": post_owner_username,
+            "post_owner_avatar": post_owner_avatar,
+            "is_owner_blocked": is_owner_blocked,
+            "owner_blocked_reason": owner_blocked_reason,
+            "owner_blocked_until": owner_blocked_until,
+            "reporter_id": reporter_uid,
+            "reporter_name": reporter_name,
+            "reporter_username": reporter_username,
+            "reporter_avatar": reporter_avatar,
+            "report_type": report_doc.get("reason", "Inappropriate Content"),
+            "description": report_doc.get("description"),
+            "reported_on": reported_on_str,
+            "created_at": created_dt,
+            "status": status_str,
+            "action_taken": report_doc.get("action_taken"),
+            "is_post_hidden": is_post_hidden,
+            "is_post_deleted": is_post_deleted,
+        }
 
         return {
             "report": report_item,

@@ -1,3 +1,4 @@
+import asyncio
 import math
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set
@@ -244,13 +245,19 @@ class FeedRankingService:
                 selected_ad["is_sponsored"] = True
                 selected_ad["is_advertisement"] = True
 
-                # Background increment impressions count
+                # Truly non-blocking background impression increment
+                async def _inc_ad_impression(ad_oid: ObjectId):
+                    try:
+                        await db["advertisements"].update_one(
+                            {"_id": ad_oid},
+                            {"$inc": {"impressions_count": 1}}
+                        )
+                    except Exception:
+                        pass
+
                 try:
                     ad_obj_id = ObjectId(selected_ad["id"])
-                    await db["advertisements"].update_one(
-                        {"_id": ad_obj_id},
-                        {"$inc": {"impressions_count": 1}}
-                    )
+                    asyncio.create_task(_inc_ad_impression(ad_obj_id))
                 except Exception:
                     pass
 
@@ -263,6 +270,7 @@ class FeedRankingService:
             "interleaved_items": interleaved,
             "injected_advertisements": injected_ads,
             "ad_feed_interval": interval,
+            "active_advertisements": active_ads,
         }
 
 

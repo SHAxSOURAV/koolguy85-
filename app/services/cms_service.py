@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
@@ -158,7 +159,33 @@ DEFAULT_FAQS = [
 
 
 class CMSService:
+    _seeded: bool = False
+    _cache: Dict[str, Any] = {}
+    _cache_time: Dict[str, datetime] = {}
+    CACHE_TTL_SECONDS: int = 300
+
+    def _get_from_cache(self, key: str) -> Optional[Any]:
+        if key in self._cache and key in self._cache_time:
+            age = (datetime.now(timezone.utc) - self._cache_time[key]).total_seconds()
+            if age < self.CACHE_TTL_SECONDS:
+                return self._cache[key]
+        return None
+
+    def _set_cache(self, key: str, data: Any) -> None:
+        self._cache[key] = data
+        self._cache_time[key] = datetime.now(timezone.utc)
+
+    def _invalidate_cache(self, key: Optional[str] = None) -> None:
+        if key:
+            self._cache.pop(key, None)
+            self._cache_time.pop(key, None)
+        else:
+            self._cache.clear()
+            self._cache_time.clear()
+
     async def _ensure_seeded(self, db: AsyncIOMotorDatabase):
+        if self._seeded:
+            return
         content_col = db["cms_content"]
         faqs_col = db["cms_faqs"]
 
@@ -176,16 +203,22 @@ class CMSService:
                 faq_doc["created_at"] = now
                 faq_doc["updated_at"] = now
                 await faqs_col.insert_one(faq_doc)
+        self._seeded = True
 
     # --- Terms & Conditions ---
     async def get_terms_and_conditions(self, db: AsyncIOMotorDatabase) -> Dict[str, Any]:
+        cached = self._get_from_cache("terms_and_conditions")
+        if cached:
+            return cached
         await self._ensure_seeded(db)
         doc = await db["cms_content"].find_one({"page_key": "terms_and_conditions"})
-        return {
+        res = {
             "title": doc.get("title", "Terms & Conditions"),
             "last_updated": doc.get("last_updated", "14 March 2026"),
             "content": doc.get("content", ""),
         }
+        self._set_cache("terms_and_conditions", res)
+        return res
 
     async def update_terms_and_conditions(self, db: AsyncIOMotorDatabase, payload: Any) -> Dict[str, Any]:
         await self._ensure_seeded(db)
@@ -203,17 +236,23 @@ class CMSService:
             update_fields["content"] = payload.content
 
         await content_col.update_one({"page_key": "terms_and_conditions"}, {"$set": update_fields})
+        self._invalidate_cache("terms_and_conditions")
         return await self.get_terms_and_conditions(db)
 
     # --- Privacy Policy ---
     async def get_privacy_policy(self, db: AsyncIOMotorDatabase) -> Dict[str, Any]:
+        cached = self._get_from_cache("privacy_policy")
+        if cached:
+            return cached
         await self._ensure_seeded(db)
         doc = await db["cms_content"].find_one({"page_key": "privacy_policy"})
-        return {
+        res = {
             "title": doc.get("title", "Privacy Policy"),
             "last_updated": doc.get("last_updated", "14 March 2026"),
             "content": doc.get("content", ""),
         }
+        self._set_cache("privacy_policy", res)
+        return res
 
     async def update_privacy_policy(self, db: AsyncIOMotorDatabase, payload: Any) -> Dict[str, Any]:
         await self._ensure_seeded(db)
@@ -231,13 +270,17 @@ class CMSService:
             update_fields["content"] = payload.content
 
         await content_col.update_one({"page_key": "privacy_policy"}, {"$set": update_fields})
+        self._invalidate_cache("privacy_policy")
         return await self.get_privacy_policy(db)
 
     # --- Legal & Company Info ---
     async def get_legal_company_info(self, db: AsyncIOMotorDatabase) -> Dict[str, Any]:
+        cached = self._get_from_cache("legal_company_info")
+        if cached:
+            return cached
         await self._ensure_seeded(db)
         doc = await db["cms_content"].find_one({"page_key": "legal_company_info"})
-        return {
+        res = {
             "company_name": doc.get("company_name", "ReelCircle"),
             "business_type": doc.get("business_type", "Fishing Community & Social Networking Platform"),
             "registered_address": doc.get("registered_address", "To Be Confirmed"),
@@ -245,6 +288,8 @@ class CMSService:
             "contact_email": doc.get("contact_email", "support@reelcircle.com"),
             "official_website": doc.get("official_website", "https://www.reelcircle.com"),
         }
+        self._set_cache("legal_company_info", res)
+        return res
 
     async def update_legal_company_info(self, db: AsyncIOMotorDatabase, payload: Any) -> Dict[str, Any]:
         await self._ensure_seeded(db)
@@ -265,10 +310,15 @@ class CMSService:
             update_fields["official_website"] = payload.official_website
 
         await content_col.update_one({"page_key": "legal_company_info"}, {"$set": update_fields})
+        self._invalidate_cache("legal_company_info")
+        self._invalidate_cache("help_and_support")
         return await self.get_legal_company_info(db)
 
     # --- Help & Support FAQs ---
     async def get_help_and_support(self, db: AsyncIOMotorDatabase) -> Dict[str, Any]:
+        cached = self._get_from_cache("help_and_support")
+        if cached:
+            return cached
         await self._ensure_seeded(db)
         faqs_col = db["cms_faqs"]
         legal_info = await self.get_legal_company_info(db)
@@ -285,11 +335,13 @@ class CMSService:
                 "updated_at": doc.get("updated_at"),
             })
 
-        return {
+        res = {
             "faqs": faqs,
             "contact_email": legal_info["contact_email"],
             "official_website": legal_info["official_website"],
         }
+        self._set_cache("help_and_support", res)
+        return res
 
     async def get_all_faqs(self, db: AsyncIOMotorDatabase) -> List[Dict[str, Any]]:
         await self._ensure_seeded(db)
@@ -383,8 +435,6 @@ class CMSService:
         offset: Optional[int] = None,
     ) -> Dict[str, Any]:
         tickets_col = db["support_tickets"]
-        total = await tickets_col.count_documents({})
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -392,9 +442,12 @@ class CMSService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = tickets_col.find({}).sort("created_at", -1).skip(skip).limit(size)
+        total_task = tickets_col.count_documents({})
+        docs_task = tickets_col.find({}).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        total, raw_docs = await asyncio.gather(total_task, docs_task)
+
         items = []
-        async for doc in cursor:
+        for doc in raw_docs:
             items.append({
                 "id": str(doc["_id"]),
                 "user_id": doc.get("user_id"),

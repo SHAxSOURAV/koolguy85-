@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from bson import ObjectId
@@ -159,9 +160,6 @@ class AdminNotificationService:
         if is_read is not None:
             query["is_read"] = is_read
 
-        total = await notifications_col.count_documents(query)
-        unread_count = await notifications_col.count_documents({"is_read": False})
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -170,20 +168,28 @@ class AdminNotificationService:
             skip = (page - 1) * size
 
         user_details_col = db["user_details"]
-        cursor = notifications_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        total_task = notifications_col.count_documents(query)
+        unread_task = notifications_col.count_documents({"is_read": False})
+        docs_task = notifications_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+
+        total, unread_count, raw_docs = await asyncio.gather(total_task, unread_task, docs_task)
+
         items = []
-        async for doc in cursor:
-            formatted = format_notification_doc(doc)
-            user_id_str = formatted.get("user_id")
-            if user_id_str:
-                details = await user_details_col.find_one({"user_id": user_id_str})
+        if raw_docs:
+            formatted_docs = [format_notification_doc(d) for d in raw_docs]
+            uids = list({f.get("user_id") for f in formatted_docs if f and f.get("user_id")})
+
+            details_docs = await user_details_col.find({"user_id": {"$in": uids}}).to_list(length=len(uids)) if uids else []
+            details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
+
+            for formatted in formatted_docs:
+                user_id_str = formatted.get("user_id")
+                details = details_map.get(user_id_str) if user_id_str else None
                 if details:
                     formatted["user_details"] = {"profile_picture": details.get("profile_picture")}
                 else:
                     formatted["user_details"] = None
-            else:
-                formatted["user_details"] = None
-            items.append(formatted)
+                items.append(formatted)
 
         has_more = (skip + len(items)) < total
         return {

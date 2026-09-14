@@ -24,65 +24,48 @@ All user endpoints require the standard **Bearer JWT token** obtained from `POST
 ```http
 Authorization: Bearer <your_access_token>
 Content-Type: application/json
+Accept-Encoding: gzip
 ```
 
-> **Important**: For endpoints that support optional authentication (such as viewing post comments), **always send the Authorization header** if the user is logged in. This allows the backend to filter out comments or content from users that the current user has blocked.
+> **Important**:
+> - For endpoints that support optional authentication (such as viewing post comments), **always send the Authorization header** if the user is logged in. This allows the backend to filter out comments or content from users that the current user has blocked.
+> - **GZip Compression Enabled**: The backend supports HTTP response compression via `GZipMiddleware`. Always include `Accept-Encoding: gzip` in mobile app HTTP client requests (e.g. Dio, Retrofit, Axios, URLSession) to reduce JSON payload transfer sizes by up to 70–80% over mobile networks.
 
 ---
 
-## 2. Community Post: New PATCH Endpoint (Partial Update)
+## 2. Community Post: PATCH Endpoint (Partial Update with File Upload)
 
-Use this endpoint when you need to **partially update** a post (e.g. editing caption, updating city, modifying hashtags, pinning/archiving, or updating the list of retained images) without having to resend a multipart form.
+Use this endpoint when you need to **partially update** a post. You can edit the caption, update the city, modify hashtags, toggle pinned or archived status, retain/reorder existing image URLs, and **directly upload new image files** (just like the create post API).
 
 ### Endpoint Details
 * **Method**: `PATCH`
 * **URL**: `/api/v1/posts/{post_id}`
 * **Auth**: Required (`Bearer <token>`) — Author or Admin only
-* **Content-Type**: `application/json`
-* **Swagger Tags**: `User Community Operations`, `User Profile Flow`
+* **Content-Type**: `multipart/form-data`
+* **Swagger Tags**: `User Profile Flow`
 
-### Request Body (`PostPatchRequest`)
-All fields are optional. Only send the fields you want to update:
+### Request Parameters (`multipart/form-data`)
+All fields are optional. Only pass the fields you want to update:
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `title` | `string` (optional) | Updated caption / title. If empty string is passed, title is cleared (post must still have at least 1 image). |
-| `city` | `string` (optional) | Updated city or fishing location. |
-| `hashtags` | `array` or `string` (optional) | Array of hashtags (e.g. `["#tarpon", "#saltlife"]`) or comma-separated string. |
-| `images` | `array of strings` (optional) | Array of existing image URLs to **keep/reorder**. Any omitted URLs are removed. |
-| `is_pinned` | `boolean` (optional) | `true` to pin post to user profile; `false` to unpin. |
-| `is_archived`| `boolean` (optional) | `true` to archive post; `false` to unarchive. |
+| `title` | `string` (form, optional) | Updated caption / title. |
+| `city` | `string` (form, optional) | Updated city or fishing location. |
+| `hashtags` | `string` (form, optional) | Updated hashtags (e.g. `'#travel, #reels'` or comma-separated). |
+| `files` | `array of files` (file, optional) | Up to 5 image files to upload. Uploaded images are automatically resized to 1080px width and stored on S3. If omitted and `images` is not provided, existing images are preserved. If uploaded without `images`, new images replace existing images. |
+| `images` | `string` (form, optional) | JSON array (e.g. `'["https://..."]'`) or comma-separated list of existing image URLs to retain/reorder. If passed along with `files`, uploaded images will be appended to the retained images (up to 5 total). Pass `'[]'` to clear images. |
+| `is_pinned` | `boolean` (form, optional) | `true` to pin post to user profile; `false` to unpin. |
+| `is_archived`| `boolean` (form, optional) | `true` to archive post; `false` to unarchive. |
 
-### Example Request (JSON)
-```http
-PATCH /api/v1/posts/64f8a9e102f4a56c7d8e9f05 HTTP/1.1
-Host: localhost:7777
-Authorization: Bearer <access_token>
-Content-Type: application/json
-
-{
-  "title": "Monster Tarpon caught at sunset!",
-  "city": "Key Largo, Florida",
-  "hashtags": ["#tarpon", "#catchandrelease", "#saltlife"],
-  "images": [
-    "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/posts/img1.jpg"
-  ],
-  "is_pinned": true,
-  "is_archived": false
-}
-```
-
-### Example cURL
+### Example cURL (Upload New Image File)
 ```bash
 curl -X PATCH "http://localhost:7777/api/v1/posts/64f8a9e102f4a56c7d8e9f05" \
   -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "title": "Monster Tarpon caught at sunset!",
-    "city": "Key Largo, Florida",
-    "hashtags": ["#tarpon", "#catchandrelease"],
-    "is_pinned": true
-  }'
+  -F "title=Monster Tarpon caught at sunset!" \
+  -F "city=Key Largo, Florida" \
+  -F "hashtags=#tarpon, #catchandrelease" \
+  -F "files=@/path/to/new_photo.jpg" \
+  -F "is_pinned=true"
 ```
 
 ### Example Response (`200 OK`)
@@ -163,11 +146,16 @@ curl -X PATCH "http://localhost:7777/api/v1/posts/64f8a9e102f4a56c7d8e9f05" \
   }
   ```
 
-### 4.2 Fetching Comments
-* **Top-Level Comments**: `GET /api/v1/posts/{post_id}/comments?page=1&size=20`
+### 4.2 Fetching Comments (Latest First by Default)
+* **Top-Level Comments**: `GET /api/v1/posts/{post_id}/comments?page=1&size=20&order=desc`
+  * **Sort Order**: By default (`order=desc`), the **latest/newest comments appear first** (`items[0]`).
+  * **Query Parameters**:
+    * `order`: `'desc'` (default: newest first) or `'asc'` (oldest first).
+    * `page` / `size`: Standard page-based pagination.
+    * `offset`: Alternative offset-based pagination.
   * Each item includes `replies_count` (number of active replies to this comment).
-* **Child Replies**: `GET /api/v1/posts/{post_id}/comments/{comment_id}/replies?page=1&size=20`
-  * Returns paginated replies for that specific parent comment.
+* **Child Replies**: `GET /api/v1/posts/{post_id}/comments/{comment_id}/replies?page=1&size=20&order=desc`
+  * Returns paginated replies for that specific parent comment, also sorted latest first by default (`order=desc`).
 
 ### 4.3 Comment Deletion & Counter Recalculation
 * **Endpoint**: `DELETE /api/v1/posts/comments/{comment_id}`

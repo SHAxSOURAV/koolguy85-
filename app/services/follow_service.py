@@ -1,3 +1,4 @@
+import asyncio
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -124,9 +125,6 @@ class FollowService:
             else:
                 query["follower_id"] = {"$in": matched_uids}
 
-        total = max(0, await follows_col.count_documents(query))
-
-        # Pagination calculations
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -134,60 +132,84 @@ class FollowService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = follows_col.find(query).sort("created_at", -1).skip(skip).limit(size)
-        follow_docs = [doc async for doc in cursor]
+        total_task = follows_col.count_documents(query)
+        docs_task = follows_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        total_count, follow_docs = await asyncio.gather(total_task, docs_task)
+        total = max(0, total_count)
 
         items = []
-        for f_doc in follow_docs:
-            follower_id = f_doc.get("follower_id")
-            if not follower_id:
-                continue
+        if follow_docs:
+            target_uids = [str(f["follower_id"]) for f in follow_docs if f.get("follower_id")]
+            target_obj_ids = []
+            for uid in target_uids:
+                try:
+                    target_obj_ids.append(ObjectId(uid))
+                except Exception:
+                    pass
 
-            # Fetch account & details
-            f_user = None
-            try:
-                f_user = await users_col.find_one({"_id": ObjectId(follower_id)})
-            except Exception:
-                pass
+            users_task = users_col.find({"_id": {"$in": target_obj_ids}}).to_list(length=len(target_obj_ids))
+            details_task = user_details_col.find({"user_id": {"$in": target_uids}}).to_list(length=len(target_uids))
+            following_check_task = follows_col.find({"follower_id": current_user_id, "following_id": {"$in": target_uids}}).to_list(length=len(target_uids))
+            follower_check_task = follows_col.find({"follower_id": {"$in": target_uids}, "following_id": current_user_id}).to_list(length=len(target_uids))
 
-            if not f_user:
-                continue
+            fc_pipeline = [
+                {"$match": {"following_id": {"$in": target_uids}}},
+                {"$group": {"_id": "$following_id", "count": {"$sum": 1}}}
+            ]
+            fc_task = follows_col.aggregate(fc_pipeline).to_list(length=len(target_uids))
 
-            details = await user_details_col.find_one({"user_id": follower_id})
-            username = details.get("username") if details and details.get("username") else f_user.get("email", "").split("@")[0]
-            if not username.startswith("@"):
-                username = f"@{username}"
+            pc_pipeline = [
+                {"$match": {"user_id": {"$in": target_uids}, "is_deleted": {"$ne": True}}},
+                {"$group": {"_id": "$user_id", "count": {"$sum": 1}}}
+            ]
+            pc_task = posts_col.aggregate(pc_pipeline).to_list(length=len(target_uids))
 
-            # Check if current logged in user follows this follower back
-            is_following = False
-            if current_user_id == follower_id:
-                is_following = False
-            else:
-                back_check = await follows_col.find_one({"follower_id": current_user_id, "following_id": follower_id})
-                is_following = back_check is not None
-
-            is_mutual = is_following if effective_target_id == current_user_id else (
-                is_following and (await follows_col.find_one({"follower_id": follower_id, "following_id": current_user_id})) is not None
+            u_docs, d_docs, i_follow_docs, follow_me_docs, fc_docs, pc_docs = await asyncio.gather(
+                users_task, details_task, following_check_task, follower_check_task, fc_task, pc_task
             )
 
-            # Follower statistics
-            follower_count = max(0, await follows_col.count_documents({"following_id": follower_id}))
-            posts_count = max(0, await posts_col.count_documents({"user_id": follower_id, "is_deleted": {"$ne": True}}))
+            users_map = {str(u["_id"]): u for u in u_docs}
+            details_map = {d["user_id"]: d for d in d_docs if "user_id" in d}
+            i_follow_set = {f["following_id"] for f in i_follow_docs if "following_id" in f}
+            follow_me_set = {f["follower_id"] for f in follow_me_docs if "follower_id" in f}
+            fc_map = {c["_id"]: c["count"] for c in fc_docs if "_id" in c}
+            pc_map = {c["_id"]: c["count"] for c in pc_docs if "_id" in c}
 
-            items.append({
-                "user_id": follower_id,
-                "username": username,
-                "full_name": details.get("full_name") if details else None,
-                "profile_picture": details.get("profile_picture") if details else None,
-                "city": details.get("city") if details else None,
-                "state": details.get("state") if details else None,
-                "experience_label": details.get("experience_label") if details else None,
-                "is_following": is_following,
-                "is_mutual": is_mutual,
-                "followers_count": follower_count,
-                "total_posts_count": posts_count,
-                "followed_at": f_doc.get("created_at"),
-            })
+            for f_doc in follow_docs:
+                follower_id = f_doc.get("follower_id")
+                if not follower_id:
+                    continue
+                f_user = users_map.get(follower_id)
+                if not f_user:
+                    continue
+
+                details = details_map.get(follower_id)
+                username = details.get("username") if details and details.get("username") else f_user.get("email", "").split("@")[0]
+                if not username.startswith("@"):
+                    username = f"@{username}"
+
+                is_following = follower_id in i_follow_set if current_user_id != follower_id else False
+                is_mutual = is_following if effective_target_id == current_user_id else (
+                    is_following and (follower_id in follow_me_set)
+                )
+
+                follower_count = max(0, fc_map.get(follower_id, 0))
+                posts_count = max(0, pc_map.get(follower_id, 0))
+
+                items.append({
+                    "user_id": follower_id,
+                    "username": username,
+                    "full_name": details.get("full_name") if details else None,
+                    "profile_picture": details.get("profile_picture") if details else None,
+                    "city": details.get("city") if details else None,
+                    "state": details.get("state") if details else None,
+                    "experience_label": details.get("experience_label") if details else None,
+                    "is_following": is_following,
+                    "is_mutual": is_mutual,
+                    "followers_count": follower_count,
+                    "total_posts_count": posts_count,
+                    "followed_at": f_doc.get("created_at"),
+                })
 
         has_more = (skip + len(items)) < total
         return {
@@ -275,8 +297,6 @@ class FollowService:
             else:
                 query["following_id"] = {"$in": matched_uids}
 
-        total = max(0, await follows_col.count_documents(query))
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -284,54 +304,82 @@ class FollowService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = follows_col.find(query).sort("created_at", -1).skip(skip).limit(size)
-        follow_docs = [doc async for doc in cursor]
+        total_task = follows_col.count_documents(query)
+        docs_task = follows_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        total_count, follow_docs = await asyncio.gather(total_task, docs_task)
+        total = max(0, total_count)
 
         items = []
-        for f_doc in follow_docs:
-            following_id = f_doc.get("following_id")
-            if not following_id:
-                continue
+        if follow_docs:
+            target_uids = [str(f["following_id"]) for f in follow_docs if f.get("following_id")]
+            target_obj_ids = []
+            for uid in target_uids:
+                try:
+                    target_obj_ids.append(ObjectId(uid))
+                except Exception:
+                    pass
 
-            f_user = None
-            try:
-                f_user = await users_col.find_one({"_id": ObjectId(following_id)})
-            except Exception:
-                pass
+            users_task = users_col.find({"_id": {"$in": target_obj_ids}}).to_list(length=len(target_obj_ids))
+            details_task = user_details_col.find({"user_id": {"$in": target_uids}}).to_list(length=len(target_uids))
+            following_check_task = follows_col.find({"follower_id": current_user_id, "following_id": {"$in": target_uids}}).to_list(length=len(target_uids))
+            follower_check_task = follows_col.find({"follower_id": {"$in": target_uids}, "following_id": current_user_id}).to_list(length=len(target_uids))
 
-            if not f_user:
-                continue
+            fc_pipeline = [
+                {"$match": {"following_id": {"$in": target_uids}}},
+                {"$group": {"_id": "$following_id", "count": {"$sum": 1}}}
+            ]
+            fc_task = follows_col.aggregate(fc_pipeline).to_list(length=len(target_uids))
 
-            details = await user_details_col.find_one({"user_id": following_id})
-            username = details.get("username") if details and details.get("username") else f_user.get("email", "").split("@")[0]
-            if not username.startswith("@"):
-                username = f"@{username}"
+            pc_pipeline = [
+                {"$match": {"user_id": {"$in": target_uids}, "is_deleted": {"$ne": True}}},
+                {"$group": {"_id": "$user_id", "count": {"$sum": 1}}}
+            ]
+            pc_task = posts_col.aggregate(pc_pipeline).to_list(length=len(target_uids))
 
-            is_following = True if effective_target_id == current_user_id else (
-                await follows_col.find_one({"follower_id": current_user_id, "following_id": following_id}) is not None
+            u_docs, d_docs, i_follow_docs, follow_me_docs, fc_docs, pc_docs = await asyncio.gather(
+                users_task, details_task, following_check_task, follower_check_task, fc_task, pc_task
             )
 
-            is_mutual = (
-                await follows_col.find_one({"follower_id": following_id, "following_id": current_user_id}) is not None
-            )
+            users_map = {str(u["_id"]): u for u in u_docs}
+            details_map = {d["user_id"]: d for d in d_docs if "user_id" in d}
+            i_follow_set = {f["following_id"] for f in i_follow_docs if "following_id" in f}
+            follow_me_set = {f["follower_id"] for f in follow_me_docs if "follower_id" in f}
+            fc_map = {c["_id"]: c["count"] for c in fc_docs if "_id" in c}
+            pc_map = {c["_id"]: c["count"] for c in pc_docs if "_id" in c}
 
-            follower_count = max(0, await follows_col.count_documents({"following_id": following_id}))
-            posts_count = max(0, await posts_col.count_documents({"user_id": following_id, "is_deleted": {"$ne": True}}))
+            for f_doc in follow_docs:
+                following_id = f_doc.get("following_id")
+                if not following_id:
+                    continue
+                f_user = users_map.get(following_id)
+                if not f_user:
+                    continue
 
-            items.append({
-                "user_id": following_id,
-                "username": username,
-                "full_name": details.get("full_name") if details else None,
-                "profile_picture": details.get("profile_picture") if details else None,
-                "city": details.get("city") if details else None,
-                "state": details.get("state") if details else None,
-                "experience_label": details.get("experience_label") if details else None,
-                "is_following": is_following,
-                "is_mutual": is_mutual,
-                "followers_count": follower_count,
-                "total_posts_count": posts_count,
-                "followed_at": f_doc.get("created_at"),
-            })
+                details = details_map.get(following_id)
+                username = details.get("username") if details and details.get("username") else f_user.get("email", "").split("@")[0]
+                if not username.startswith("@"):
+                    username = f"@{username}"
+
+                is_following = True if effective_target_id == current_user_id else (following_id in i_follow_set)
+                is_mutual = (following_id in follow_me_set)
+
+                follower_count = max(0, fc_map.get(following_id, 0))
+                posts_count = max(0, pc_map.get(following_id, 0))
+
+                items.append({
+                    "user_id": following_id,
+                    "username": username,
+                    "full_name": details.get("full_name") if details else None,
+                    "profile_picture": details.get("profile_picture") if details else None,
+                    "city": details.get("city") if details else None,
+                    "state": details.get("state") if details else None,
+                    "experience_label": details.get("experience_label") if details else None,
+                    "is_following": is_following,
+                    "is_mutual": is_mutual,
+                    "followers_count": follower_count,
+                    "total_posts_count": posts_count,
+                    "followed_at": f_doc.get("created_at"),
+                })
 
         has_more = (skip + len(items)) < total
         return {

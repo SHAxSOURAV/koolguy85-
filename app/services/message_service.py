@@ -1,3 +1,4 @@
+import asyncio
 import io
 import logging
 from datetime import datetime, timedelta, timezone
@@ -318,53 +319,116 @@ class MessageService:
             skip = (page - 1) * size
 
         page_convs = conv_agg[skip : skip + size]
+        other_uids = [c["_id"] for c in page_convs]
 
         total_unread_conversations = 0
         items = []
-        for c in page_convs:
-            other_uid = c["_id"]
 
-            unread_count = await messages_col.count_documents({
-                "sender_id": other_uid,
-                "recipient_id": user_id,
-                "status": {"$ne": "seen"},
-                "deleted_for": {"$ne": user_id},
-            })
-            if unread_count > 0:
-                total_unread_conversations += 1
+        if other_uids:
+            other_obj_ids = []
+            for uid in other_uids:
+                try:
+                    other_obj_ids.append(ObjectId(uid))
+                except Exception:
+                    pass
 
-            last_msg_doc = await messages_col.find_one(
+            users_col = db["users"]
+            user_details_col = db["user_details"]
+
+            users_task = users_col.find({"_id": {"$in": other_obj_ids}}).to_list(length=len(other_obj_ids))
+            details_task = user_details_col.find({"user_id": {"$in": other_uids}}).to_list(length=len(other_uids))
+
+            unread_pipeline = [
                 {
-                    "$or": [
-                        {"sender_id": user_id, "recipient_id": other_uid},
-                        {"sender_id": other_uid, "recipient_id": user_id},
-                    ],
-                    "deleted_for": {"$ne": user_id},
+                    "$match": {
+                        "sender_id": {"$in": other_uids},
+                        "recipient_id": user_id,
+                        "status": {"$ne": "seen"},
+                        "deleted_for": {"$ne": user_id},
+                    }
                 },
-                sort=[("created_at", -1)],
-            )
+                {"$group": {"_id": "$sender_id", "unread": {"$sum": 1}}}
+            ]
+            unread_task = messages_col.aggregate(unread_pipeline).to_list(length=len(other_uids))
 
-            last_msg = None
-            if last_msg_doc:
-                last_msg = {
-                    "id": str(last_msg_doc["_id"]),
-                    "sender_id": last_msg_doc["sender_id"],
-                    "recipient_id": last_msg_doc["recipient_id"],
-                    "content": last_msg_doc.get("content"),
-                    "image_url": last_msg_doc.get("image_url"),
-                    "status": last_msg_doc.get("status", "sent"),
-                    "created_at": last_msg_doc.get("created_at"),
-                    "updated_at": last_msg_doc.get("updated_at"),
+            last_msg_tasks = [
+                messages_col.find_one(
+                    {
+                        "$or": [
+                            {"sender_id": user_id, "recipient_id": ouid},
+                            {"sender_id": ouid, "recipient_id": user_id},
+                        ],
+                        "deleted_for": {"$ne": user_id},
+                    },
+                    sort=[("created_at", -1)],
+                )
+                for ouid in other_uids
+            ]
+
+            all_results = await asyncio.gather(users_task, details_task, unread_task, *last_msg_tasks)
+            users_docs = all_results[0]
+            details_docs = all_results[1]
+            unread_docs = all_results[2]
+            last_msg_docs = all_results[3:]
+
+            users_map = {str(u["_id"]): u for u in users_docs}
+            details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
+            unread_map = {u["_id"]: u["unread"] for u in unread_docs if "_id" in u}
+
+            now = datetime.now(timezone.utc)
+            for i, c in enumerate(page_convs):
+                ouid = c["_id"]
+                u_doc = users_map.get(ouid, {})
+                d_doc = details_map.get(ouid, {})
+
+                unread_cnt = unread_map.get(ouid, 0)
+                if unread_cnt > 0:
+                    total_unread_conversations += 1
+
+                uname = d_doc.get("username") if d_doc and d_doc.get("username") else u_doc.get("email", "").split("@")[0]
+                if uname and not uname.startswith("@"):
+                    uname = f"@{uname}"
+                elif not uname:
+                    uname = f"@{ouid[:6]}"
+
+                last_active = u_doc.get("last_active_at")
+                is_online = False
+                if last_active:
+                    if last_active.tzinfo is None:
+                        last_active = last_active.replace(tzinfo=timezone.utc)
+                    is_online = (now - last_active) <= timedelta(minutes=2)
+
+                other_summary = {
+                    "user_id": ouid,
+                    "full_name": d_doc.get("full_name") if d_doc else None,
+                    "username": uname,
+                    "profile_picture": d_doc.get("profile_picture") if d_doc else None,
+                    "city": d_doc.get("city") if d_doc else None,
+                    "state": d_doc.get("state") if d_doc else None,
+                    "is_online": is_online,
+                    "last_seen": last_active,
                 }
 
-            other_user_summary = await self.get_user_summary(db, other_uid)
+                last_m_doc = last_msg_docs[i]
+                last_msg = None
+                if last_m_doc:
+                    last_msg = {
+                        "id": str(last_m_doc["_id"]),
+                        "sender_id": last_m_doc["sender_id"],
+                        "recipient_id": last_m_doc["recipient_id"],
+                        "content": last_m_doc.get("content"),
+                        "image_url": last_m_doc.get("image_url"),
+                        "status": last_m_doc.get("status", "sent"),
+                        "created_at": last_m_doc.get("created_at"),
+                        "updated_at": last_m_doc.get("updated_at"),
+                    }
 
-            items.append({
-                "other_user": other_user_summary,
-                "last_message": last_msg,
-                "unread_count": unread_count,
-                "updated_at": c["last_message_time"],
-            })
+                items.append({
+                    "other_user": other_summary,
+                    "last_message": last_msg,
+                    "unread_count": unread_cnt,
+                    "updated_at": c["last_message_time"],
+                })
 
         has_more = (skip + len(items)) < total
         return {

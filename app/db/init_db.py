@@ -22,14 +22,26 @@ async def init_db():
     await user_details_col.create_index("user_id", unique=True)
     await user_details_col.create_index("username", unique=True)
 
+    # Admin User Management indexes
+    await users_col.create_index([("role", 1), ("created_at", -1)])
+    await users_col.create_index([("role", 1), ("is_hidden", 1), ("created_at", -1)])
+    await users_col.create_index([("role", 1), ("is_blocked", 1), ("created_at", -1)])
+    await users_col.create_index([("role", 1), ("is_verified", 1), ("created_at", -1)])
+    await users_col.create_index([("role", 1), ("is_identity_verified", 1)])
+
     # Create post indexes
     await posts_col.create_index("user_id")
     await posts_col.create_index("created_at")
     await posts_col.create_index("hashtags")
     await posts_col.create_index("city")
+    await posts_col.create_index([("is_deleted", 1), ("is_hidden", 1), ("created_at", -1)])
+    await posts_col.create_index([("user_id", 1), ("is_deleted", 1), ("created_at", -1)])
+    await posts_col.create_index([("is_deleted", 1), ("created_at", -1)])
 
     # Create admin notification indexes
     await admin_notifs_col.create_index("created_at")
+    await admin_notifs_col.create_index([("is_read", 1), ("created_at", -1)])
+    await admin_notifs_col.create_index("user_id")
     await admin_notifs_col.create_index("is_read")
 
     # Create community interaction indexes
@@ -39,8 +51,47 @@ async def init_db():
     await db["user_hidden_posts"].create_index([("user_id", 1), ("post_id", 1)], unique=True)
     await db["post_comments"].create_index("post_id")
     await db["post_comments"].create_index("user_id")
+    await db["post_comments"].create_index([("post_id", 1), ("parent_comment_id", 1), ("created_at", -1)])
+    await db["post_comments"].create_index([("parent_comment_id", 1), ("created_at", -1)])
     await db["user_follows"].create_index([("follower_id", 1), ("following_id", 1)], unique=True)
     await db["user_blocks"].create_index([("blocker_id", 1), ("blocked_id", 1)], unique=True)
+    await db["user_blocks"].create_index("blocked_id")
+
+    # Buddy indexes for feed social affinity lookups
+    await db["buddies"].create_index("user_id")
+    await db["buddies"].create_index("buddy_user_id")
+    await db["buddies"].create_index([("user_id", 1), ("buddy_user_id", 1)])
+
+    # Advertisement active feed & analytics indexes
+    await db["advertisements"].create_index([("is_deleted", 1), ("is_active", 1), ("start_date", 1), ("end_date", 1)])
+    await db["advertisements"].create_index([("is_deleted", 1), ("created_at", -1)])
+    await db["advertisement_clicks"].create_index([("advertisement_id", 1), ("user_id", 1)])
+    await db["advertisement_clicks"].create_index([("advertisement_id", 1), ("ip_address", 1)])
+
+    # Admin Post Reports indexes
+    await db["post_reports"].create_index([("status", 1), ("created_at", -1)])
+    await db["post_reports"].create_index("post_id")
+    await db["post_reports"].create_index("post_owner_id")
+    await db["post_reports"].create_index("reporter_user_id")
+    await db["post_reports"].create_index([("created_at", -1)])
+
+    # Admin Support Tickets indexes
+    await db["support_tickets"].create_index([("status", 1), ("created_at", -1)])
+    await db["support_tickets"].create_index([("created_at", -1)])
+    await db["support_tickets"].create_index("user_id")
+
+    # User Verification indexes
+    await db["user_verifications"].create_index("user_id", unique=True)
+    await db["user_verifications"].create_index([("status", 1), ("updated_at", -1)])
+    await db["user_verifications"].create_index([("status", 1), ("is_hidden", 1), ("updated_at", -1)])
+    await db["user_verifications"].create_index([("is_hidden", 1), ("updated_at", -1)])
+    await db["user_verifications"].create_index([("created_at", -1)])
+
+    # Maps & Saved Locations indexes
+    await db["saved_locations"].create_index([("user_id", 1), ("created_at", -1)])
+    await db["community_map_pins"].create_index([("location", "2dsphere")])
+    await db["community_map_pins"].create_index([("expires_at", 1)], expireAfterSeconds=0)
+    await db["community_map_pins"].create_index([("created_at", -1)])
 
     # Create Fish ID Vision and Regulations Caching indexes
     await db["fish_vision_cache"].create_index("image_hash", unique=True)

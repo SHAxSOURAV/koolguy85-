@@ -9,6 +9,12 @@
 .env.*
 !.env.example
 .envrc
+*.pem
+*.key
+*.cert
+*.crt
+credentials.json
+secrets.json
 
 # ------------------------------------------------------------------------------
 # 2. Virtual Environments

@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
@@ -36,11 +37,12 @@ class AdminProfileService:
         users_col = db["users"]
         user_details_col = db["user_details"]
 
-        admin_u = await users_col.find_one({"_id": ObjectId(admin_id)})
+        u_task = users_col.find_one({"_id": ObjectId(admin_id)})
+        ud_task = user_details_col.find_one({"user_id": admin_id})
+        admin_u, ud = await asyncio.gather(u_task, ud_task)
+
         if not admin_u:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Admin account not found.")
-
-        ud = await user_details_col.find_one({"user_id": admin_id})
 
         email = admin_u.get("email", "")
         full_name = ud.get("full_name") if ud else email.split("@")[0].capitalize()

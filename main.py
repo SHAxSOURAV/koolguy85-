@@ -4,6 +4,7 @@ from typing import Optional
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
@@ -58,6 +59,9 @@ def create_app(mode: Optional[str] = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # Enable response payload compression (drastically reduces mobile JSON transfer time)
+    fastapi_app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     # Include mode-specific API router under /api/v1 prefix
     fastapi_app.include_router(get_api_router(server_mode), prefix=settings.API_V1_STR)

@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
@@ -14,7 +15,6 @@ class UserProfileFlowService:
         user_details_col = db["user_details"]
         posts_col = db["posts"]
         follows_col = db["user_follows"]
-        likes_col = db["post_likes"]
 
         details = await user_details_col.find_one({"user_id": user_id_str})
         if details:
@@ -29,15 +29,15 @@ class UserProfileFlowService:
             username = f"@{email_name}"
             profile_picture = None
 
-        followers_count = await follows_col.count_documents({"following_id": user_id_str})
-        total_post_count = await posts_col.count_documents({"user_id": user_id_str})
-
-        # Calculate total reactions across all posts of this user
+        followers_task = follows_col.count_documents({"following_id": user_id_str})
+        total_post_task = posts_col.count_documents({"user_id": user_id_str})
         pipeline = [
             {"$match": {"user_id": user_id_str}},
             {"$group": {"_id": None, "total_likes": {"$sum": "$likes_count"}}}
         ]
-        agg_result = await posts_col.aggregate(pipeline).to_list(length=1)
+        agg_task = posts_col.aggregate(pipeline).to_list(length=1)
+
+        followers_count, total_post_count, agg_result = await asyncio.gather(followers_task, total_post_task, agg_task)
         total_reaction_count = agg_result[0]["total_likes"] if agg_result and "total_likes" in agg_result[0] else 0
 
         return {
@@ -59,10 +59,6 @@ class UserProfileFlowService:
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         posts_col = db["posts"]
-        likes_col = db["post_likes"]
-        comments_col = db["post_comments"]
-
-        total = await posts_col.count_documents({"user_id": user_id_str})
 
         if offset is not None:
             skip = max(0, offset)
@@ -71,37 +67,32 @@ class UserProfileFlowService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = posts_col.find({"user_id": user_id_str}).sort("created_at", -1).skip(skip).limit(size)
+        total_task = posts_col.count_documents({"user_id": user_id_str})
+        docs_task = posts_col.find({"user_id": user_id_str}).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        author_task = post_service.get_author_summary(db, user_id_str)
+
+        total, docs, author_summary = await asyncio.gather(total_task, docs_task, author_task)
+
         items = []
-        async for doc in cursor:
+        for doc in docs:
             post_id = str(doc["_id"])
-            doc["id"] = post_id
-            doc["_id"] = post_id
 
-            # Calculate live reaction counts for accuracy
-            like_count = await likes_col.count_documents({"post_id": post_id, "$or": [{"reaction_type": "like"}, {"reaction_type": {"$exists": False}}]})
-            love_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "love"})
-            fire_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "fire"})
-            haha_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "haha"})
-
+            raw_rc = doc.get("reaction_counts", {}) or {}
             counts_map = {
-                "like": like_count,
-                "love": love_count,
-                "fire": fire_count,
-                "haha": haha_count,
+                "like": max(0, int(raw_rc.get("like") or 0)),
+                "love": max(0, int(raw_rc.get("love") or 0)),
+                "fire": max(0, int(raw_rc.get("fire") or 0)),
+                "haha": max(0, int(raw_rc.get("haha") or 0)),
             }
-            reaction_count = sum(counts_map.values())
+            reaction_count = sum(counts_map.values()) or max(0, int(doc.get("likes_count") or 0))
 
-            # Top 3 reactions sorted by count descending (only if count > 0)
             active_reactions = [r for r, count in counts_map.items() if count > 0]
             sorted_reactions = sorted(active_reactions, key=lambda r: counts_map[r], reverse=True)
             top_3_reactions = sorted_reactions[:3]
 
-            comment_count = await comments_col.count_documents({"post_id": post_id})
-            share_count = max(0, doc.get("shares_count", 0))
-            views_count = max(0, doc.get("views_count", 0))
-
-            author_summary = await post_service.get_author_summary(db, user_id_str)
+            comment_count = max(0, int(doc.get("comments_count") or 0))
+            share_count = max(0, int(doc.get("shares_count") or 0))
+            views_count = max(0, int(doc.get("views_count") or 0))
 
             items.append({
                 "id": post_id,

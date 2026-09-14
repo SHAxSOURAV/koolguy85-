@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, time, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from bson import ObjectId
@@ -10,31 +11,44 @@ from app.schemas.admin_dashboard import ActivityItem, DashboardActivitiesRespons
 class AdminDashboardService:
     async def get_summary_stats(self, db: AsyncIOMotorDatabase) -> DashboardSummaryCardsResponse:
         users_col = db["users"]
-        verifications_col = db["identity_verifications"]
+        verifications_col = db["user_verifications"]
         post_reports_col = db["post_reports"]
         support_tickets_col = db["support_tickets"]
 
         # 1. Total non-admin users
-        total_users = await users_col.count_documents({"role": {"$ne": "Admin"}})
+        total_users_task = users_col.count_documents({"role": {"$ne": "Admin"}})
 
         # 2. Verified Anglers (Users with is_identity_verified=True)
-        verified_anglers = await users_col.count_documents({
+        verified_anglers_task = users_col.count_documents({
             "role": {"$ne": "Admin"},
             "is_identity_verified": True,
         })
 
         # 3. Pending Verify (Verifications awaiting admin approval)
-        pending_verify = await verifications_col.count_documents({
+        pending_verify_task = verifications_col.count_documents({
             "status": "pending_admin_approval",
         })
 
         # 4. Reported Posts (Pending or active reported posts)
-        reported_posts = await post_reports_col.count_documents({
+        reported_posts_task = post_reports_col.count_documents({
             "status": {"$ne": "dismissed"},
         })
 
         # 5. Help & Support tickets
-        help_and_support = await support_tickets_col.count_documents({})
+        help_and_support_task = support_tickets_col.count_documents({})
+
+        total_users, verified_anglers, pending_verify, reported_posts, help_and_support = await asyncio.gather(
+            total_users_task,
+            verified_anglers_task,
+            pending_verify_task,
+            reported_posts_task,
+            help_and_support_task,
+        )
+
+        # Fallback check for identity_verifications if user_verifications had 0
+        if pending_verify == 0:
+            legacy_pending = await db["identity_verifications"].count_documents({"status": "pending_admin_approval"})
+            pending_verify = max(pending_verify, legacy_pending)
 
         return DashboardSummaryCardsResponse(
             total_users=total_users,
@@ -123,36 +137,47 @@ class AdminDashboardService:
         (curr_start, curr_end), (prev_start, prev_end), comp_unit = self._get_time_windows(period)
 
         users_col = db["users"]
-        verifications_col = db["identity_verifications"]
+        verifications_col = db["user_verifications"]
         support_tickets_col = db["support_tickets"]
 
-        # 1. Users Joined
-        curr_users = await users_col.count_documents({
+        # Tasks for concurrent execution
+        curr_users_task = users_col.count_documents({
             "role": {"$ne": "Admin"},
             "created_at": {"$gte": curr_start, "$lte": curr_end},
         })
-        prev_users = await users_col.count_documents({
+        prev_users_task = users_col.count_documents({
             "role": {"$ne": "Admin"},
             "created_at": {"$gte": prev_start, "$lte": prev_end},
         })
+        curr_ver_task = verifications_col.count_documents({
+            "created_at": {"$gte": curr_start, "$lte": curr_end},
+        })
+        prev_ver_task = verifications_col.count_documents({
+            "created_at": {"$gte": prev_start, "$lte": prev_end},
+        })
+        curr_tickets_task = support_tickets_col.count_documents({
+            "created_at": {"$gte": curr_start, "$lte": curr_end},
+        })
+        prev_tickets_task = support_tickets_col.count_documents({
+            "created_at": {"$gte": prev_start, "$lte": prev_end},
+        })
+
+        curr_users, prev_users, curr_ver, prev_ver, curr_tickets, prev_tickets = await asyncio.gather(
+            curr_users_task,
+            prev_users_task,
+            curr_ver_task,
+            prev_ver_task,
+            curr_tickets_task,
+            prev_tickets_task,
+        )
+
+        if curr_ver == 0 and prev_ver == 0:
+            legacy_col = db["identity_verifications"]
+            curr_ver = await legacy_col.count_documents({"created_at": {"$gte": curr_start, "$lte": curr_end}})
+            prev_ver = await legacy_col.count_documents({"created_at": {"$gte": prev_start, "$lte": prev_end}})
+
         users_joined_item = self._calculate_trend(curr_users, prev_users, comp_unit)
-
-        # 2. New Verifications
-        curr_ver = await verifications_col.count_documents({
-            "created_at": {"$gte": curr_start, "$lte": curr_end},
-        })
-        prev_ver = await verifications_col.count_documents({
-            "created_at": {"$gte": prev_start, "$lte": prev_end},
-        })
         new_verifications_item = self._calculate_trend(curr_ver, prev_ver, comp_unit)
-
-        # 3. New Help & Support
-        curr_tickets = await support_tickets_col.count_documents({
-            "created_at": {"$gte": curr_start, "$lte": curr_end},
-        })
-        prev_tickets = await support_tickets_col.count_documents({
-            "created_at": {"$gte": prev_start, "$lte": prev_end},
-        })
         new_support_item = self._calculate_trend(curr_tickets, prev_tickets, comp_unit)
 
         return DashboardActivitiesResponse(
@@ -218,8 +243,6 @@ class AdminDashboardService:
             else:
                 query["$or"] = search_conds
 
-        total = await users_col.count_documents(query)
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -227,52 +250,59 @@ class AdminDashboardService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = users_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        total_task = users_col.count_documents(query)
+        docs_task = users_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        total, user_docs = await asyncio.gather(total_task, docs_task)
+
         items: List[Dict[str, Any]] = []
+        if user_docs:
+            uids = [str(u["_id"]) for u in user_docs]
+            details_docs = await user_details_col.find({"user_id": {"$in": uids}}).to_list(length=len(uids))
+            details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
 
-        async for user_doc in cursor:
-            uid_str = str(user_doc["_id"])
-            details = await user_details_col.find_one({"user_id": uid_str})
+            for user_doc in user_docs:
+                uid_str = str(user_doc["_id"])
+                details = details_map.get(uid_str)
 
-            full_name = details.get("full_name") if details else None
-            username = details.get("username") if details else None
-            user_name = full_name or username or user_doc.get("email", "").split("@")[0]
-            profile_pic = details.get("profile_picture") if details else None
+                full_name = details.get("full_name") if details else None
+                username = details.get("username") if details else None
+                user_name = full_name or username or user_doc.get("email", "").split("@")[0]
+                profile_pic = details.get("profile_picture") if details else None
 
-            created_dt = user_doc.get("created_at") or datetime.now(timezone.utc)
-            joined_on_str = created_dt.strftime("%b %d, %Y")
+                created_dt = user_doc.get("created_at") or datetime.now(timezone.utc)
+                joined_on_str = created_dt.strftime("%b %d, %Y")
 
-            is_blocked = bool(user_doc.get("is_blocked", False))
-            is_hidden = bool(user_doc.get("is_hidden", False))
-            is_verified = bool(user_doc.get("is_verified", False))
+                is_blocked = bool(user_doc.get("is_blocked", False))
+                is_hidden = bool(user_doc.get("is_hidden", False))
+                is_verified = bool(user_doc.get("is_verified", False))
 
-            if is_hidden:
-                status_badge = "Hidden"
-            elif is_blocked:
-                status_badge = "Blocked"
-            elif is_verified:
-                status_badge = "Active"
-            else:
-                status_badge = "Unverified"
+                if is_hidden:
+                    status_badge = "Hidden"
+                elif is_blocked:
+                    status_badge = "Blocked"
+                elif is_verified:
+                    status_badge = "Active"
+                else:
+                    status_badge = "Unverified"
 
-            items.append({
-                "id": uid_str,
-                "user_name": user_name,
-                "full_name": full_name,
-                "username": username,
-                "email": user_doc.get("email", ""),
-                "profile_picture": profile_pic,
-                "joined_on": joined_on_str,
-                "created_at": created_dt,
-                "status": status_badge,
-                "is_blocked": is_blocked,
-                "blocked_reason": user_doc.get("blocked_reason"),
-                "is_hidden": is_hidden,
-                "hidden_reason": user_doc.get("hidden_reason"),
-                "is_identity_verified": bool(user_doc.get("is_identity_verified", False)),
-                "is_verified": is_verified,
-                "is_onboarding_complete": bool(user_doc.get("is_onboarding_complete", False)),
-            })
+                items.append({
+                    "id": uid_str,
+                    "user_name": user_name,
+                    "full_name": full_name,
+                    "username": username,
+                    "email": user_doc.get("email", ""),
+                    "profile_picture": profile_pic,
+                    "joined_on": joined_on_str,
+                    "created_at": created_dt,
+                    "status": status_badge,
+                    "is_blocked": is_blocked,
+                    "blocked_reason": user_doc.get("blocked_reason"),
+                    "is_hidden": is_hidden,
+                    "hidden_reason": user_doc.get("hidden_reason"),
+                    "is_identity_verified": bool(user_doc.get("is_identity_verified", False)),
+                    "is_verified": is_verified,
+                    "is_onboarding_complete": bool(user_doc.get("is_onboarding_complete", False)),
+                })
 
         has_more = (skip + len(items)) < total
         return {
@@ -323,7 +353,7 @@ class AdminDashboardService:
     async def get_admin_user_detail(self, db: AsyncIOMotorDatabase, user_id: str) -> Dict[str, Any]:
         users_col = db["users"]
         user_details_col = db["user_details"]
-        verifications_col = db["identity_verifications"]
+        verifications_col = db["user_verifications"]
         posts_col = db["posts"]
         trips_col = db["trips"]
         buddies_col = db["user_buddies"]
@@ -338,13 +368,20 @@ class AdminDashboardService:
         if not user_doc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
-        details_doc = await user_details_col.find_one({"user_id": user_id})
-        ver_doc = await verifications_col.find_one({"user_id": user_id}, sort=[("created_at", -1)])
+        # Run subsequent detail and stats queries concurrently
+        details_task = user_details_col.find_one({"user_id": user_id})
+        ver_task = verifications_col.find_one({"user_id": user_id}, sort=[("created_at", -1)])
+        posts_task = posts_col.count_documents({"user_id": user_id})
+        trips_task = trips_col.count_documents({"$or": [{"owner_id": user_id}, {"creator_id": user_id}]})
+        buddies_task = buddies_col.count_documents({"user_id": user_id})
+        reports_task = post_reports_col.count_documents({"post_owner_id": user_id})
 
-        total_posts = await posts_col.count_documents({"user_id": user_id})
-        total_trips = await trips_col.count_documents({"creator_id": user_id})
-        total_buddies = await buddies_col.count_documents({"user_id": user_id})
-        total_reports = await post_reports_col.count_documents({"post_owner_id": user_id})
+        details_doc, ver_doc, total_posts, total_trips, total_buddies, total_reports = await asyncio.gather(
+            details_task, ver_task, posts_task, trips_task, buddies_task, reports_task
+        )
+
+        if not ver_doc:
+            ver_doc = await db["identity_verifications"].find_one({"user_id": user_id}, sort=[("created_at", -1)])
 
         return {
             "user_id": user_id,

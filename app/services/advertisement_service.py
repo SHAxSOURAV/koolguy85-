@@ -1,3 +1,4 @@
+import asyncio
 import random
 import uuid
 from datetime import datetime, timezone
@@ -69,6 +70,14 @@ def format_advertisement_doc(doc: dict, index_offset: int = 1) -> dict:
 
 
 class AdvertisementService:
+    _active_ads_cache: Optional[List[Dict[str, Any]]] = None
+    _active_ads_cache_time: Optional[datetime] = None
+    _CACHE_TTL_SECONDS: int = 60
+
+    def invalidate_cache(self) -> None:
+        """Invalidates in-memory active advertisements cache."""
+        self._active_ads_cache = None
+        self._active_ads_cache_time = None
     async def create_advertisement(
         self,
         db: AsyncIOMotorDatabase,
@@ -126,6 +135,7 @@ class AdvertisementService:
         )
 
         res = await ads_col.insert_one(ad_model.model_dump(exclude={"id"}))
+        self.invalidate_cache()
         count = await ads_col.count_documents({"is_deleted": {"$ne": True}})
         created_doc = await ads_col.find_one({"_id": res.inserted_id})
         return format_advertisement_doc(created_doc, index_offset=count)
@@ -151,8 +161,7 @@ class AdvertisementService:
                 {"redirect_url": {"$regex": s, "$options": "i"}},
             ]
 
-        cursor = ads_col.find(query).sort("created_at", -1)
-        all_docs = [doc async for doc in cursor]
+        all_docs = await ads_col.find(query).sort("created_at", -1).to_list(length=1000)
 
         # Apply status filtering in memory based on dynamic date calculation
         filtered_docs = []
@@ -210,9 +219,18 @@ class AdvertisementService:
         formatted["ctr"] = ctr_val
         formatted["ctr_display"] = f"{ctr_val:.2f}%"
 
-        # 2. Unique Clicks Calculation
-        unique_users = await clicks_col.distinct("user_id", {"advertisement_id": ad_id, "user_id": {"$ne": None}})
-        unique_ips = await clicks_col.distinct("ip_address", {"advertisement_id": ad_id, "user_id": None})
+        # 2. Unique Clicks Calculation & Admin Lookup (Concurrent)
+        u_users_task = clicks_col.distinct("user_id", {"advertisement_id": ad_id, "user_id": {"$ne": None}})
+        u_ips_task = clicks_col.distinct("ip_address", {"advertisement_id": ad_id, "user_id": None})
+        admin_uid = doc.get("created_by_admin_id")
+        admin_u_task = users_col.find_one({"_id": ObjectId(admin_uid)}) if admin_uid and ObjectId.is_valid(admin_uid) else asyncio.sleep(0, result=None)
+        admin_ud_task = user_details_col.find_one({"user_id": admin_uid}) if admin_uid else asyncio.sleep(0, result=None)
+        recent_clicks_task = clicks_col.find({"advertisement_id": ad_id}).sort("clicked_at", -1).limit(20).to_list(length=20)
+
+        unique_users, unique_ips, admin_u, admin_ud, raw_clicks = await asyncio.gather(
+            u_users_task, u_ips_task, admin_u_task, admin_ud_task, recent_clicks_task
+        )
+
         unique_clicks = len(set(unique_users)) + len(set(unique_ips))
         formatted["unique_clicks_count"] = max(unique_clicks, 1 if clicks > 0 else 0)
 
@@ -230,47 +248,53 @@ class AdvertisementService:
         formatted["days_remaining"] = days_remaining
 
         # 4. Admin Creator Summary
-        admin_uid = doc.get("created_by_admin_id")
         created_by_admin = None
-        if admin_uid and ObjectId.is_valid(admin_uid):
-            admin_u = await users_col.find_one({"_id": ObjectId(admin_uid)})
-            if admin_u:
-                admin_ud = await user_details_col.find_one({"user_id": admin_uid})
-                created_by_admin = {
-                    "admin_id": admin_uid,
-                    "email": admin_u.get("email"),
-                    "full_name": admin_ud.get("full_name") if admin_ud else "Admin",
-                }
+        if admin_u:
+            created_by_admin = {
+                "admin_id": admin_uid,
+                "email": admin_u.get("email"),
+                "full_name": admin_ud.get("full_name") if admin_ud else "Admin",
+            }
         formatted["created_by_admin"] = created_by_admin
 
-        # 5. Recent Click History (Top 20 latest clicks)
-        recent_cursor = clicks_col.find({"advertisement_id": ad_id}).sort("clicked_at", -1).limit(20)
+        # 5. Recent Click History (Batched)
         recent_clicks = []
-        async for c_doc in recent_cursor:
-            c_uid = c_doc.get("user_id")
-            u_name = None
-            u_avatar = None
-            if c_uid:
-                ud = await user_details_col.find_one({"user_id": c_uid})
-                if ud:
-                    u_name = ud.get("full_name") or ud.get("username")
-                    u_avatar = ud.get("profile_picture")
-                else:
-                    u_obj = await users_col.find_one({"_id": ObjectId(c_uid)}) if ObjectId.is_valid(c_uid) else None
-                    if u_obj:
-                        u_name = u_obj.get("email", "").split("@")[0]
+        if raw_clicks:
+            click_uids = [c.get("user_id") for c in raw_clicks if c.get("user_id")]
+            click_obj_uids = [ObjectId(u) for u in click_uids if ObjectId.is_valid(u)]
 
-            ip_raw = c_doc.get("ip_address")
-            masked_ip = f"{ip_raw.split('.')[0]}.{ip_raw.split('.')[1]}.*.*" if ip_raw and "." in ip_raw else ip_raw
+            c_ud_task = user_details_col.find({"user_id": {"$in": click_uids}}).to_list(length=len(click_uids)) if click_uids else asyncio.sleep(0, result=[])
+            c_u_task = users_col.find({"_id": {"$in": click_obj_uids}}).to_list(length=len(click_obj_uids)) if click_obj_uids else asyncio.sleep(0, result=[])
 
-            recent_clicks.append({
-                "id": str(c_doc["_id"]),
-                "user_id": c_uid,
-                "user_name": u_name or "Guest Visitor",
-                "user_avatar": u_avatar,
-                "ip_address": masked_ip,
-                "clicked_at": c_doc.get("clicked_at", now),
-            })
+            c_uds, c_us = await asyncio.gather(c_ud_task, c_u_task)
+            c_ud_map = {d["user_id"]: d for d in c_uds if "user_id" in d}
+            c_u_map = {str(u["_id"]): u for u in c_us}
+
+            for c_doc in raw_clicks:
+                c_uid = c_doc.get("user_id")
+                u_name = None
+                u_avatar = None
+                if c_uid:
+                    ud = c_ud_map.get(c_uid)
+                    if ud:
+                        u_name = ud.get("full_name") or ud.get("username")
+                        u_avatar = ud.get("profile_picture")
+                    else:
+                        u_obj = c_u_map.get(c_uid)
+                        if u_obj:
+                            u_name = u_obj.get("email", "").split("@")[0]
+
+                ip_raw = c_doc.get("ip_address")
+                masked_ip = f"{ip_raw.split('.')[0]}.{ip_raw.split('.')[1]}.*.*" if ip_raw and "." in ip_raw else ip_raw
+
+                recent_clicks.append({
+                    "id": str(c_doc["_id"]),
+                    "user_id": c_uid,
+                    "user_name": u_name or "Guest Visitor",
+                    "user_avatar": u_avatar,
+                    "ip_address": masked_ip,
+                    "clicked_at": c_doc.get("clicked_at"),
+                })
 
         formatted["recent_clicks"] = recent_clicks
         return formatted
@@ -338,6 +362,7 @@ class AdvertisementService:
             updates["end_date"] = e_date
 
         await ads_col.update_one({"_id": obj_id}, {"$set": updates})
+        self.invalidate_cache()
         updated = await ads_col.find_one({"_id": obj_id})
         return format_advertisement_doc(updated, index_offset=1)
 
@@ -355,15 +380,22 @@ class AdvertisementService:
 
         now = datetime.now(timezone.utc)
         await ads_col.update_one({"_id": obj_id}, {"$set": {"is_deleted": True, "updated_at": now}})
+        self.invalidate_cache()
         return {
             "message": "Advertisement deleted successfully.",
             "advertisement_id": ad_id,
         }
 
     async def get_active_advertisements(self, db: AsyncIOMotorDatabase) -> List[Dict[str, Any]]:
-        ads_col = db["advertisements"]
         now = datetime.now(timezone.utc)
+        if (
+            self._active_ads_cache is not None
+            and self._active_ads_cache_time is not None
+            and (now - self._active_ads_cache_time).total_seconds() < self._CACHE_TTL_SECONDS
+        ):
+            return [ad.copy() for ad in self._active_ads_cache]
 
+        ads_col = db["advertisements"]
         cursor = ads_col.find({
             "is_deleted": {"$ne": True},
             "is_active": True,
@@ -380,19 +412,27 @@ class AdvertisementService:
                 "is_sponsored": True,
                 "is_advertisement": True,
             })
-        return active_list
+        self._active_ads_cache = active_list
+        self._active_ads_cache_time = now
+        return [ad.copy() for ad in active_list]
 
     async def get_random_active_advertisement(self, db: AsyncIOMotorDatabase) -> Optional[Dict[str, Any]]:
         active_list = await self.get_active_advertisements(db)
         if not active_list:
             return None
         selected = random.choice(active_list)
-        # Background increment impressions
+        # Non-blocking background increment impressions
+        async def _record_ad_impression(ad_oid: ObjectId):
+            try:
+                await db["advertisements"].update_one({"_id": ad_oid}, {"$inc": {"impressions_count": 1}})
+            except Exception:
+                pass
+
         try:
-            ads_col = db["advertisements"]
-            await ads_col.update_one({"_id": ObjectId(selected["id"])}, {"$inc": {"impressions_count": 1}})
+            asyncio.create_task(_record_ad_impression(ObjectId(selected["id"])))
         except Exception:
             pass
+
         return selected
 
     async def track_click(

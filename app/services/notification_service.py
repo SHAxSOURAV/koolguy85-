@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -112,9 +113,6 @@ class NotificationService:
         user_id_str = str(user["_id"])
         notifications_col = db["user_notifications"]
 
-        unread_count = await notifications_col.count_documents({"user_id": user_id_str, "is_read": False})
-        total = await notifications_col.count_documents({"user_id": user_id_str})
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -122,9 +120,14 @@ class NotificationService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = notifications_col.find({"user_id": user_id_str}).sort("created_at", -1).skip(skip).limit(size)
+        unread_task = notifications_col.count_documents({"user_id": user_id_str, "is_read": False})
+        total_task = notifications_col.count_documents({"user_id": user_id_str})
+        docs_task = notifications_col.find({"user_id": user_id_str}).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+
+        unread_count, total, docs = await asyncio.gather(unread_task, total_task, docs_task)
+
         items = []
-        async for doc in cursor:
+        for doc in docs:
             items.append({
                 "id": str(doc["_id"]),
                 "user_id": doc.get("user_id"),

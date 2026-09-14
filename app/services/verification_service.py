@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
@@ -278,8 +279,6 @@ class VerificationService:
         elif is_hidden is False:
             query["is_hidden"] = {"$ne": True}
 
-        total = await verifications_col.count_documents(query)
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -287,27 +286,41 @@ class VerificationService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = verifications_col.find(query).sort("updated_at", -1).skip(skip).limit(size)
+        total_task = verifications_col.count_documents(query)
+        docs_task = verifications_col.find(query).sort("updated_at", -1).skip(skip).limit(size).to_list(length=size)
+        total, raw_docs = await asyncio.gather(total_task, docs_task)
+
         items = []
-        async for doc in cursor:
-            formatted = format_verification_doc(doc)
-            user_id_str = formatted.get("user_id")
+        if raw_docs:
+            formatted_docs = [format_verification_doc(d) for d in raw_docs]
+            uids = [f.get("user_id") for f in formatted_docs if f and f.get("user_id")]
+            unique_uids = list(set(uids))
 
-            user_acc = await users_col.find_one({"_id": ObjectId(user_id_str)}) if ObjectId.is_valid(user_id_str) else None
-            details = await user_details_col.find_one({"user_id": user_id_str}) if user_id_str else None
+            obj_ids = [ObjectId(uid) for uid in unique_uids if ObjectId.is_valid(uid)]
+            users_task = users_col.find({"_id": {"$in": obj_ids}}).to_list(length=len(obj_ids))
+            details_task = user_details_col.find({"user_id": {"$in": unique_uids}}).to_list(length=len(unique_uids))
 
-            formatted["user_details"] = {
-                "user_id": user_id_str,
-                "email": user_acc.get("email") if user_acc else None,
-                "full_name": details.get("full_name") if details else None,
-                "username": details.get("username") if details else None,
-                "profile_picture": details.get("profile_picture") if details else None,
-                "city": details.get("city") if details else None,
-                "state": details.get("state") if details else None,
-                "is_blocked": bool(user_acc.get("is_blocked", False)) if user_acc else False,
-                "blocked_reason": user_acc.get("blocked_reason") if user_acc else None,
-            }
-            items.append(formatted)
+            users_docs, details_docs = await asyncio.gather(users_task, details_task)
+            users_map = {str(u["_id"]): u for u in users_docs}
+            details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
+
+            for formatted in formatted_docs:
+                user_id_str = formatted.get("user_id")
+                user_acc = users_map.get(user_id_str)
+                details = details_map.get(user_id_str)
+
+                formatted["user_details"] = {
+                    "user_id": user_id_str,
+                    "email": user_acc.get("email") if user_acc else None,
+                    "full_name": details.get("full_name") if details else None,
+                    "username": details.get("username") if details else None,
+                    "profile_picture": details.get("profile_picture") if details else None,
+                    "city": details.get("city") if details else None,
+                    "state": details.get("state") if details else None,
+                    "is_blocked": bool(user_acc.get("is_blocked", False)) if user_acc else False,
+                    "blocked_reason": user_acc.get("blocked_reason") if user_acc else None,
+                }
+                items.append(formatted)
 
         has_more = (skip + len(items)) < total
         return {
@@ -342,8 +355,12 @@ class VerificationService:
         formatted = format_verification_doc(doc)
         user_id_str = formatted.get("user_id")
 
-        user_acc = await users_col.find_one({"_id": ObjectId(user_id_str)}) if ObjectId.is_valid(user_id_str) else None
-        details = await user_details_col.find_one({"user_id": user_id_str}) if user_id_str else None
+        user_acc = None
+        details = None
+        if user_id_str:
+            user_task = users_col.find_one({"_id": ObjectId(user_id_str)}) if ObjectId.is_valid(user_id_str) else asyncio.sleep(0, result=None)
+            details_task = user_details_col.find_one({"user_id": user_id_str})
+            user_acc, details = await asyncio.gather(user_task, details_task)
 
         formatted["user_details"] = {
             "user_id": user_id_str,

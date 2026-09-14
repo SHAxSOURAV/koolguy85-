@@ -3617,6 +3617,7 @@ Retrieve paginated top-level comments for a post. Each comment includes replies_
 | `page` | `integer` | No | `1` | Page number |
 | `size` | `integer` | No | `20` | Items per page |
 | `offset` | `integer` | No | `None` | Pagination offset (alternative to page) |
+| `order` | `string` | No | `desc` | Sort order: `desc` (latest comment first) or `asc` (oldest comment first) |
 
 #### Responses
 

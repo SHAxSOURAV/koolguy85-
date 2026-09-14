@@ -1,7 +1,8 @@
+import asyncio
 import io
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 from bson import ObjectId
 from fastapi import HTTPException, UploadFile, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -102,6 +103,9 @@ def format_post_doc(doc: dict) -> dict:
 
 
 class PostService:
+    _hashtag_hash_cache: Dict[str, str] = {}
+    _hashtag_cache_time: Optional[datetime] = None
+
     async def get_author_summary(self, db: AsyncIOMotorDatabase, user_id_str: str) -> Optional[dict]:
         user_details_col = db["user_details"]
         details = await user_details_col.find_one({"user_id": user_id_str})
@@ -210,7 +214,6 @@ class PostService:
             "is_deleted": {"$ne": True},
         }
         current_user_id = str(current_user["_id"]) if current_user else None
-        blocked_ids: List[str] = []
 
         if offset is not None:
             skip = max(0, offset)
@@ -219,9 +222,55 @@ class PostService:
             page = max(1, page)
             skip = (page - 1) * size
 
+        # Fast parallel pre-fetch of user social graph & relations
+        blocked_ids: List[str] = []
         blocked_ids_all: List[Any] = []
+        hidden_pids: List[str] = []
+        following_list: List[str] = []
+        following_set: Set[str] = set()
+        buddy_set: Set[str] = set()
+
         if current_user_id:
-            blocked_ids = await community_service.get_blocked_user_ids(db, current_user_id)
+            from app.services.post_hide_service import post_hide_service
+
+            async def _fetch_follows():
+                try:
+                    f_cursor = follows_col.find({"follower_id": current_user_id}, {"following_id": 1})
+                    return [doc["following_id"] async for doc in f_cursor if "following_id" in doc]
+                except Exception:
+                    return []
+
+            async def _fetch_buddies():
+                try:
+                    b_col = db["buddies"]
+                    b_cursor = b_col.find(
+                        {"$or": [{"user_id": current_user_id}, {"buddy_user_id": current_user_id}]},
+                        {"user_id": 1, "buddy_user_id": 1}
+                    )
+                    b_set = set()
+                    async for b_doc in b_cursor:
+                        if b_doc.get("user_id") == current_user_id:
+                            b_set.add(str(b_doc.get("buddy_user_id")))
+                        else:
+                            b_set.add(str(b_doc.get("user_id")))
+                    return b_set
+                except Exception:
+                    return set()
+
+            b_res, h_res, f_res, bud_res = await asyncio.gather(
+                community_service.get_blocked_user_ids(db, current_user_id),
+                post_hide_service.get_user_hidden_post_ids(db, current_user_id),
+                _fetch_follows(),
+                _fetch_buddies(),
+                return_exceptions=True,
+            )
+
+            blocked_ids = b_res if isinstance(b_res, list) else []
+            hidden_pids = h_res if isinstance(h_res, list) else []
+            following_list = f_res if isinstance(f_res, list) else []
+            following_set = set(following_list)
+            buddy_set = bud_res if isinstance(bud_res, set) else set()
+
             if blocked_ids:
                 blocked_ids_all = list(blocked_ids) + [ObjectId(b) for b in blocked_ids if ObjectId.is_valid(b)]
 
@@ -230,11 +279,8 @@ class PostService:
             if not current_user_id:
                 return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
 
-            cursor = follows_col.find({"follower_id": current_user_id})
-            following_ids = [doc["following_id"] async for doc in cursor]
-
             allowed_following_ids = [
-                uid for uid in following_ids
+                uid for uid in following_list
                 if uid not in blocked_ids and (not ObjectId.is_valid(uid) or ObjectId(uid) not in blocked_ids_all)
             ]
             if not allowed_following_ids:
@@ -242,7 +288,6 @@ class PostService:
 
             allowed_following_all = list(allowed_following_ids) + [ObjectId(uid) for uid in allowed_following_ids if ObjectId.is_valid(uid)]
             query["user_id"] = {"$in": allowed_following_all}
-            # In following feed, only show non-hidden posts
             query["is_hidden"] = {"$ne": True}
         else:
             # 'community' feed: exclude posts from blocked users across user_id and author.user_id
@@ -253,19 +298,15 @@ class PostService:
             # Hidden posts rule: ONLY author who posted can see it in their feed
             if not user_id:
                 if current_user_id:
-                    # In general feed: show non-hidden posts OR posts created by current user
                     query["$or"] = [{"is_hidden": {"$ne": True}}, {"user_id": current_user_id}]
                 else:
                     query["is_hidden"] = {"$ne": True}
 
         # User-specific hidden posts exclusion (hidden from caller's timeline only, does not affect admin)
-        if current_user_id and not user_id:
-            from app.services.post_hide_service import post_hide_service
-            hidden_pids = await post_hide_service.get_user_hidden_post_ids(db, current_user_id)
-            if hidden_pids:
-                hidden_obj_ids = [ObjectId(p) for p in hidden_pids if ObjectId.is_valid(p)]
-                if hidden_obj_ids:
-                    query["_id"] = {"$nin": hidden_obj_ids}
+        if current_user_id and not user_id and hidden_pids:
+            hidden_obj_ids = [ObjectId(p) for p in hidden_pids if ObjectId.is_valid(p)]
+            if hidden_obj_ids:
+                query["_id"] = {"$nin": hidden_obj_ids}
 
         # Specific user_id filter if provided (e.g. Profile posts)
         if user_id:
@@ -276,35 +317,45 @@ class PostService:
                 if uid not in query["user_id"]["$in"]:
                     return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
             query["user_id"] = uid
-            # If viewing someone else's profile, hide hidden posts
             if not current_user_id or current_user_id != uid:
                 query["is_hidden"] = {"$ne": True}
 
         if city:
             query["city"] = {"$regex": f"^{re.escape(city.strip())}$", "$options": "i"}
 
-        # Handle hashtag_id or hashtag filter
+        # Handle hashtag_id or hashtag filter with memory cache
         target_hashtag = None
+        target_hid = None
         if hashtag_id and hashtag_id.strip():
             target_hid = hashtag_id.strip().lower()
-            all_tags = await posts_col.distinct("hashtags")
-            for t in all_tags:
-                if t and hashlib.md5(t.lower().strip().encode("utf-8")).hexdigest()[:24] == target_hid:
-                    target_hashtag = t
-                    break
-            if not target_hashtag:
-                return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
         elif hashtag and hashtag.strip():
             h_str = hashtag.strip()
             if len(h_str) == 24 and all(c in "0123456789abcdefABCDEF" for c in h_str):
                 target_hid = h_str.lower()
-                all_tags = await posts_col.distinct("hashtags")
-                for t in all_tags:
-                    if t and hashlib.md5(t.lower().strip().encode("utf-8")).hexdigest()[:24] == target_hid:
-                        target_hashtag = t
-                        break
-            if not target_hashtag:
+            else:
                 target_hashtag = h_str if h_str.startswith("#") else f"#{h_str}"
+
+        if target_hid:
+            now_dt = datetime.now(timezone.utc)
+            if (
+                self._hashtag_hash_cache
+                and self._hashtag_cache_time
+                and (now_dt - self._hashtag_cache_time).total_seconds() < 300
+            ):
+                target_hashtag = self._hashtag_hash_cache.get(target_hid)
+            else:
+                all_tags = await posts_col.distinct("hashtags")
+                new_cache = {}
+                for t in all_tags:
+                    if t:
+                        h_hash = hashlib.md5(t.lower().strip().encode("utf-8")).hexdigest()[:24]
+                        new_cache[h_hash] = t
+                self._hashtag_hash_cache = new_cache
+                self._hashtag_cache_time = now_dt
+                target_hashtag = self._hashtag_hash_cache.get(target_hid)
+
+            if not target_hashtag:
+                return {"items": [], "total": 0, "page": page, "size": size, "offset": skip, "has_more": False}
 
         if target_hashtag:
             query["hashtags"] = {"$regex": f"^{re.escape(target_hashtag)}$", "$options": "i"}
@@ -322,47 +373,33 @@ class PostService:
                 ]
             }
             if "$or" in query or "$in" in query or "$nin" in query:
-                # Combine safely with existing filters
                 existing_query = dict(query)
                 query = {"$and": [existing_query, search_clause]}
             else:
                 query.update(search_clause)
 
-        # Fetch social graph sets for Smart Affinity scoring
-        following_set: Set[str] = set()
-        buddy_set: Set[str] = set()
-        if current_user_id:
-            try:
-                following_docs = follows_col.find({"follower_id": current_user_id}, {"following_id": 1})
-                following_set = {doc["following_id"] async for doc in following_docs if "following_id" in doc}
-
-                buddies_col = db["buddies"]
-                buddy_docs = buddies_col.find(
-                    {"$or": [{"user_id": current_user_id}, {"buddy_user_id": current_user_id}]},
-                    {"user_id": 1, "buddy_user_id": 1}
-                )
-                async for b_doc in buddy_docs:
-                    if b_doc.get("user_id") == current_user_id:
-                        buddy_set.add(str(b_doc.get("buddy_user_id")))
-                    else:
-                        buddy_set.add(str(b_doc.get("user_id")))
-            except Exception:
-                pass
-
-        total = await posts_col.count_documents(query)
         selected_algorithm = (algorithm or "smart").strip().lower()
+
+        async def _fetch_feed_docs():
+            if selected_algorithm == "smart":
+                cursor = posts_col.find(query).sort("created_at", -1).limit(max(300, skip + size * 3))
+                return [doc async for doc in cursor]
+            else:
+                cursor = posts_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+                return [doc async for doc in cursor]
+
+        # Execute count_documents and post candidate retrieval concurrently
+        total, raw_feed_docs = await asyncio.gather(
+            posts_col.count_documents(query),
+            _fetch_feed_docs(),
+        )
 
         from app.services.feed_ranking_service import feed_ranking_service
 
         if selected_algorithm == "smart":
-            # Smart Feed: Pull candidate pool within time/engagement bounds, rank using Multi-Factor scoring
-            # For large collections, retrieve candidate window up to 300 newest active posts for instant responsiveness
-            candidate_cursor = posts_col.find(query).sort("created_at", -1).limit(max(300, skip + size * 3))
-            candidate_docs = [doc async for doc in candidate_cursor]
-
             now_utc = datetime.now(timezone.utc)
             scored_candidates = []
-            for doc in candidate_docs:
+            for doc in raw_feed_docs:
                 score = feed_ranking_service.compute_post_smart_score(
                     post_doc=doc,
                     current_user_id=current_user_id,
@@ -372,7 +409,6 @@ class PostService:
                 )
                 scored_candidates.append((score, doc))
 
-            # Sort candidate pool descending by smart score, then by created_at
             scored_candidates.sort(
                 key=lambda x: (
                     x[0],
@@ -383,31 +419,55 @@ class PostService:
 
             paged_docs = [item[1] for item in scored_candidates[skip : skip + size]]
         else:
-            # Chronological Latest Feed
-            cursor = posts_col.find(query).sort("created_at", -1).skip(skip).limit(size)
-            paged_docs = [doc async for doc in cursor]
+            paged_docs = raw_feed_docs
 
+        # High-performance batch decoration (Eliminating N+1 queries)
         items = []
+        post_ids = [str(doc["_id"]) for doc in paged_docs if "_id" in doc]
+
+        liked_map: Dict[str, str] = {}
+        saved_set: Set[str] = set()
+        shared_set: Set[str] = set()
+        hidden_set: Set[str] = set()
+
+        if current_user_id and post_ids:
+            likes_task = likes_col.find(
+                {"post_id": {"$in": post_ids}, "user_id": current_user_id}
+            ).to_list(length=len(post_ids))
+
+            saved_task = db["saved_posts"].find(
+                {"post_id": {"$in": post_ids}, "user_id": current_user_id},
+                {"post_id": 1}
+            ).to_list(length=len(post_ids))
+
+            shares_task = db["post_shares"].find(
+                {"post_id": {"$in": post_ids}, "user_id": current_user_id},
+                {"post_id": 1}
+            ).to_list(length=len(post_ids))
+
+            hidden_task = db["user_hidden_posts"].find(
+                {"post_id": {"$in": post_ids}, "user_id": current_user_id},
+                {"post_id": 1}
+            ).to_list(length=len(post_ids))
+
+            likes_docs, saved_docs, shared_docs, hidden_docs = await asyncio.gather(
+                likes_task, saved_task, shares_task, hidden_task
+            )
+
+            liked_map = {d["post_id"]: d.get("reaction_type", "like") for d in likes_docs if "post_id" in d}
+            saved_set = {str(d["post_id"]) for d in saved_docs if "post_id" in d}
+            shared_set = {str(d["post_id"]) for d in shared_docs if "post_id" in d}
+            hidden_set = {str(d["post_id"]) for d in hidden_docs if "post_id" in d}
+
         for doc in paged_docs:
             formatted = format_post_doc(doc)
             post_id = formatted["id"]
             if current_user_id:
-                liked = await likes_col.find_one({"post_id": post_id, "user_id": current_user_id})
-                if liked:
-                    formatted["is_liked"] = True
-                    formatted["user_reaction"] = liked.get("reaction_type", "like")
-                else:
-                    formatted["is_liked"] = False
-                    formatted["user_reaction"] = None
-
-                saved_doc = await db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
-                formatted["is_saved"] = saved_doc is not None
-
-                shared_doc = await db["post_shares"].find_one({"post_id": post_id, "user_id": current_user_id})
-                formatted["is_shared"] = shared_doc is not None
-
-                hidden_doc = await db["user_hidden_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
-                formatted["is_hidden_by_me"] = hidden_doc is not None
+                formatted["is_liked"] = post_id in liked_map
+                formatted["user_reaction"] = liked_map.get(post_id)
+                formatted["is_saved"] = post_id in saved_set
+                formatted["is_shared"] = post_id in shared_set
+                formatted["is_hidden_by_me"] = post_id in hidden_set
             else:
                 formatted["is_liked"] = False
                 formatted["is_saved"] = False
@@ -424,7 +484,12 @@ class PostService:
         )
 
         from app.services.advertisement_service import advertisement_service
-        random_ad = await advertisement_service.get_random_active_advertisement(db)
+        active_ads = ad_injection_result.get("active_advertisements")
+        if active_ads:
+            import random
+            random_ad = random.choice(active_ads)
+        else:
+            random_ad = await advertisement_service.get_random_active_advertisement(db)
 
         has_more = (skip + len(items)) < total
         return {
@@ -480,7 +545,15 @@ class PostService:
 
         formatted = format_post_doc(post)
         if current_user_id:
-            liked = await likes_col.find_one({"post_id": post_id, "user_id": current_user_id})
+            likes_task = likes_col.find_one({"post_id": post_id, "user_id": current_user_id})
+            saved_task = db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
+            shares_task = db["post_shares"].find_one({"post_id": post_id, "user_id": current_user_id})
+            hidden_task = db["user_hidden_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
+
+            liked, saved_doc, shared_doc, hidden_doc = await asyncio.gather(
+                likes_task, saved_task, shares_task, hidden_task
+            )
+
             if liked:
                 formatted["is_liked"] = True
                 formatted["user_reaction"] = liked.get("reaction_type", "like")
@@ -488,13 +561,8 @@ class PostService:
                 formatted["is_liked"] = False
                 formatted["user_reaction"] = None
 
-            saved_doc = await db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
             formatted["is_saved"] = saved_doc is not None
-
-            shared_doc = await db["post_shares"].find_one({"post_id": post_id, "user_id": current_user_id})
             formatted["is_shared"] = shared_doc is not None
-
-            hidden_doc = await db["user_hidden_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
             formatted["is_hidden_by_me"] = hidden_doc is not None
         else:
             formatted["is_liked"] = False
@@ -614,16 +682,55 @@ class PostService:
         update_fields: Dict[str, Any] = {"updated_at": datetime.now(timezone.utc)}
 
         # Image management:
-        # If 'images' is explicitly provided, it specifies the retained/reordered existing images.
-        # Otherwise, existing images are preserved.
+        # 1. If 'images' is explicitly provided:
+        #    - If it's a JSON array or comma-separated list of URLs, those URLs are retained/reordered.
+        #    - If it's empty array ('[]'), all prior images are cleared.
+        #    - If new 'files' are also uploaded, they are merged with the retained images.
+        # 2. If 'images' is omitted (None or "") and new 'files' are uploaded:
+        #    - The new uploaded files become the post's images (replacing existing images, like POST/PUT).
+        # 3. If neither 'images' nor 'files' is provided:
+        #    - The post's existing images are preserved unchanged.
         current_images = list(existing_post.get("images") or [])
-        retained_images = current_images if images is None else list(images)
+        images_specified = False
+        retained_images: List[str] = []
+
+        if images is not None:
+            if isinstance(images, str):
+                s = images.strip()
+                if s == "[]":
+                    images_specified = True
+                    retained_images = []
+                elif s:
+                    images_specified = True
+                    import json
+                    try:
+                        loaded = json.loads(s)
+                        if isinstance(loaded, list):
+                            retained_images = [str(x) for x in loaded if x]
+                        else:
+                            retained_images = [s]
+                    except Exception:
+                        retained_images = [x.strip() for x in s.split(",") if x.strip()]
+                # If s is empty string "", we treat it as not specified (e.g. empty form input in Swagger UI)
+            elif isinstance(images, list):
+                images_specified = True
+                retained_images = [str(x) for x in images if x]
 
         valid_files = [f for f in (files or []) if f and f.filename]
-        if len(retained_images) + len(valid_files) > 5:
+
+        if images_specified:
+            base_images = retained_images
+        elif valid_files:
+            # If files are uploaded without specifying retained images, new files replace existing images
+            base_images = []
+        else:
+            # Neither files nor images provided -> preserve existing images
+            base_images = current_images
+
+        if len(base_images) + len(valid_files) > 5:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Maximum 5 images allowed per post. Current retained ({len(retained_images)}) + new ({len(valid_files)}) exceeds 5.",
+                detail=f"Maximum 5 images allowed per post. Retained images ({len(base_images)}) + new uploads ({len(valid_files)}) exceeds 5.",
             )
 
         new_image_urls: List[str] = []
@@ -645,8 +752,8 @@ class PostService:
                         detail=f"Failed to process and upload image '{file.filename}': {str(e)}",
                     )
 
-        final_images = retained_images + new_image_urls
-        if images is not None or valid_files:
+        final_images = base_images + new_image_urls
+        if images_specified or valid_files:
             update_fields["images"] = final_images
 
         # Title management
