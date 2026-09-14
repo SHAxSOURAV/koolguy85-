@@ -44,7 +44,7 @@ class UserPostItemResponse(BaseModel):
     id: str
     user_id: str
     author: Optional[PostAuthorSummary] = None
-    title: str
+    title: Optional[str] = None
     images: List[str] = Field(default_factory=list)
     city: Optional[str] = None
     hashtags: List[str] = Field(default_factory=list)
