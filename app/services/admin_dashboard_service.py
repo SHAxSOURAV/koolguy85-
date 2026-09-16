@@ -506,5 +506,236 @@ class AdminDashboardService:
             "status": "Hidden" if is_hidden else ("Blocked" if user_doc.get("is_blocked") else ("Active" if user_doc.get("is_verified") else "Unverified")),
         }
 
+    async def get_user_content(
+        self,
+        db: AsyncIOMotorDatabase,
+        user_id: str,
+        content_type: str,
+        page: int = 1,
+        size: int = 10,
+        offset: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """
+        Retrieves a paginated list of either 'post' or 'trip' entities for a given user.
+        - For 'post': returns all posts created by user with images, reaction counts, comment counts, and creation dates.
+        - For 'trip': returns all trips the user hosted or joined (accepted participant) with title, image, date,
+          participant count, status, and host details.
+        Optimized with concurrent count/query fetching and batch user hydration to prevent N+1 query overhead.
+        """
+        try:
+            obj_id = ObjectId(user_id)
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid user ID format.")
+
+        user_doc = await db["users"].find_one({"_id": obj_id})
+        if not user_doc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+        clean_type = (content_type or "").strip().lower()
+        if clean_type not in ("post", "trip"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid content type. Parameter 'type' must be either 'post' or 'trip'.",
+            )
+
+        if offset is not None:
+            skip = max(0, offset)
+            page = (skip // size) + 1 if size > 0 else 1
+        else:
+            page = max(1, page)
+            skip = (page - 1) * size
+
+        if clean_type == "post":
+            posts_col = db["posts"]
+            post_filter: Dict[str, Any] = {
+                "user_id": user_id,
+                "is_deleted": {"$ne": True},
+            }
+
+            total_task = posts_col.count_documents(post_filter)
+            docs_task = posts_col.find(post_filter).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+            total, raw_posts = await asyncio.gather(total_task, docs_task)
+
+            items = []
+            for p in raw_posts:
+                pid = str(p["_id"])
+                raw_rc = p.get("reaction_counts", {}) or {}
+                rc_map = {
+                    "like": max(0, int(raw_rc.get("like") or 0)),
+                    "love": max(0, int(raw_rc.get("love") or 0)),
+                    "fire": max(0, int(raw_rc.get("fire") or 0)),
+                    "haha": max(0, int(raw_rc.get("haha") or 0)),
+                }
+                reaction_count = sum(rc_map.values()) or max(0, int(p.get("likes_count") or 0))
+                comment_count = max(0, int(p.get("comments_count") or 0))
+                created_at = p.get("created_at") or datetime.now(timezone.utc)
+                formatted_date = created_at.strftime("%b %d, %Y") if hasattr(created_at, "strftime") else str(created_at)
+
+                items.append({
+                    "post_id": pid,
+                    "id": pid,
+                    "title": p.get("title"),
+                    "post_images": p.get("images", []) or [],
+                    "post_reaction_count": reaction_count,
+                    "post_comment_count": comment_count,
+                    "posted_on": created_at,
+                    "posted_on_formatted": formatted_date,
+                    "city": p.get("city"),
+                    "views_count": max(0, int(p.get("views_count") or 0)),
+                    "is_pinned": bool(p.get("is_pinned", False)),
+                    "is_hidden": bool(p.get("is_hidden", False)),
+                    "is_deleted": bool(p.get("is_deleted", False)),
+                })
+
+            return {
+                "user_id": user_id,
+                "type": "post",
+                "items": items,
+                "total": total,
+                "page": page,
+                "size": size,
+                "offset": skip,
+                "has_more": (skip + len(items)) < total,
+            }
+
+        else:  # trip
+            from app.models.trip import JoinRequestStatus
+
+            trips_col = db["trips"]
+            trip_filter: Dict[str, Any] = {
+                "$or": [
+                    {"owner_id": user_id},
+                    {"owner_id": obj_id},
+                    {"creator_id": user_id},
+                    {"join_requests": {"$elemMatch": {"user_id": user_id, "status": {"$in": ["accepted", "ACCEPTED", JoinRequestStatus.ACCEPTED.value]}}}},
+                    {"join_requests": {"$elemMatch": {"user_id": obj_id, "status": {"$in": ["accepted", "ACCEPTED", JoinRequestStatus.ACCEPTED.value]}}}},
+                ]
+            }
+
+            total_task = trips_col.count_documents(trip_filter)
+            docs_task = trips_col.find(trip_filter).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+            total, raw_trips = await asyncio.gather(total_task, docs_task)
+
+            items = []
+            if raw_trips:
+                host_uids = list({str(t.get("owner_id") or t.get("creator_id") or "") for t in raw_trips if (t.get("owner_id") or t.get("creator_id"))})
+                host_obj_ids = [ObjectId(uid) for uid in host_uids if ObjectId.is_valid(uid)]
+
+                users_task = db["users"].find({"_id": {"$in": host_obj_ids}}).to_list(length=len(host_obj_ids))
+                details_task = db["user_details"].find({"user_id": {"$in": host_uids}}).to_list(length=len(host_uids))
+                users_docs, details_docs = await asyncio.gather(users_task, details_task)
+
+                users_map = {str(u["_id"]): u for u in users_docs}
+                details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
+
+                for t in raw_trips:
+                    tid = str(t["_id"])
+                    h_id = str(t.get("owner_id") or t.get("creator_id") or "")
+                    h_user = users_map.get(h_id, {})
+                    h_details = details_map.get(h_id, {})
+
+                    host_name = h_details.get("full_name") or h_details.get("username") or h_user.get("email", "").split("@")[0] or "Unknown Host"
+                    host_pic = h_details.get("profile_picture")
+
+                    join_reqs = t.get("join_requests", []) or []
+                    accepted_participants = [
+                        r for r in join_reqs
+                        if r.get("status") in ("accepted", "ACCEPTED", JoinRequestStatus.ACCEPTED.value)
+                    ]
+                    participant_count = len(accepted_participants)
+
+                    user_role = "host" if h_id == user_id else "participant"
+
+                    title = t.get("trip_name") or "Untitled Trip"
+                    cover_photo = t.get("trip_cover_photo") or ""
+                    trip_date = str(t.get("date") or "")
+                    trip_status = str(t.get("status") or "upcoming")
+
+                    items.append({
+                        "trip_id": tid,
+                        "id": tid,
+                        "trip_title": title,
+                        "trip_tittle": title,
+                        "trip_image": cover_photo,
+                        "date": trip_date,
+                        "time": t.get("time"),
+                        "participant_count": participant_count,
+                        "participent_count": participant_count,
+                        "open_spots": max(0, int(t.get("open_spots") or 0)),
+                        "status": trip_status,
+                        "host_id": h_id,
+                        "host_name": host_name,
+                        "host_profile_picture": host_pic,
+                        "user_role": user_role,
+                    })
+
+            return {
+                "user_id": user_id,
+                "type": "trip",
+                "items": items,
+                "total": total,
+                "page": page,
+                "size": size,
+                "offset": skip,
+                "has_more": (skip + len(items)) < total,
+            }
+
+    async def get_entity_detail_by_id(
+        self,
+        db: AsyncIOMotorDatabase,
+        item_id: str,
+    ) -> Dict[str, Any]:
+        """
+        Retrieves complete details for an entity by ID, automatically detecting whether it is a post or a fishing trip.
+        Executes parallel lookups across indexed _id fields for ultra-fast response times.
+        """
+        if not ObjectId.is_valid(item_id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid ID '{item_id}'. Must be a valid 24-character hexadecimal ObjectId.",
+            )
+
+        obj_id = ObjectId(item_id)
+
+        # Ultra-fast parallel lookup over clustered primary key _id indexes
+        post_task = db["posts"].find_one({"_id": obj_id})
+        trip_task = db["trips"].find_one({"_id": obj_id})
+        post_doc, trip_doc = await asyncio.gather(post_task, trip_task)
+
+        if not post_doc and not trip_doc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Entity with ID '{item_id}' was not found in posts or trips.",
+            )
+
+        if post_doc:
+            from app.services.post_service import format_post_doc, post_service
+
+            author_summary = await post_service.get_author_summary(db, post_doc.get("user_id"))
+            post_doc["author"] = author_summary
+            formatted_post = format_post_doc(post_doc)
+
+            return {
+                "id": item_id,
+                "entity_type": "post",
+                "data": formatted_post,
+                "post_details": formatted_post,
+                "trip_details": None,
+            }
+
+        else:  # trip_doc
+            from app.services.trip_service import trip_service
+
+            formatted_trip = await trip_service._format_trip_response(db, trip_doc)
+
+            return {
+                "id": item_id,
+                "entity_type": "trip",
+                "data": formatted_trip,
+                "post_details": None,
+                "trip_details": formatted_trip,
+            }
+
 
 admin_dashboard_service = AdminDashboardService()
+

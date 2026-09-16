@@ -7,6 +7,8 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.rate_limiter import limiter
 from app.schemas.admin_dashboard import (
+    AdminEntityDetailResponse,
+    AdminUserContentListResponse,
     AdminUserDetailResponse,
     DashboardActivitiesResponse,
     DashboardSummaryCardsResponse,
@@ -102,6 +104,83 @@ async def get_all_users_admin(
         search=search,
         status_filter=status_filter,
         include_hidden=True,
+    )
+
+
+@router.get(
+    "/users/{user_id}/content",
+    response_model=AdminUserContentListResponse,
+    summary="Get User Posts or Trips (Admin View)",
+    description=(
+        "Retrieve a paginated view of a user's activities: all posts created by the user or all fishing trips "
+        "they hosted or joined. Requires user_id in path and 'type' ('post' or 'trip') in query."
+    ),
+)
+@router.get(
+    "/users/{user_id}/activities",
+    response_model=AdminUserContentListResponse,
+    summary="Get User Posts or Trips (Alias: Activities)",
+    include_in_schema=False,
+)
+@router.get(
+    "/users/{user_id}/posts-or-trips",
+    response_model=AdminUserContentListResponse,
+    summary="Get User Posts or Trips (Alias: Posts-or-Trips)",
+    include_in_schema=False,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_user_content_admin(
+    request: Request,
+    user_id: str,
+    type: str = Query(..., description="Content type to retrieve: 'post' or 'trip'"),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Items per page"),
+    offset: Optional[int] = Query(None, ge=0, description="Offset skip position (alternative to page)"),
+    current_admin: dict = Depends(get_current_admin_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    return await admin_dashboard_service.get_user_content(
+        db=db,
+        user_id=user_id,
+        content_type=type,
+        page=page,
+        size=size,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/content/{item_id}",
+    response_model=AdminEntityDetailResponse,
+    summary="Get Post or Trip Full Details (Auto-Detected)",
+    description=(
+        "Retrieve full details of a specific item by passing its ID. "
+        "The backend automatically detects whether the ID belongs to a community post or a fishing trip "
+        "using concurrent indexed lookups for optimal performance."
+    ),
+)
+@router.get(
+    "/items/{item_id}",
+    response_model=AdminEntityDetailResponse,
+    summary="Get Post or Trip Full Details (Alias: Items)",
+    include_in_schema=False,
+)
+@router.get(
+    "/posts-or-trips/{item_id}",
+    response_model=AdminEntityDetailResponse,
+    summary="Get Post or Trip Full Details (Alias: Posts-or-Trips)",
+    include_in_schema=False,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_content_entity_detail_admin(
+    request: Request,
+    item_id: str,
+    current_admin: dict = Depends(get_current_admin_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    return await admin_dashboard_service.get_entity_detail_by_id(
+        db=db,
+        item_id=item_id,
     )
 
 

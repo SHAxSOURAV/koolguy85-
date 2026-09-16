@@ -87,3 +87,57 @@ class UpdateUserStatusRequest(BaseModel):
 class UpdateUserHideStatusRequest(BaseModel):
     is_hidden: bool = Field(..., description="True to hide user account from dashboard, False to unhide")
     reason: Optional[str] = Field(None, max_length=300, description="Optional administrative reason for hiding user")
+
+
+class AdminUserPostItem(BaseModel):
+    post_id: str = Field(..., description="Post unique identifier")
+    id: Optional[str] = Field(None, description="Alias for post_id")
+    title: Optional[str] = Field(None, description="Post caption/title")
+    post_images: List[str] = Field(default_factory=list, description="Post images")
+    post_reaction_count: int = Field(0, description="Total reactions count")
+    post_comment_count: int = Field(0, description="Total comments count")
+    posted_on: datetime = Field(..., description="Timestamp when post was created")
+    posted_on_formatted: Optional[str] = Field(None, description="Formatted date string (e.g. 'Jul 12, 2025')")
+    city: Optional[str] = Field(None, description="City location if specified")
+    views_count: int = Field(0, description="Views count")
+    is_pinned: bool = Field(False, description="Whether post is pinned")
+    is_hidden: bool = Field(False, description="Whether post is hidden")
+    is_deleted: bool = Field(False, description="Whether post is deleted")
+
+
+class AdminUserTripItem(BaseModel):
+    trip_id: str = Field(..., description="Trip unique identifier")
+    id: Optional[str] = Field(None, description="Alias for trip_id")
+    trip_title: str = Field(..., description="Title / Name of the fishing trip")
+    trip_tittle: Optional[str] = Field(None, description="Alias for trip_title")
+    trip_image: str = Field(..., description="Trip cover photo URL")
+    date: str = Field(..., description="Trip date string (e.g. '2026-08-20')")
+    time: Optional[str] = Field(None, description="Trip start time string")
+    participant_count: int = Field(0, description="Count of confirmed/accepted participants")
+    participent_count: Optional[int] = Field(None, description="Alias for participant_count")
+    open_spots: int = Field(0, description="Number of remaining available spots")
+    status: str = Field(..., description="Trip status: upcoming, completed, cancelled")
+    host_id: str = Field(..., description="User ID of the trip host")
+    host_name: Optional[str] = Field(None, description="Display name / Full name of the host")
+    host_profile_picture: Optional[str] = Field(None, description="Host profile picture URL")
+    user_role: str = Field("host", description="Role of the queried user in this trip: 'host' or 'participant'")
+
+
+class AdminUserContentListResponse(BaseModel):
+    user_id: str = Field(..., description="Target user ID")
+    type: str = Field(..., description="Queried content type: 'post' or 'trip'")
+    items: List[Any] = Field(default_factory=list, description="Paginated items list")
+    total: int = Field(0, description="Total matching items count")
+    page: int = Field(1, description="Current page number")
+    size: int = Field(10, description="Items per page")
+    offset: int = Field(0, description="Offset skip position")
+    has_more: bool = Field(False, description="Whether subsequent pages exist")
+
+
+class AdminEntityDetailResponse(BaseModel):
+    id: str = Field(..., description="Entity identifier (post_id or trip_id)")
+    entity_type: str = Field(..., description="Detected entity type: 'post' or 'trip'")
+    data: Dict[str, Any] = Field(default_factory=dict, description="Full details payload for the entity")
+    post_details: Optional[Dict[str, Any]] = Field(None, description="Enriched post details if entity_type == 'post'")
+    trip_details: Optional[Dict[str, Any]] = Field(None, description="Enriched trip details if entity_type == 'trip'")
+
