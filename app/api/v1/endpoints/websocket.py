@@ -76,12 +76,6 @@ async def websocket_chat(
                         content=content,
                         file=None,
                     )
-                    payload = {
-                        "event": "new_message",
-                        "message": res,
-                    }
-                    # Send to recipient via WebSocket if online
-                    await ws_manager.send_personal_message(payload, recipient_id)
                     # Confirm to sender
                     await websocket.send_json({"event": "message_sent", "message": res})
                 except Exception as e:

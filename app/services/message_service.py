@@ -243,6 +243,9 @@ class MessageService:
             sender_avatar=sender_avatar,
         )
 
+        created_at_iso = msg_dict["created_at"].isoformat() if hasattr(msg_dict.get("created_at"), "isoformat") else str(msg_dict.get("created_at"))
+        updated_at_iso = msg_dict["updated_at"].isoformat() if hasattr(msg_dict.get("updated_at"), "isoformat") else str(msg_dict.get("updated_at"))
+
         # Real-time WebSocket delivery to recipient
         msg_response = {
             "id": msg_id,
@@ -251,8 +254,8 @@ class MessageService:
             "content": content.strip() if content else None,
             "image_url": image_url,
             "status": "sent",
-            "created_at": msg_dict["created_at"],
-            "updated_at": msg_dict["updated_at"],
+            "created_at": created_at_iso,
+            "updated_at": updated_at_iso,
         }
 
         try:
