@@ -1,3 +1,4 @@
+import json
 import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, status
@@ -45,7 +46,17 @@ async def websocket_chat(
         })
 
         while True:
-            data = await websocket.receive_json()
+            raw_msg = await websocket.receive_text()
+            if raw_msg.strip() == "ping":
+                await websocket.send_text("pong")
+                continue
+
+            try:
+                data = json.loads(raw_msg)
+            except Exception:
+                await websocket.send_json({"event": "error", "detail": "Invalid JSON format."})
+                continue
+
             event_type = data.get("type")
 
             if event_type == "chat_message":

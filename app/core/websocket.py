@@ -114,6 +114,10 @@ async def get_ws_user(
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Missing authentication token")
         return None
 
+    token = token.strip()
+    if token.startswith("Bearer "):
+        token = token[7:].strip()
+
     # Verify blacklisted token
     tokens_col = db["token_blacklist"]
     blacklisted = await tokens_col.find_one({"token": token})
