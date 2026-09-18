@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { Suspense } from "react";
 import LoginForm from "@/components/auth/LoginForm";
 
 export default function LoginPage() {
@@ -9,7 +9,9 @@ export default function LoginPage() {
       <div className="absolute top-8 left-8">
         <h1 className="text-xl font-bold text-slate-500"></h1>
       </div>
-      <LoginForm />
+      <Suspense fallback={null}>
+        <LoginForm />
+      </Suspense>
     </main>
   );
 }

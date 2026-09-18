@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { decodeJwtRole, isAdminRole } from "@/utils/authStorage";
 
 /** Pages reachable without a session. */
 const PUBLIC_PATHS = [
@@ -16,22 +17,43 @@ export function middleware(request: NextRequest) {
   // Written by `src/utils/authStorage.ts` after a successful signin/reset.
   const accessToken = request.cookies.get("accessToken")?.value;
   const refreshToken = request.cookies.get("refreshToken")?.value;
+  const userRole = request.cookies.get("userRole")?.value;
 
-  // A refresh token alone is enough to get back in — the RTK Query base query
-  // swaps it for a fresh access token on the first 401.
-  const isAuthenticated = Boolean(accessToken || refreshToken);
+  const hasSession = Boolean(accessToken || refreshToken);
+  const role = userRole || decodeJwtRole(accessToken) || decodeJwtRole(refreshToken);
+  const isAdmin = hasSession && isAdminRole(role);
 
   const isPublicPath = PUBLIC_PATHS.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`)
   );
 
+  // If a session exists but the account is not an admin, clear the session and reject
+  if (hasSession && !isAdmin) {
+    if (isPublicPath) {
+      // Allow visiting public path (like /login) but clear invalid cookies
+      const response = NextResponse.next();
+      response.cookies.delete("accessToken");
+      response.cookies.delete("refreshToken");
+      response.cookies.delete("userRole");
+      response.cookies.delete("token");
+      return response;
+    }
+    // Attempting to access protected dashboard routes -> redirect to login with error
+    const redirectRes = NextResponse.redirect(new URL("/login?error=unauthorized", request.url));
+    redirectRes.cookies.delete("accessToken");
+    redirectRes.cookies.delete("refreshToken");
+    redirectRes.cookies.delete("userRole");
+    redirectRes.cookies.delete("token");
+    return redirectRes;
+  }
+
   // No session -> every protected page funnels back to /login.
-  if (!isAuthenticated && !isPublicPath) {
+  if (!isAdmin && !isPublicPath) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  // Signed in -> the auth screens are pointless, send them to the dashboard.
-  if (isAuthenticated && isPublicPath) {
+  // Signed in as admin -> auth screens (except explicit access-denied) send them to dashboard.
+  if (isAdmin && isPublicPath && pathname !== "/access-denied") {
     return NextResponse.redirect(new URL("/", request.url));
   }
 

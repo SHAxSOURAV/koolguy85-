@@ -1,20 +1,32 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { App } from "antd";
 import LogoIcon from "@/components/icons/LogoIcon";
 import { useSigninMutation } from "@/redux/features/auth/authApi";
+import { logout } from "@/redux/features/auth/authSlice";
+import { useAppDispatch } from "@/redux/hooks";
 import { getApiErrorMessage } from "@/utils/apiError";
+import { clearAuth, decodeJwtRole, isAdminRole } from "@/utils/authStorage";
 
 export default function LoginForm() {
   const { message } = App.useApp();
+  const dispatch = useAppDispatch();
+  const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const [signin, { isLoading }] = useSigninMutation();
+
+  useEffect(() => {
+    if (searchParams.get("error") === "unauthorized") {
+      setError("Access denied: Only administrators can access this dashboard.");
+    }
+  }, [searchParams]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,7 +38,16 @@ export default function LoginForm() {
     }
 
     try {
-      await signin({ email: email.trim(), password }).unwrap();
+      const res = await signin({ email: email.trim(), password }).unwrap();
+      const role = res.user?.role || decodeJwtRole(res.access_token);
+
+      if (!isAdminRole(role)) {
+        dispatch(logout());
+        clearAuth();
+        setError("Access denied: Only administrators can access this dashboard.");
+        return;
+      }
+
       message.success("Logged in successfully.");
       // Hard navigation: the middleware must see the just-written cookie.
       window.location.replace("/");

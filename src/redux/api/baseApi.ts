@@ -8,6 +8,7 @@ import {
 import type { RootState } from "@/redux/store";
 import type { TokenResponse } from "@/types/auth";
 import { logout, setCredentials } from "@/redux/features/auth/authSlice";
+import { decodeJwtRole, isAdminRole } from "@/utils/authStorage";
 
 /**
  * Upstream origin. Only `next.config.mjs` talks to it directly (server-side);
@@ -78,7 +79,8 @@ export const baseQueryWithReauth: BaseQueryFn<
 
   const tokens = await refreshPromise;
 
-  if (!tokens?.access_token) {
+  const role = tokens?.user?.role || decodeJwtRole(tokens?.access_token);
+  if (!tokens?.access_token || !isAdminRole(role)) {
     api.dispatch(logout());
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
       window.location.href = "/login";

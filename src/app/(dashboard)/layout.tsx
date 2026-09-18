@@ -5,12 +5,17 @@ import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
 import MobileDrawer from "@/components/layout/MobileDrawer";
 import DashboardContentSkeleton from "@/components/common/DashboardContentSkeleton";
+import { useAppDispatch, useAppSelector } from "@/redux/hooks";
+import { logout } from "@/redux/features/auth/authSlice";
+import { clearAuth, decodeJwtRole, isAdminRole } from "@/utils/authStorage";
 
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const dispatch = useAppDispatch();
+  const { user, accessToken, hydrated } = useAppSelector((state) => state.auth);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -18,6 +23,16 @@ export default function DashboardLayout({
   useEffect(() => {
     setIsHydrated(true);
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const role = user?.role || decodeJwtRole(accessToken);
+    if (role && !isAdminRole(role)) {
+      dispatch(logout());
+      clearAuth();
+      window.location.replace("/login?error=unauthorized");
+    }
+  }, [hydrated, user, accessToken, dispatch]);
 
   return (
     <div className="flex min-h-screen bg-dark-main">

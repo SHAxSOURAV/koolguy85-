@@ -8,6 +8,7 @@ import type {
   SigninPayload,
   TokenResponse,
 } from "@/types/auth";
+import { decodeJwtRole, isAdminRole } from "@/utils/authStorage";
 import { logout, setCredentials } from "./authSlice";
 
 export const authApi = baseApi.injectEndpoints({
@@ -21,7 +22,12 @@ export const authApi = baseApi.injectEndpoints({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(setCredentials(data));
+          const role = data.user?.role || decodeJwtRole(data.access_token);
+          if (isAdminRole(role)) {
+            dispatch(setCredentials(data));
+          } else {
+            dispatch(logout());
+          }
         } catch {
           /* error surfaced to the caller through the mutation result */
         }
@@ -38,7 +44,12 @@ export const authApi = baseApi.injectEndpoints({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(setCredentials(data));
+          const role = data.user?.role || decodeJwtRole(data.access_token);
+          if (isAdminRole(role)) {
+            dispatch(setCredentials(data));
+          } else {
+            dispatch(logout());
+          }
         } catch {
           dispatch(logout());
         }
@@ -72,7 +83,12 @@ export const authApi = baseApi.injectEndpoints({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(setCredentials(data));
+          const role = data.user?.role || decodeJwtRole(data.access_token);
+          if (isAdminRole(role)) {
+            dispatch(setCredentials(data));
+          } else {
+            dispatch(logout());
+          }
         } catch {
           /* handled by caller */
         }
