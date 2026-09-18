@@ -1,83 +1,178 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Table } from "antd";
+import { Table, Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import UserAvatar from "@/components/common/UserAvatar";
 import CustomButton from "@/components/common/CustomButton";
+import { useGetUserPostsQuery } from "@/redux/features/content/contentApi";
+import type { UserPostItem } from "@/types/content";
+import { getApiErrorMessage } from "@/utils/apiError";
 
-interface PostItem {
-  id: string;
-  user: string;
-  image: string;
-  caption: string;
-  likes: number;
-  comments: number;
-  postedOn: string;
+interface UserCommunityPostsTableProps {
+  userId: string;
+  userName?: string;
+  userAvatar?: string;
 }
 
-const names = ["Sophia Bennett", "Liam Johnson", "Ava Thompson", "Noah Williams", "Isabella Davis", "Mason Garcia", "Charlotte Martinez", "Ethan Rodriguez", "Amelia Hernandez"];
-const captions = [
-  "Today is an ideal day for fishing! With a bright blue sky, a soft breeze...",
-  "The weather is just right for fishing! The sun is shining, the wind is calm...",
-  "It's an excellent day to go fishing! The sun is out, the air is calm, and...",
-  "What a fantastic day for fishing! The skies are clear, the winds are gentle...",
-  "Perfect fishing weather awaits! With a clear sky and gentle breeze...",
-  "It's a wonderful day to fish! The weather is perfect, the breeze is soft...",
-  "Today is a great day for fishing! With clear skies and a gentle breeze...",
-  "The conditions are ideal for fishing today! The sun is shining, the breeze...",
-  "It's a splendid day for fishing! The sky is bright, the wind is gentle...",
-];
-const postImages = [
-  "https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=200&auto=format&fit=crop",
-  "https://images.unsplash.com/photo-1510133768164-a8f7e4d4e3dc?w=200&auto=format&fit=crop",
-  "https://images.unsplash.com/photo-1559825481-12a05cc00344?w=200&auto=format&fit=crop",
-];
-const mockPosts: PostItem[] = names.map((user, i) => ({
-  id: `post-${i + 1}`,
-  user,
-  image: postImages[i % postImages.length],
-  caption: captions[i],
-  likes: i === 8 ? 145 : 124,
-  comments: 18,
-  postedOn: "15 Aug 2026",
-}));
+export default function UserCommunityPostsTable({
+  userId,
+  userName = "User",
+  userAvatar,
+}: UserCommunityPostsTableProps) {
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
-export default function UserCommunityPostsTable() {
-  const columns: ColumnsType<PostItem> = [
+  const { data, isLoading, isFetching, isError, error, refetch } = useGetUserPostsQuery(
+    { userId, page, size: pageSize },
+    { skip: !userId }
+  );
+
+  const posts = data?.items ?? [];
+  const total = data?.total ?? 0;
+
+  const columns: ColumnsType<UserPostItem> = [
     {
-      title: "User", dataIndex: "user", key: "user", width: 250,
-      render: (text) => <div className="flex items-center gap-3"><UserAvatar name={text} size="md" /><span className="font-semibold text-white whitespace-nowrap">{text}</span></div>,
-    },
-    {
-      title: "Post Info", dataIndex: "caption", key: "caption", width: 360,
-      render: (text, record) => (
-        <Link href={`/posts/${record.id}`} className="flex items-center gap-3 text-slate-200 hover:text-primary-lime transition-colors text-left">
-          <img src={record.image} alt="Post preview" className="h-14 w-20 shrink-0 rounded-xl object-cover" />
-          <span className="line-clamp-2 max-w-[250px] text-sm leading-4">{text}</span>
-        </Link>
+      title: "User",
+      key: "user",
+      width: 230,
+      render: () => (
+        <div className="flex items-center gap-3">
+          <UserAvatar name={userName} size="md" src={userAvatar} />
+          <span className="font-semibold text-white whitespace-nowrap">{userName}</span>
+        </div>
       ),
     },
-    { title: "Likes", dataIndex: "likes", key: "likes", width: 100, render: (value) => <span className="text-slate-200">{value}</span> },
-    { title: "Comments", dataIndex: "comments", key: "comments", width: 120, render: (value) => <span className="text-slate-200">{value}</span> },
-    { title: "Posted On", dataIndex: "postedOn", key: "postedOn", width: 150, render: (value) => <span className="text-slate-200 whitespace-nowrap">{value}</span> },
     {
-      title: "Actions", key: "actions", width: 90, align: "start",
+      title: "Post Info",
+      key: "postInfo",
+      width: 360,
+      render: (_, record) => {
+        const image =
+          record.post_images?.[0] ||
+          "https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=200&auto=format&fit=crop";
+        const caption = record.title || "Photo update";
+        const postId = record.id || record.post_id;
+
+        return (
+          <Link
+            href={`/posts/${postId}`}
+            className="flex items-center gap-3 text-slate-200 hover:text-primary-lime transition-colors text-left group"
+          >
+            <img
+              src={image}
+              alt="Post preview"
+              className="h-14 w-20 shrink-0 rounded-xl object-cover bg-[#041c2e] border border-dark-border/40 group-hover:border-primary-lime/40 transition-colors"
+            />
+            <div className="min-w-0">
+              <span className="line-clamp-2 max-w-[250px] text-sm leading-snug font-medium">
+                {caption}
+              </span>
+              {record.city && (
+                <span className="text-[11px] text-slate-400 block mt-0.5 truncate">
+                  📍 {record.city}
+                </span>
+              )}
+            </div>
+          </Link>
+        );
+      },
+    },
+    {
+      title: "Likes",
+      dataIndex: "post_reaction_count",
+      key: "likes",
+      width: 90,
+      render: (value) => <span className="text-slate-200 font-semibold">{value ?? 0}</span>,
+    },
+    {
+      title: "Comments",
+      dataIndex: "post_comment_count",
+      key: "comments",
+      width: 110,
+      render: (value) => <span className="text-slate-200 font-semibold">{value ?? 0}</span>,
+    },
+    {
+      title: "Posted On",
+      key: "postedOn",
+      width: 140,
       render: (_, record) => (
-        <CustomButton title="" href={`/posts/${record.id}`} variant="secondary"
-          icon={<Image src="/eye.svg" alt="View Post" width={18} height={18} className="h-[18px] w-[18px]" />}
-          className="table-eye-action !p-3" />
+        <span className="text-slate-300 whitespace-nowrap text-xs">
+          {record.posted_on_formatted || record.posted_on?.slice(0, 10) || "—"}
+        </span>
       ),
+    },
+    {
+      title: "Actions",
+      key: "actions",
+      width: 90,
+      align: "start",
+      render: (_, record) => {
+        const postId = record.id || record.post_id;
+        return (
+          <CustomButton
+            title=""
+            href={`/posts/${postId}`}
+            variant="secondary"
+            icon={
+              <Image
+                src="/eye.svg"
+                alt="View Post"
+                width={18}
+                height={18}
+                className="h-[18px] w-[18px]"
+              />
+            }
+            className="table-eye-action !p-3"
+          />
+        );
+      },
     },
   ];
 
+  if (isError) {
+    return (
+      <div className="bg-dark-card border border-dark-borderLight rounded-2xl p-8 text-center">
+        <p className="text-sm text-red-400 mb-3">
+          {getApiErrorMessage(error, "Failed to load community posts.")}
+        </p>
+        <button
+          onClick={() => refetch()}
+          className="px-4 py-2 rounded-xl text-xs font-semibold bg-primary-lime text-black hover:opacity-90 transition-opacity"
+        >
+          Try Again
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="bg-dark-card border border-dark-borderLight rounded-2xl shadow-none overflow-x-auto">
-      <Table columns={columns} dataSource={mockPosts} rowKey="id"
-        pagination={{ pageSize: 8, showSizeChanger: false, position: ["bottomCenter"] }}
-        className="community-post-table w-full min-w-[900px]" />
+    <div className="bg-dark-card border border-dark-borderLight rounded-2xl shadow-none overflow-x-auto relative">
+      <Table
+        columns={columns}
+        dataSource={posts}
+        rowKey={(record) => record.id || record.post_id}
+        loading={isLoading || isFetching}
+        pagination={{
+          current: page,
+          pageSize,
+          total,
+          showSizeChanger: false,
+          position: ["bottomCenter"],
+          onChange: (newPage) => setPage(newPage),
+          hideOnSinglePage: total <= pageSize,
+        }}
+        locale={{
+          emptyText: (
+            <div className="py-12 text-center text-slate-400 text-sm">
+              No community posts found for this user.
+            </div>
+          ),
+        }}
+        className="community-post-table w-full min-w-[900px]"
+      />
     </div>
   );
 }

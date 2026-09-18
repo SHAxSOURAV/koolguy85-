@@ -1,15 +1,44 @@
 import React from "react";
+import { formatDateTime } from "@/utils/datetime";
 
-export default function TripTimelineCard() {
+interface TripTimelineCardProps {
+  createdAt?: string;
+  tripDate?: string;
+  completedAt?: string | null;
+  status?: string;
+}
+
+export default function TripTimelineCard({
+  createdAt,
+  tripDate,
+  completedAt,
+  status = "upcoming",
+}: TripTimelineCardProps) {
+  const isCompleted = status.toLowerCase() === "completed";
+
   const steps = [
-    { label: "Trip Created", date: "20 Aug 2026", active: true },
-    { label: "Registration Opened", date: "20 Aug 2026", active: true },
-    { label: "Trip Started", date: "-", active: false },
-    { label: "Trip Completed", date: "-", active: false },
+    {
+      label: "Trip Created",
+      date: createdAt ? formatDateTime(createdAt) : "—",
+      active: Boolean(createdAt),
+    },
+    {
+      label: "Trip Date",
+      date: tripDate || "—",
+      active: Boolean(tripDate),
+    },
+    {
+      label: "Trip Completed",
+      date: completedAt ? formatDateTime(completedAt) : isCompleted ? "Completed" : "Pending",
+      active: isCompleted,
+    },
   ];
 
   return (
-    <div className="bg-dark-card border border-dark-borderLight rounded-2xl p-6 shadow-none  h-fit">
+    <div className="bg-dark-card border border-dark-borderLight rounded-2xl p-6 shadow-none h-fit">
+      <h3 className="text-sm font-bold text-white mb-4 pb-2 border-b border-dark-border/60">
+        Trip Timeline
+      </h3>
       <div className="relative pl-6 space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-dark-borderLight">
         {steps.map((step, idx) => (
           <div key={idx} className="relative">

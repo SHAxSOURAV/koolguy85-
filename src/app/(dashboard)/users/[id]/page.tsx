@@ -169,7 +169,19 @@ export default function UserDetailPage() {
         </button>
       </div>
 
-      {activeTab === "posts" ? <UserCommunityPostsTable /> : <UserTripsTable />}
+      {activeTab === "posts" ? (
+        <UserCommunityPostsTable
+          userId={user.user_id || userId}
+          userName={displayName}
+          userAvatar={profilePicture !== "—" ? profilePicture : undefined}
+        />
+      ) : (
+        <UserTripsTable
+          userId={user.user_id || userId}
+          userName={displayName}
+          userAvatar={profilePicture !== "—" ? profilePicture : undefined}
+        />
+      )}
 
       <div className="flex flex-wrap items-center gap-3 pt-4">
         {user.is_blocked ? (
