@@ -6,11 +6,11 @@ import { Select, Input } from "antd";
 import { useRouter } from "next/navigation";
 import { SearchIcon } from "@/components/icons/HeaderIcons";
 
-/** "all" is the UI-only default; the rest map onto the API's status_filter values. */
-export type UsersStatusFilter = "all" | "active" | "blocked" | "hidden" | "unverified";
+import type { UserStatusFilter } from "@/types/admin";
+
+export type UsersStatusFilter = UserStatusFilter;
 
 const STATUS_OPTIONS: { value: UsersStatusFilter; label: string }[] = [
-  { value: "all", label: "Filter by Status" },
   { value: "active", label: "Active Users" },
   { value: "blocked", label: "Blocked Users" },
   { value: "unverified", label: "Unverified Users" },

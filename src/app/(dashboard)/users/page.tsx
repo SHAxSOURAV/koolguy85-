@@ -5,6 +5,7 @@ import { App, Table } from "antd";
 import UsersFilterHeader, { type UsersStatusFilter } from "@/components/users/UsersFilterHeader";
 import { buildUserColumns } from "@/components/users/userTableColumns";
 import { EmptyState, ErrorState } from "@/components/common/QueryStateView";
+import CustomPagination from "@/components/common/CustomPagination";
 import { WarningToaster } from "@/components/toaster";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
@@ -18,8 +19,6 @@ import { getApiErrorMessage } from "@/utils/apiError";
 import { getUserDisplayName } from "@/utils/user";
 import type { AdminUserListItem, UserListQuery } from "@/types/admin";
 
-const PAGE_SIZE = 10;
-
 type PendingAction =
   | { kind: "block"; user: AdminUserListItem }
   | { kind: "hide"; user: AdminUserListItem }
@@ -29,29 +28,30 @@ export default function UsersPage() {
   const { message } = App.useApp();
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<UsersStatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<UsersStatusFilter>("active");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const [reason, setReason] = useState("");
 
   const debouncedSearch = useDebouncedValue(searchTerm);
 
-  // A new search or filter invalidates the current page number.
+  // A new search, filter, or page size invalidates the current page number.
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, statusFilter]);
+  }, [debouncedSearch, statusFilter, pageSize]);
 
   const query: UserListQuery = useMemo(
     () => ({
       page,
-      size: PAGE_SIZE,
+      size: pageSize,
       search: debouncedSearch.trim() || undefined,
-      status_filter: statusFilter === "all" || statusFilter === "hidden" || statusFilter === "blocked"
+      status_filter: statusFilter === "hidden" || statusFilter === "blocked"
         ? undefined
         : statusFilter,
     }),
-    [page, debouncedSearch, statusFilter]
+    [page, pageSize, debouncedSearch, statusFilter]
   );
 
   // "hidden" and "blocked" have purpose-built endpoints; everything else goes
@@ -166,19 +166,7 @@ export default function UsersPage() {
               dataSource={active.data?.items ?? []}
               rowKey="id"
               loading={active.isFetching}
-              pagination={{
-                current: page,
-                pageSize: PAGE_SIZE,
-                total: active.data?.total ?? 0,
-                onChange: setPage,
-                position: ["bottomCenter"],
-                showSizeChanger: false,
-                showTotal: (total, range) => (
-                  <span className="text-xs text-slate-400">
-                    {range[0]}-{range[1]} of {total} users
-                  </span>
-                ),
-              }}
+              pagination={false}
               locale={{
                 emptyText: (
                   <EmptyState
@@ -194,6 +182,17 @@ export default function UsersPage() {
               className="table-border-dividers w-full min-w-[650px]"
             />
           </div>
+
+          <CustomPagination
+            current={page}
+            total={active.data?.total ?? 0}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 20, 50, 100]}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="users"
+            className="mt-4 rounded-xl"
+          />
         </div>
       )}
 

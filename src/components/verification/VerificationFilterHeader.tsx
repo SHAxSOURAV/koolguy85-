@@ -2,20 +2,20 @@
 
 import React from "react";
 import Image from "next/image";
-import { Segmented, Select, Input } from "antd";
+import { Select, Input } from "antd";
 import { useRouter } from "next/navigation";
 import { SearchIcon } from "@/components/icons/HeaderIcons";
-import type { VerificationStatus } from "@/types/verification";
+import type { VerificationStatusFilter } from "@/types/verification";
 
-/** "all" is UI-only; the rest are the API's documented status values. */
-export type VerificationStatusFilter = "all" | VerificationStatus;
+export type { VerificationStatusFilter };
 
 const STATUS_OPTIONS: { value: VerificationStatusFilter; label: string }[] = [
-  { value: "all", label: "Filter by Status" },
-  { value: "pending_admin_approval", label: "Pending Approval" },
-  { value: "draft", label: "Draft" },
+  { value: "all", label: "All" },
+  { value: "pending_admin_approval", label: "Pending" },
+  { value: "draft", label: "Without Selfie" },
   { value: "approved", label: "Approved" },
   { value: "rejected", label: "Rejected" },
+  { value: "hidden", label: "Hidden" },
 ];
 
 interface VerificationFilterHeaderProps {
@@ -23,8 +23,6 @@ interface VerificationFilterHeaderProps {
   onSearchChange: (term: string) => void;
   statusFilter: VerificationStatusFilter;
   onStatusFilterChange: (status: VerificationStatusFilter) => void;
-  showHidden: boolean;
-  onShowHiddenChange: (showHidden: boolean) => void;
 }
 
 export default function VerificationFilterHeader({
@@ -32,8 +30,6 @@ export default function VerificationFilterHeader({
   onSearchChange,
   statusFilter,
   onStatusFilterChange,
-  showHidden,
-  onShowHiddenChange,
 }: VerificationFilterHeaderProps) {
   const router = useRouter();
 
@@ -50,15 +46,6 @@ export default function VerificationFilterHeader({
       </button>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Segmented
-          value={showHidden ? "hidden" : "active"}
-          onChange={(value) => onShowHiddenChange(value === "hidden")}
-          options={[
-            { value: "active", label: "Review Queue" },
-            { value: "hidden", label: "Hidden" },
-          ]}
-        />
-
         <Select<VerificationStatusFilter>
           value={statusFilter}
           onChange={onStatusFilterChange}

@@ -76,8 +76,12 @@ export interface UpdateAdvertisementPayload {
 export interface AdSettings {
   ad_feed_interval: number;
   is_ad_enabled: boolean;
-  max_ads_per_page: number;
+  max_ads_per_page?: number | null;
   updated_at?: string | null;
 }
 
-export type AdSettingsPayload = Omit<AdSettings, "updated_at">;
+export type AdSettingsPayload = {
+  ad_feed_interval?: number;
+  is_ad_enabled?: boolean;
+  max_ads_per_page?: number | null;
+};

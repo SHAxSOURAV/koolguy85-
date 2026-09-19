@@ -12,6 +12,7 @@ import { WarningToaster } from "@/components/toaster";
 import AdvertisementActionButtons from "@/components/advertisement/AdvertisementActionButtons";
 import AdSettingsModal from "@/components/advertisement/AdSettingsModal";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import CustomPagination from "@/components/common/CustomPagination";
 import {
   useDeleteAdvertisementMutation,
   useGetAdvertisementsQuery,
@@ -19,8 +20,6 @@ import {
 import { getApiErrorMessage } from "@/utils/apiError";
 import { adStatusLabel, adStatusTone, formatCount } from "@/utils/advertisement";
 import { AD_STATUS_FILTERS, type AdStatusFilter, type Advertisement } from "@/types/advertisement";
-
-const PAGE_SIZE = 10;
 
 const STATUS_OPTIONS = AD_STATUS_FILTERS.map((value) => ({
   value,
@@ -34,6 +33,7 @@ export default function AdvertisementPage() {
   const [statusFilter, setStatusFilter] = useState<AdStatusFilter>("All");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [pendingDelete, setPendingDelete] = useState<Advertisement | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -41,11 +41,11 @@ export default function AdvertisementPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [statusFilter, debouncedSearch]);
+  }, [statusFilter, debouncedSearch, pageSize]);
 
   const { data, isFetching, isError, error, refetch } = useGetAdvertisementsQuery({
     page,
-    size: PAGE_SIZE,
+    size: pageSize,
     status: statusFilter,
     search: debouncedSearch.trim() || undefined,
   });
@@ -72,7 +72,7 @@ export default function AdvertisementPage() {
         width: 60,
         render: (_value, record, index) => (
           <span className="font-bold text-white text-xs">
-            {record.serial_no ?? String((page - 1) * PAGE_SIZE + index + 1).padStart(2, "0")}
+            {record.serial_no ?? String((page - 1) * pageSize + index + 1).padStart(2, "0")}
           </span>
         ),
       },
@@ -216,26 +216,14 @@ export default function AdvertisementPage() {
           onRetry={refetch}
         />
       ) : (
-        <div className="bg-dark-card border border-dark-borderLight rounded-2xl overflow-hidden shadow-none">
+        <div className="bg-dark-card border border-dark-borderLight rounded-2xl p-5 shadow-none">
           <div className="overflow-x-auto">
             <Table
               columns={columns}
               dataSource={data?.items ?? []}
               rowKey="id"
               loading={isFetching}
-              pagination={{
-                current: page,
-                pageSize: PAGE_SIZE,
-                total: data?.total ?? 0,
-                onChange: setPage,
-                position: ["bottomCenter"],
-                showSizeChanger: false,
-                showTotal: (total, range) => (
-                  <span className="text-xs text-slate-400">
-                    {range[0]}-{range[1]} of {total} campaigns
-                  </span>
-                ),
-              }}
+              pagination={false}
               locale={{
                 emptyText: (
                   <EmptyState
@@ -251,6 +239,17 @@ export default function AdvertisementPage() {
               className="table-border-dividers w-full min-w-[900px]"
             />
           </div>
+
+          <CustomPagination
+            current={page}
+            total={data?.total ?? 0}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 20, 50, 100]}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="campaigns"
+            className="mt-4 rounded-xl"
+          />
         </div>
       )}
 

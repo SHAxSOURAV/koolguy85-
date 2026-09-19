@@ -3,7 +3,7 @@ import type { VerificationRequest, VerificationUserDetails } from "@/types/verif
 
 /** Human label for each API status value. */
 const STATUS_LABELS: Record<string, string> = {
-  draft: "Draft",
+  draft: "Without Selfie",
   pending_admin_approval: "Pending",
   approved: "Approved",
   rejected: "Rejected",

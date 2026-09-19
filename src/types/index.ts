@@ -49,6 +49,7 @@ export interface MetricCardData {
   value: number | string;
   iconType: "users" | "anglers" | "pending" | "support" | "reports";
   valueColor?: string;
+  href?: string;
 }
 
 export interface ActivityData {

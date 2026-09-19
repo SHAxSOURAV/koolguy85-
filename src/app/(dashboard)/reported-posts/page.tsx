@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Input, Select, Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { SearchIcon } from "@/components/icons/HeaderIcons";
+import CustomPagination from "@/components/common/CustomPagination";
 import UserAvatar from "@/components/common/UserAvatar";
 import ReportStatusBadge from "@/components/reports/ReportStatusBadge";
 import { EmptyState, ErrorState } from "@/components/common/QueryStateView";
@@ -16,8 +17,6 @@ import { getApiErrorMessage } from "@/utils/apiError";
 import { formatDate } from "@/utils/user";
 import { moderationSummary } from "@/utils/report";
 import type { ReportedPost, ReportStatusFilter } from "@/types/report";
-
-const PAGE_SIZE = 10;
 
 const STATUS_OPTIONS: { value: ReportStatusFilter; label: string }[] = [
   { value: "all", label: "Filter by Status" },
@@ -31,16 +30,17 @@ export default function ReportedPostsPage() {
   const [status, setStatus] = useState<ReportStatusFilter>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const debouncedSearch = useDebouncedValue(search);
 
   useEffect(() => {
     setPage(1);
-  }, [status, debouncedSearch]);
+  }, [status, debouncedSearch, pageSize]);
 
   const { data, isFetching, isError, error, refetch } = useGetReportedPostsQuery({
     page,
-    size: PAGE_SIZE,
+    size: pageSize,
     status,
     search: debouncedSearch.trim() || undefined,
   });
@@ -194,38 +194,39 @@ export default function ReportedPostsPage() {
           onRetry={refetch}
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-dark-borderLight bg-dark-card">
-          <Table
-            columns={columns}
-            dataSource={data?.items ?? []}
-            rowKey="id"
-            loading={isFetching}
-            pagination={{
-              current: page,
-              pageSize: PAGE_SIZE,
-              total: data?.total ?? 0,
-              onChange: setPage,
-              showSizeChanger: false,
-              position: ["bottomCenter"],
-              showTotal: (total, range) => (
-                <span className="text-xs text-slate-400">
-                  {range[0]}-{range[1]} of {total} reports
-                </span>
-              ),
-            }}
-            locale={{
-              emptyText: (
-                <EmptyState
-                  message={
-                    debouncedSearch
-                      ? `No reports match "${debouncedSearch}".`
-                      : "No reported posts for this filter."
-                  }
-                  className="!border-0 !bg-transparent"
-                />
-              ),
-            }}
-            className="community-post-table table-border-dividers min-w-[1100px]"
+        <div className="bg-dark-card border border-dark-borderLight rounded-2xl p-5 shadow-none">
+          <div className="overflow-x-auto">
+            <Table
+              columns={columns}
+              dataSource={data?.items ?? []}
+              rowKey="id"
+              loading={isFetching}
+              pagination={false}
+              locale={{
+                emptyText: (
+                  <EmptyState
+                    message={
+                      debouncedSearch
+                        ? `No reports match "${debouncedSearch}".`
+                        : "No reported posts for this filter."
+                    }
+                    className="!border-0 !bg-transparent"
+                  />
+                ),
+              }}
+              className="community-post-table table-border-dividers min-w-[1100px]"
+            />
+          </div>
+
+          <CustomPagination
+            current={page}
+            total={data?.total ?? 0}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 20, 50, 100]}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="reports"
+            className="mt-4 rounded-xl"
           />
         </div>
       )}

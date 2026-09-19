@@ -7,6 +7,8 @@ export const VERIFICATION_STATUSES = [
 
 export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
 
+export type VerificationStatusFilter = "all" | VerificationStatus | "hidden";
+
 /** Applicant snapshot the API embeds on every verification record. */
 export interface VerificationUserDetails {
   user_id?: string | null;

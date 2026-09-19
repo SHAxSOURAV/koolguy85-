@@ -36,7 +36,7 @@ export default function VerificationUserCard({ request }: VerificationUserCardPr
           <span className="font-semibold text-white">{details?.username || "—"}</span>
         </div>
         <div>
-          <span className="text-slate-400 block mb-1">Full Address</span>
+          <span className="text-slate-400 block mb-1">City, State</span>
           <span className="font-semibold text-white">{applicantAddress(details)}</span>
         </div>
         <div>

@@ -121,6 +121,41 @@ export default function UserDetailPage() {
 
   const isHideAction = pendingAction === "hide";
 
+  const city = readDetail(user.user_details, "city");
+  const state = readDetail(user.user_details, "state");
+  const rawAddress = readDetail(user.user_details, "address", "full_address", "location");
+  const cityState =
+    city !== "—" && state !== "—"
+      ? `${city}, ${state}`
+      : city !== "—"
+        ? city
+        : state !== "—"
+          ? state
+          : rawAddress !== "—"
+            ? rawAddress
+            : "—";
+
+  const rawExperience = readDetail(
+    user.user_details,
+    "experience_level",
+    "experience_label",
+    "experience"
+  );
+  const resolvedExperience =
+    rawExperience !== "—"
+      ? rawExperience.charAt(0).toUpperCase() + rawExperience.slice(1).toLowerCase()
+      : "—";
+
+  const rawPhone = readDetail(user.user_details, "phone_number", "phone");
+  const phoneNumber =
+    rawPhone !== "—" && rawPhone.trim() !== "" && rawPhone !== "null"
+      ? rawPhone.trim()
+      : null;
+
+  const favoriteFishing = Array.isArray(user.user_details?.favorite_fishing)
+    ? (user.user_details?.favorite_fishing as string[])
+    : null;
+
   return (
     <div className="space-y-6">
       {backButton}
@@ -136,8 +171,10 @@ export default function UserDetailPage() {
         name={displayName}
         username={readDetail(user.user_details, "username", "user_name")}
         email={user.email}
-        address={readDetail(user.user_details, "address", "full_address", "location")}
-        experienceLevel={readDetail(user.user_details, "experience_level", "experience")}
+        phoneNumber={phoneNumber}
+        cityState={cityState}
+        experienceLevel={resolvedExperience}
+        favoriteFishing={favoriteFishing}
         joinedOn={formatDate(user.created_at)}
         verificationStatus={user.is_identity_verified ? "Verified" : "Unverified"}
         status={user.is_blocked ? "Blocked" : user.is_verified ? "Active" : "Pending"}
@@ -151,7 +188,7 @@ export default function UserDetailPage() {
             activeTab === "posts" ? "text-primary-lime" : "text-slate-400 hover:text-white"
           }`}
         >
-          Community Post
+          Community Post {typeof user.stats?.total_posts === "number" ? `(${user.stats.total_posts})` : ""}
           {activeTab === "posts" && (
             <span className="absolute bottom-0 left-0 w-full h-0.5 bg-primary-lime rounded-full" />
           )}
@@ -162,7 +199,7 @@ export default function UserDetailPage() {
             activeTab === "trips" ? "text-primary-lime" : "text-slate-400 hover:text-white"
           }`}
         >
-          Trips
+          Trips {typeof user.stats?.total_trips === "number" ? `(${user.stats.total_trips})` : ""}
           {activeTab === "trips" && (
             <span className="absolute bottom-0 left-0 w-full h-0.5 bg-primary-lime rounded-full" />
           )}

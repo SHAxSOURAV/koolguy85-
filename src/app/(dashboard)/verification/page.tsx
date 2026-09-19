@@ -2,11 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { App, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import UserAvatar from "@/components/common/UserAvatar";
 import StatusBadge from "@/components/common/StatusBadge";
 import { EmptyState, ErrorState } from "@/components/common/QueryStateView";
+import CustomPagination from "@/components/common/CustomPagination";
 import VerificationFilterHeader, {
   type VerificationStatusFilter,
 } from "@/components/verification/VerificationFilterHeader";
@@ -29,39 +31,69 @@ import {
 } from "@/utils/verification";
 import type { VerificationRequest } from "@/types/verification";
 
-const PAGE_SIZE = 10;
-
 type PendingAction =
   | { kind: "approve" | "reject" | "hide"; request: VerificationRequest }
   | null;
 
+const VALID_STATUS_FILTERS: VerificationStatusFilter[] = [
+  "all",
+  "pending_admin_approval",
+  "draft",
+  "approved",
+  "rejected",
+  "hidden",
+];
+
 export default function VerificationPage() {
   const { message } = App.useApp();
+  const searchParams = useSearchParams();
+  const initialStatus = searchParams.get("status") as VerificationStatusFilter | null;
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<VerificationStatusFilter>("all");
-  const [showHidden, setShowHidden] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<VerificationStatusFilter>(
+    initialStatus && VALID_STATUS_FILTERS.includes(initialStatus)
+      ? initialStatus
+      : "pending_admin_approval"
+  );
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const [reason, setReason] = useState("");
 
   useEffect(() => {
+    const sp = searchParams.get("status") as VerificationStatusFilter | null;
+    if (sp && VALID_STATUS_FILTERS.includes(sp)) {
+      setStatusFilter(sp);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     setPage(1);
-  }, [statusFilter, showHidden]);
+  }, [statusFilter, pageSize]);
+
+  const isHiddenFilter = statusFilter === "hidden";
 
   const query = useMemo(
     () => ({
       page,
-      size: PAGE_SIZE,
-      status: statusFilter === "all" ? undefined : statusFilter,
+      size: pageSize,
+      status:
+        statusFilter === "all" || statusFilter === "hidden"
+          ? undefined
+          : statusFilter,
     }),
-    [page, statusFilter]
+    [page, pageSize, statusFilter]
   );
 
-  const activeQueue = useGetVerificationsQuery({ ...query, is_hidden: false }, { skip: showHidden });
-  const hiddenQueue = useGetHiddenVerificationsQuery(query, { skip: !showHidden });
-  const active = showHidden ? hiddenQueue : activeQueue;
+  const activeQueue = useGetVerificationsQuery(
+    { ...query, is_hidden: false },
+    { skip: isHiddenFilter }
+  );
+  const hiddenQueue = useGetHiddenVerificationsQuery(query, {
+    skip: !isHiddenFilter,
+  });
+  const active = isHiddenFilter ? hiddenQueue : activeQueue;
 
   const [approve, { isLoading: isApproving }] = useApproveVerificationMutation();
   const [reject, { isLoading: isRejecting }] = useRejectVerificationMutation();
@@ -226,8 +258,6 @@ export default function VerificationPage() {
         onSearchChange={setSearchTerm}
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
-        showHidden={showHidden}
-        onShowHiddenChange={setShowHidden}
       />
 
       {active.isError ? (
@@ -243,28 +273,24 @@ export default function VerificationPage() {
               dataSource={visibleItems}
               rowKey="id"
               loading={active.isFetching}
-              pagination={{
-                current: page,
-                pageSize: PAGE_SIZE,
-                total: active.data?.total ?? 0,
-                onChange: setPage,
-                position: ["bottomCenter"],
-                showSizeChanger: false,
-                showTotal: (total, range) => (
-                  <span className="text-xs text-slate-400">
-                    {range[0]}-{range[1]} of {total} requests
-                  </span>
-                ),
-              }}
+              pagination={false}
               locale={{
                 emptyText: (
                   <EmptyState
                     message={
                       searchTerm
                         ? `No request on this page matches "${searchTerm}".`
-                        : showHidden
+                        : statusFilter === "hidden"
                           ? "No hidden verification requests."
-                          : "No verification requests in the review queue."
+                          : statusFilter === "pending_admin_approval"
+                            ? "No pending verification requests."
+                            : statusFilter === "draft"
+                              ? "No verification requests without selfie."
+                              : statusFilter === "approved"
+                                ? "No approved verification requests."
+                                : statusFilter === "rejected"
+                                  ? "No rejected verification requests."
+                                  : "No verification requests found."
                     }
                     className="!border-0 !bg-transparent"
                   />
@@ -273,6 +299,17 @@ export default function VerificationPage() {
               className="table-border-dividers w-full min-w-[650px]"
             />
           </div>
+
+          <CustomPagination
+            current={page}
+            total={active.data?.total ?? 0}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 20, 50, 100]}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="requests"
+            className="mt-4 rounded-xl"
+          />
         </div>
       )}
 

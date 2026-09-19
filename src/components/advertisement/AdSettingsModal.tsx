@@ -12,8 +12,7 @@ import { getApiErrorMessage } from "@/utils/apiError";
 import { formatDateTime } from "@/utils/datetime";
 
 /** Ranges documented by the API; the inputs enforce them before we submit. */
-const FEED_INTERVAL_RANGE = { min: 2, max: 20 };
-const MAX_ADS_RANGE = { min: 1, max: 10 };
+const FEED_INTERVAL_RANGE = { min: 2, max: 50 };
 
 interface AdSettingsModalProps {
   isOpen: boolean;
@@ -23,8 +22,7 @@ interface AdSettingsModalProps {
 export default function AdSettingsModal({ isOpen, onClose }: AdSettingsModalProps) {
   const { message } = App.useApp();
 
-  const [feedInterval, setFeedInterval] = useState(5);
-  const [maxAdsPerPage, setMaxAdsPerPage] = useState(3);
+  const [feedInterval, setFeedInterval] = useState(12);
   const [isEnabled, setIsEnabled] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -35,8 +33,7 @@ export default function AdSettingsModal({ isOpen, onClose }: AdSettingsModalProp
 
   useEffect(() => {
     if (!data) return;
-    setFeedInterval(data.ad_feed_interval);
-    setMaxAdsPerPage(data.max_ads_per_page);
+    setFeedInterval(data.ad_feed_interval ?? 12);
     setIsEnabled(data.is_ad_enabled);
   }, [data]);
 
@@ -49,15 +46,11 @@ export default function AdSettingsModal({ isOpen, onClose }: AdSettingsModalProp
       );
       return;
     }
-    if (maxAdsPerPage < MAX_ADS_RANGE.min || maxAdsPerPage > MAX_ADS_RANGE.max) {
-      setFormError(`Max ads per page must be between ${MAX_ADS_RANGE.min} and ${MAX_ADS_RANGE.max}.`);
-      return;
-    }
 
     try {
       await updateSettings({
         ad_feed_interval: feedInterval,
-        max_ads_per_page: maxAdsPerPage,
+        max_ads_per_page: null,
         is_ad_enabled: isEnabled,
       }).unwrap();
       message.success("Ad placement settings updated.");
@@ -90,11 +83,11 @@ export default function AdSettingsModal({ isOpen, onClose }: AdSettingsModalProp
           </>
         ) : (
           <>
-            <div className="flex items-center justify-between rounded-xl border border-dark-borderLight bg-[#021424] px-4 py-3">
+            <div className="flex items-center justify-between rounded-xl border border-dark-borderLight bg-[#021424] px-4 py-3.5">
               <div>
                 <span className="text-xs font-semibold text-white block">Sponsored ads enabled</span>
                 <span className="text-[11px] text-slate-400">
-                  Turning this off hides ads across every feed.
+                  Enable or disable sponsored ads in feed
                 </span>
               </div>
               <Switch checked={isEnabled} onChange={setIsEnabled} />
@@ -110,29 +103,8 @@ export default function AdSettingsModal({ isOpen, onClose }: AdSettingsModalProp
                 max={FEED_INTERVAL_RANGE.max}
                 value={feedInterval}
                 onChange={(e) => setFeedInterval(Number(e.target.value))}
-                className="w-32 h-11 px-4 rounded-xl bg-[#021424] border border-[#0a3452] text-white focus:border-primary-lime outline-none text-sm"
+                className="w-full h-11 px-4 rounded-xl bg-[#021424] border border-[#0a3452] text-white focus:border-primary-lime outline-none text-sm"
               />
-              <p className="mt-1 text-[11px] text-slate-500">
-                {FEED_INTERVAL_RANGE.min}–{FEED_INTERVAL_RANGE.max}. An ad card appears after every{" "}
-                {feedInterval} regular posts.
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-2">
-                Max ads per feed page
-              </label>
-              <input
-                type="number"
-                min={MAX_ADS_RANGE.min}
-                max={MAX_ADS_RANGE.max}
-                value={maxAdsPerPage}
-                onChange={(e) => setMaxAdsPerPage(Number(e.target.value))}
-                className="w-32 h-11 px-4 rounded-xl bg-[#021424] border border-[#0a3452] text-white focus:border-primary-lime outline-none text-sm"
-              />
-              <p className="mt-1 text-[11px] text-slate-500">
-                {MAX_ADS_RANGE.min}–{MAX_ADS_RANGE.max} ads per page.
-              </p>
             </div>
 
             {data?.updated_at && (

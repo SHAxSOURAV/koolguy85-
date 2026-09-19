@@ -14,12 +14,13 @@ const CARDS: ReadonlyArray<{
   title: string;
   iconType: MetricCardData["iconType"];
   valueColor?: string;
+  href: string;
 }> = [
-  { key: "total_users", title: "Total Users", iconType: "users" },
-  { key: "verified_anglers", title: "Verified Anglers", iconType: "anglers" },
-  { key: "pending_verify", title: "Pending Verify", iconType: "pending", valueColor: "#ff5252" },
-  { key: "reported_posts", title: "Reported Posts", iconType: "reports", valueColor: "#ff5252" },
-  { key: "help_and_support", title: "Help & Support", iconType: "support" },
+  { key: "total_users", title: "Total Users", iconType: "users", href: "/users" },
+  { key: "verified_anglers", title: "Verified Anglers", iconType: "anglers", href: "/verification?status=approved" },
+  { key: "pending_verify", title: "Pending Verify", iconType: "pending", valueColor: "#ff5252", href: "/verification?status=pending_admin_approval" },
+  { key: "reported_posts", title: "Reported Posts", iconType: "reports", valueColor: "#ff5252", href: "/reported-posts" },
+  { key: "help_and_support", title: "Help & Support", iconType: "support", href: "/help-support" },
 ];
 
 const GRID_CLASSES = "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-5 mb-6";
@@ -58,6 +59,7 @@ export default function MetricsGrid() {
             value: data?.[card.key] ?? 0,
             iconType: card.iconType,
             valueColor: card.valueColor,
+            href: card.href,
           }}
         />
       ))}

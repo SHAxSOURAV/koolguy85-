@@ -7,7 +7,7 @@ import UserAvatar from "@/components/common/UserAvatar";
 import StatusBadge from "@/components/common/StatusBadge";
 import UserActionButtons from "@/components/dashboard/UserActionButtons";
 import type { AdminUserListItem } from "@/types/admin";
-import { formatJoinedOn, getUserDisplayName, toUserStatus } from "@/utils/user";
+import { formatJoinedOn, getUserDisplayName, getUserHandle, toUserStatus } from "@/utils/user";
 
 interface BuildColumnsOptions {
   onToggleBlock?: (user: AdminUserListItem) => void;
@@ -32,12 +32,20 @@ export function buildUserColumns({
       align: "start",
       render: (_value, record) => {
         const name = getUserDisplayName(record);
+        const handle = getUserHandle(record);
         return (
           <Link href={`/users/${record.id}`} className="flex items-center gap-3 group">
             <UserAvatar name={name} size="sm" src={record.profile_picture || undefined} />
-            <span className="font-semibold text-white group-hover:text-primary-lime transition-colors">
-              {name}
-            </span>
+            <div className="flex flex-col min-w-0">
+              <span className="font-semibold text-white group-hover:text-primary-lime transition-colors leading-tight truncate">
+                {name}
+              </span>
+              {handle && handle !== "—" && (
+                <span className="text-xs text-slate-400 group-hover:text-slate-300 transition-colors leading-tight truncate">
+                  {handle}
+                </span>
+              )}
+            </div>
           </Link>
         );
       },
