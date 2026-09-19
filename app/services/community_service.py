@@ -4,7 +4,14 @@ from bson import ObjectId
 from fastapi import HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
-from app.models.community import CommentModel, PostLikeModel, SavedPostModel, UserBlockModel, UserFollowModel
+from app.models.community import (
+    CommentModel,
+    CommentReactionModel,
+    PostLikeModel,
+    SavedPostModel,
+    UserBlockModel,
+    UserFollowModel,
+)
 from app.services.notification_service import notification_service
 
 
@@ -22,11 +29,13 @@ def format_doc(doc: dict) -> dict:
     raw_rc = doc.get("reaction_counts", {}) or {}
     doc["reaction_counts"] = {
         "like": max(0, int(raw_rc.get("like") or 0)),
+        "dislike": max(0, int(raw_rc.get("dislike") or 0)),
         "love": max(0, int(raw_rc.get("love") or 0)),
         "fire": max(0, int(raw_rc.get("fire") or 0)),
         "haha": max(0, int(raw_rc.get("haha") or 0)),
     }
     doc["likes_count"] = max(0, int(doc.get("likes_count") or 0))
+    doc["dislikes_count"] = max(0, int(doc.get("dislikes_count") or 0))
     doc["comments_count"] = max(0, int(doc.get("comments_count") or 0))
     doc["shares_count"] = max(0, int(doc.get("shares_count") or 0))
     doc["views_count"] = max(0, int(doc.get("views_count") or 0))
@@ -239,6 +248,9 @@ class CommunityService:
             content=content.strip(),
             parent_comment_id=parent_comment_id,
             replies_count=0,
+            likes_count=0,
+            dislikes_count=0,
+            reaction_counts={"like": 0, "dislike": 0, "love": 0, "fire": 0, "haha": 0},
         )
 
         comment_dict = new_comment.model_dump(exclude={"id"})
@@ -278,6 +290,10 @@ class CommunityService:
                 sender_avatar=profile_picture,
             )
 
+        comment_dict["is_liked"] = False
+        comment_dict["is_disliked"] = False
+        comment_dict["user_reaction"] = None
+        comment_dict["dislikes_count"] = 0
         return format_doc(comment_dict)
 
     async def get_post_comments(
@@ -324,6 +340,33 @@ class CommunityService:
             items.append(formatted)
 
         has_more = (skip + len(items)) < total
+
+        # Batch load current user reactions and format reaction fields
+        user_reaction_map = {}
+        if current_user and items:
+            comment_ids = [it["id"] for it in items]
+            current_user_id = str(current_user["_id"])
+            reactions_col = db["comment_reactions"]
+            async for r_doc in reactions_col.find({"comment_id": {"$in": comment_ids}, "user_id": current_user_id}):
+                user_reaction_map[r_doc["comment_id"]] = r_doc.get("reaction_type", "like")
+
+        for it in items:
+            c_id = it["id"]
+            user_r = user_reaction_map.get(c_id)
+            it["user_reaction"] = user_r
+            it["is_liked"] = user_r in {"like", "love", "fire", "haha"}
+            it["is_disliked"] = (user_r == "dislike")
+            it["likes_count"] = max(0, int(it.get("likes_count") or 0))
+            it["dislikes_count"] = max(0, int(it.get("dislikes_count") or 0))
+            raw_rc = it.get("reaction_counts") or {}
+            it["reaction_counts"] = {
+                "like": max(0, int(raw_rc.get("like") or 0)),
+                "dislike": max(0, int(raw_rc.get("dislike") or 0)),
+                "love": max(0, int(raw_rc.get("love") or 0)),
+                "fire": max(0, int(raw_rc.get("fire") or 0)),
+                "haha": max(0, int(raw_rc.get("haha") or 0)),
+            }
+
         return {
             "items": items,
             "total": total,
@@ -393,6 +436,33 @@ class CommunityService:
             items.append(formatted)
 
         has_more = (skip + len(items)) < total
+
+        # Batch load current user reactions and format reaction fields
+        user_reaction_map = {}
+        if current_user and items:
+            comment_ids = [it["id"] for it in items]
+            current_user_id = str(current_user["_id"])
+            reactions_col = db["comment_reactions"]
+            async for r_doc in reactions_col.find({"comment_id": {"$in": comment_ids}, "user_id": current_user_id}):
+                user_reaction_map[r_doc["comment_id"]] = r_doc.get("reaction_type", "like")
+
+        for it in items:
+            c_id = it["id"]
+            user_r = user_reaction_map.get(c_id)
+            it["user_reaction"] = user_r
+            it["is_liked"] = user_r in {"like", "love", "fire", "haha"}
+            it["is_disliked"] = (user_r == "dislike")
+            it["likes_count"] = max(0, int(it.get("likes_count") or 0))
+            it["dislikes_count"] = max(0, int(it.get("dislikes_count") or 0))
+            raw_rc = it.get("reaction_counts") or {}
+            it["reaction_counts"] = {
+                "like": max(0, int(raw_rc.get("like") or 0)),
+                "dislike": max(0, int(raw_rc.get("dislike") or 0)),
+                "love": max(0, int(raw_rc.get("love") or 0)),
+                "fire": max(0, int(raw_rc.get("fire") or 0)),
+                "haha": max(0, int(raw_rc.get("haha") or 0)),
+            }
+
         return {
             "items": items,
             "total": total,
@@ -463,7 +533,7 @@ class CommunityService:
         await comments_col.delete_many({"_id": {"$in": all_obj_ids}})
         await comments_col.delete_many({"parent_comment_id": {"$in": all_comment_ids_to_delete}})
 
-        # Clean up notifications associated with deleted comment(s)
+        # Clean up notifications and reactions associated with deleted comment(s)
         try:
             await db["user_notifications"].delete_many({
                 "$or": [
@@ -471,6 +541,11 @@ class CommunityService:
                     {"target_id": {"$in": all_comment_ids_to_delete}},
                 ]
             })
+        except Exception:
+            pass
+
+        try:
+            await db["comment_reactions"].delete_many({"comment_id": {"$in": all_comment_ids_to_delete}})
         except Exception:
             pass
 
@@ -491,6 +566,245 @@ class CommunityService:
                 pass
 
         return {"message": "Comment deleted successfully."}
+
+    async def toggle_comment_reaction(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        comment_id: str,
+        reaction_type: str = "like",
+    ) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        comments_col = db["post_comments"]
+        reactions_col = db["comment_reactions"]
+
+        allowed_reactions = {"like", "dislike", "unlike", "love", "fire", "haha", "unreact", "remove"}
+        raw_r_type = (reaction_type or "like").strip().lower()
+        if raw_r_type not in allowed_reactions:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid reaction_type. Allowed reactions: {', '.join(sorted(allowed_reactions))}",
+            )
+
+        # 'unlike' acts as an alias for 'dislike'
+        r_type = "dislike" if raw_r_type == "unlike" else raw_r_type
+
+        try:
+            obj_id = ObjectId(comment_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid comment ID format.",
+            )
+
+        comment = await comments_col.find_one({"_id": obj_id})
+        if not comment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Comment not found.",
+            )
+
+        comment_author_id = comment.get("user_id")
+        post_id = comment.get("post_id")
+
+        # Check blocking status between reacting user and comment author
+        if await self.is_blocked_between(db, user_id_str, comment_author_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot interact with this comment because a user block is active.",
+            )
+
+        existing_reaction = await reactions_col.find_one({"comment_id": comment_id, "user_id": user_id_str})
+
+        if r_type in {"unreact", "remove"}:
+            if existing_reaction:
+                await reactions_col.delete_one({"_id": existing_reaction["_id"]})
+            is_liked = False
+            is_disliked = False
+            user_reaction = None
+            message = "Reaction removed"
+        elif existing_reaction:
+            old_reaction = existing_reaction.get("reaction_type", "like")
+            if old_reaction == r_type:
+                # Same reaction clicked again -> Unreact (toggle off)
+                await reactions_col.delete_one({"_id": existing_reaction["_id"]})
+                is_liked = False
+                is_disliked = False
+                user_reaction = None
+                message = "Reaction removed"
+            else:
+                # Different reaction -> Update reaction type
+                await reactions_col.update_one(
+                    {"_id": existing_reaction["_id"]},
+                    {"$set": {"reaction_type": r_type, "updated_at": datetime.now(timezone.utc)}}
+                )
+                is_liked = (r_type in {"like", "love", "fire", "haha"})
+                is_disliked = (r_type == "dislike")
+                user_reaction = r_type
+                message = f"Reaction updated to {r_type}"
+        else:
+            # New reaction
+            new_reaction = CommentReactionModel(
+                comment_id=comment_id,
+                post_id=str(post_id or ""),
+                user_id=user_id_str,
+                reaction_type=r_type,
+            )
+            await reactions_col.insert_one(new_reaction.model_dump(exclude={"id"}))
+            is_liked = (r_type in {"like", "love", "fire", "haha"})
+            is_disliked = (r_type == "dislike")
+            user_reaction = r_type
+            message = f"Reaction added: {r_type}"
+
+        # Recompute exact reaction counts directly from comment_reactions collection
+        like_count = await reactions_col.count_documents({"comment_id": comment_id, "$or": [{"reaction_type": "like"}, {"reaction_type": {"$exists": False}}]})
+        dislike_count = await reactions_col.count_documents({"comment_id": comment_id, "reaction_type": "dislike"})
+        love_count = await reactions_col.count_documents({"comment_id": comment_id, "reaction_type": "love"})
+        fire_count = await reactions_col.count_documents({"comment_id": comment_id, "reaction_type": "fire"})
+        haha_count = await reactions_col.count_documents({"comment_id": comment_id, "reaction_type": "haha"})
+        total_likes = like_count + love_count + fire_count + haha_count
+        reaction_counts = {
+            "like": like_count,
+            "dislike": dislike_count,
+            "love": love_count,
+            "fire": fire_count,
+            "haha": haha_count,
+        }
+
+        # Persist synchronized counts to MongoDB comment document
+        await comments_col.update_one(
+            {"_id": obj_id},
+            {"$set": {
+                "likes_count": total_likes,
+                "dislikes_count": dislike_count,
+                "reaction_counts": reaction_counts,
+                "updated_at": datetime.now(timezone.utc)
+            }}
+        )
+
+        # Trigger notification to comment author if reacted and not self-react
+        if (is_liked or is_disliked) and comment_author_id and comment_author_id != user_id_str:
+            sender_details = await db["user_details"].find_one({"user_id": user_id_str})
+            sender_name = sender_details.get("full_name") or sender_details.get("username") if sender_details else user.get("email", "").split("@")[0]
+            sender_avatar = sender_details.get("profile_picture") if sender_details else None
+
+            await notification_service.create_and_send_notification(
+                db=db,
+                recipient_user_id=comment_author_id,
+                notification_type="REACTION",
+                title="New Comment Reaction",
+                message=f"{sender_name} reacted ({user_reaction}) to your comment.",
+                target_id=str(post_id or comment_id),
+                comment_id=comment_id,
+                sender_id=user_id_str,
+                sender_name=sender_name,
+                sender_avatar=sender_avatar,
+            )
+
+        return {
+            "comment_id": comment_id,
+            "is_liked": is_liked,
+            "is_disliked": is_disliked,
+            "user_reaction": user_reaction,
+            "likes_count": total_likes,
+            "dislikes_count": dislike_count,
+            "reaction_counts": reaction_counts,
+            "message": message,
+        }
+
+    async def get_comment_reactions(
+        self,
+        db: AsyncIOMotorDatabase,
+        comment_id: str,
+        current_user: Optional[dict] = None,
+        page: int = 1,
+        size: int = 20,
+    ) -> Dict[str, Any]:
+        comments_col = db["post_comments"]
+        reactions_col = db["comment_reactions"]
+        user_details_col = db["user_details"]
+
+        try:
+            obj_id = ObjectId(comment_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid comment ID format.",
+            )
+
+        comment = await comments_col.find_one({"_id": obj_id})
+        if not comment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Comment not found.",
+            )
+
+        total = await reactions_col.count_documents({"comment_id": comment_id})
+        skip = (page - 1) * size
+
+        cursor = reactions_col.find({"comment_id": comment_id}).sort("created_at", -1).skip(skip).limit(size)
+        reactions = [r async for r in cursor]
+
+        user_ids = [r["user_id"] for r in reactions]
+        details_map = {}
+        if user_ids:
+            async for d in user_details_col.find({"user_id": {"$in": user_ids}}):
+                details_map[d["user_id"]] = d
+
+        reactors = []
+        for r in reactions:
+            uid = r["user_id"]
+            ud = details_map.get(uid, {})
+            uname = ud.get("username") or "user"
+            if not uname.startswith("@"):
+                uname = f"@{uname}"
+            reactors.append({
+                "user_id": uid,
+                "full_name": ud.get("full_name"),
+                "username": uname,
+                "profile_picture": ud.get("profile_picture"),
+                "reaction_type": r.get("reaction_type", "like"),
+                "created_at": r.get("created_at"),
+            })
+
+        user_reaction = None
+        is_liked = False
+        is_disliked = False
+        if current_user:
+            cur_uid = str(current_user["_id"])
+            my_react = await reactions_col.find_one({"comment_id": comment_id, "user_id": cur_uid})
+            if my_react:
+                user_reaction = my_react.get("reaction_type", "like")
+                is_liked = user_reaction in {"like", "love", "fire", "haha"}
+                is_disliked = (user_reaction == "dislike")
+
+        raw_rc = comment.get("reaction_counts") or {}
+        reaction_counts = {
+            "like": max(0, int(raw_rc.get("like") or 0)),
+            "dislike": max(0, int(raw_rc.get("dislike") or 0)),
+            "love": max(0, int(raw_rc.get("love") or 0)),
+            "fire": max(0, int(raw_rc.get("fire") or 0)),
+            "haha": max(0, int(raw_rc.get("haha") or 0)),
+        }
+        likes_count = max(0, int(comment.get("likes_count") or 0))
+        dislikes_count = max(0, int(comment.get("dislikes_count") or 0))
+
+        has_more = (skip + len(reactors)) < total
+
+        return {
+            "comment_id": comment_id,
+            "likes_count": likes_count,
+            "dislikes_count": dislikes_count,
+            "reaction_counts": reaction_counts,
+            "is_liked": is_liked,
+            "is_disliked": is_disliked,
+            "user_reaction": user_reaction,
+            "reactors": reactors,
+            "total": total,
+            "page": page,
+            "size": size,
+            "has_more": has_more,
+        }
 
     async def get_user_profile(
         self,

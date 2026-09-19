@@ -12,6 +12,19 @@ class CommentModel(BaseModel):
     content: str
     parent_comment_id: Optional[str] = None
     replies_count: int = Field(default=0, ge=0)
+    likes_count: int = Field(default=0, ge=0)
+    dislikes_count: int = Field(default=0, ge=0)
+    reaction_counts: dict = Field(default_factory=lambda: {"like": 0, "dislike": 0, "love": 0, "fire": 0, "haha": 0})
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class CommentReactionModel(BaseModel):
+    id: Optional[str] = Field(default=None, alias="_id")
+    comment_id: str
+    post_id: str
+    user_id: str
+    reaction_type: str = "like"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

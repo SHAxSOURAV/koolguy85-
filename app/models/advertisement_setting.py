@@ -10,20 +10,20 @@ class AdvertisementSettingModel(BaseModel):
     """
     id: Optional[str] = Field(default=None, alias="_id")
     ad_feed_interval: int = Field(
-        default=5,
+        default=12,
         ge=2,
-        le=20,
-        description="Number of regular user posts between each sponsored advertisement card (e.g. 5 means an ad appears after every 5 posts).",
+        le=50,
+        description="Number of regular user posts between each sponsored advertisement card (e.g. 12 means an ad appears after every 12 posts).",
     )
     is_ad_enabled: bool = Field(
         default=True,
         description="Global master toggle to enable or disable sponsored ads throughout community feeds.",
     )
-    max_ads_per_page: int = Field(
-        default=3,
+    max_ads_per_page: Optional[int] = Field(
+        default=None,
         ge=1,
-        le=10,
-        description="Maximum number of advertisement cards allowed to be injected within a single feed response page.",
+        le=100,
+        description="Optional maximum number of advertisement cards allowed per page (None for unlimited continuous delivery).",
     )
     updated_by_admin_id: Optional[str] = Field(
         default=None,

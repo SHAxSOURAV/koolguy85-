@@ -266,7 +266,6 @@ class AdminDashboardService:
 
                 full_name = details.get("full_name") if details else None
                 username = details.get("username") if details else None
-                user_name = full_name or username or user_doc.get("email", "").split("@")[0]
                 profile_pic = details.get("profile_picture") if details else None
 
                 created_dt = user_doc.get("created_at") or datetime.now(timezone.utc)
@@ -287,7 +286,6 @@ class AdminDashboardService:
 
                 items.append({
                     "id": uid_str,
-                    "user_name": user_name,
                     "full_name": full_name,
                     "username": username,
                     "email": user_doc.get("email", ""),
@@ -402,8 +400,19 @@ class AdminDashboardService:
                 "profile_picture": details_doc.get("profile_picture"),
                 "city": details_doc.get("city"),
                 "state": details_doc.get("state"),
+                "address": details_doc.get("address") or (
+                    f"{details_doc.get('city')}, {details_doc.get('state')}"
+                    if details_doc.get("city") and details_doc.get("state")
+                    else details_doc.get("city") or details_doc.get("state")
+                ),
                 "experience_label": details_doc.get("experience_label"),
+                "experience_level": (
+                    details_doc.get("experience_level")
+                    or (details_doc.get("experience_label").capitalize() if details_doc.get("experience_label") else None)
+                ),
                 "favorite_fishing": details_doc.get("favorite_fishing", []),
+                "phone_number": details_doc.get("phone_number") or details_doc.get("phone"),
+                "bio": details_doc.get("bio"),
             } if details_doc else None,
             "verification_info": {
                 "id": str(ver_doc["_id"]),

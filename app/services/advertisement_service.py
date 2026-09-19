@@ -417,6 +417,10 @@ class AdvertisementService:
         return [ad.copy() for ad in active_list]
 
     async def get_random_active_advertisement(self, db: AsyncIOMotorDatabase) -> Optional[Dict[str, Any]]:
+        from app.services.feed_ranking_service import feed_ranking_service
+        settings = await feed_ranking_service.get_ad_settings(db)
+        if not settings.get("is_ad_enabled", True):
+            return None
         active_list = await self.get_active_advertisements(db)
         if not active_list:
             return None

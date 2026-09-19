@@ -28,7 +28,7 @@ class DashboardActivitiesResponse(BaseModel):
 
 class RecentUserItem(BaseModel):
     id: str = Field(..., description="User unique identifier")
-    user_name: str = Field(..., description="Display name / Full name of user")
+    user_name: Optional[str] = Field(None, description="Display name / Full name of user")
     full_name: Optional[str] = Field(None, description="User full name")
     username: Optional[str] = Field(None, description="Username with @ prefix")
     email: str = Field(..., description="User email address")

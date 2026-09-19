@@ -37,9 +37,9 @@ class FeedRankingService:
             return self._cached_settings
 
         default_settings = {
-            "ad_feed_interval": 5,
+            "ad_feed_interval": 12,
             "is_ad_enabled": True,
-            "max_ads_per_page": 3,
+            "max_ads_per_page": None,
             "updated_at": now,
         }
 
@@ -50,17 +50,18 @@ class FeedRankingService:
             if not doc:
                 default_setting = AdvertisementSettingModel()
                 insert_dict = default_setting.model_dump(exclude={"id"})
+                insert_dict["ad_feed_interval"] = 12
                 res = await settings_col.insert_one(insert_dict)
                 doc = await settings_col.find_one({"_id": res.inserted_id})
 
-            raw_interval = doc.get("ad_feed_interval") if doc else 5
-            raw_max_ads = doc.get("max_ads_per_page") if doc else 3
+            raw_interval = doc.get("ad_feed_interval") if doc else 12
+            raw_max_ads = doc.get("max_ads_per_page") if doc else None
             raw_enabled = doc.get("is_ad_enabled") if doc else True
 
             setting_dict = {
-                "ad_feed_interval": max(2, min(20, int(raw_interval if raw_interval is not None else 5))),
+                "ad_feed_interval": max(2, min(50, int(raw_interval if raw_interval is not None else 12))),
                 "is_ad_enabled": bool(raw_enabled if raw_enabled is not None else True),
-                "max_ads_per_page": max(1, min(10, int(raw_max_ads if raw_max_ads is not None else 3))),
+                "max_ads_per_page": int(raw_max_ads) if raw_max_ads is not None else None,
                 "updated_at": (doc.get("updated_at") if doc else None) or now,
             }
         except Exception:
@@ -86,11 +87,11 @@ class FeedRankingService:
 
         updates: Dict[str, Any] = {"updated_at": now}
         if payload.ad_feed_interval is not None:
-            updates["ad_feed_interval"] = max(2, min(20, payload.ad_feed_interval))
+            updates["ad_feed_interval"] = max(2, min(50, payload.ad_feed_interval))
         if payload.is_ad_enabled is not None:
             updates["is_ad_enabled"] = payload.is_ad_enabled
-        if payload.max_ads_per_page is not None:
-            updates["max_ads_per_page"] = max(1, min(10, payload.max_ads_per_page))
+        if "max_ads_per_page" in payload.model_fields_set:
+            updates["max_ads_per_page"] = payload.max_ads_per_page
         if admin_id:
             updates["updated_by_admin_id"] = admin_id
 
@@ -98,11 +99,13 @@ class FeedRankingService:
         self._cached_settings = None  # Invalidate cache
 
         fresh_doc = await settings_col.find_one({})
+        raw_interval = fresh_doc.get("ad_feed_interval") if fresh_doc else 12
+        raw_max = fresh_doc.get("max_ads_per_page") if fresh_doc else None
         return {
-            "ad_feed_interval": max(2, min(20, int(fresh_doc.get("ad_feed_interval", 5) or 5))),
-            "is_ad_enabled": bool(fresh_doc.get("is_ad_enabled", True)),
-            "max_ads_per_page": max(1, min(10, int(fresh_doc.get("max_ads_per_page", 3) or 3))),
-            "updated_at": fresh_doc.get("updated_at", now),
+            "ad_feed_interval": max(2, min(50, int(raw_interval if raw_interval is not None else 12))),
+            "is_ad_enabled": bool(fresh_doc.get("is_ad_enabled", True) if fresh_doc else True),
+            "max_ads_per_page": int(raw_max) if raw_max is not None else None,
+            "updated_at": fresh_doc.get("updated_at", now) if fresh_doc else now,
         }
 
 
@@ -206,18 +209,24 @@ class FeedRankingService:
     ) -> Dict[str, Any]:
         """
         Interleaves active sponsored advertisements between regular user posts
-        according to the dashboard-configured interval (e.g. after every 5 posts).
+        according to the dashboard-configured interval (e.g. after every 12 posts).
+        Supports infinite scrolling and round-robin repeating like Facebook.
         """
         settings = await self.get_ad_settings(db)
-        if not settings.get("is_ad_enabled", True) or not post_items:
+        is_ad_enabled = bool(settings.get("is_ad_enabled", True))
+        interval = max(2, int(settings.get("ad_feed_interval") or 12))
+
+        if not is_ad_enabled or not post_items:
             return {
                 "interleaved_items": post_items,
                 "injected_advertisements": [],
-                "ad_feed_interval": settings.get("ad_feed_interval", 5),
+                "ad_feed_interval": interval,
+                "is_ad_enabled": is_ad_enabled,
+                "active_advertisements": [],
             }
 
-        interval = settings.get("ad_feed_interval", 5)
-        max_ads = settings.get("max_ads_per_page", 3)
+        max_ads = settings.get("max_ads_per_page")
+        max_ads_limit = int(max_ads) if (max_ads is not None and max_ads > 0) else 999999
 
         from app.services.advertisement_service import advertisement_service
         active_ads = await advertisement_service.get_active_advertisements(db)
@@ -227,21 +236,26 @@ class FeedRankingService:
                 "interleaved_items": post_items,
                 "injected_advertisements": [],
                 "ad_feed_interval": interval,
+                "is_ad_enabled": is_ad_enabled,
+                "active_advertisements": [],
             }
 
         interleaved: List[dict] = []
         injected_ads: List[dict] = []
         ads_count = len(active_ads)
-        ad_pointer = (start_offset // interval) % ads_count if ads_count > 0 else 0
         injected_in_page = 0
 
         for idx, post in enumerate(post_items, start=1):
             interleaved.append(post)
+            global_post_index = start_offset + idx
 
-            # Check if this position is an ad milestone and limit not reached
-            if idx % interval == 0 and injected_in_page < max_ads:
-                selected_ad = active_ads[ad_pointer % ads_count].copy()
-                selected_ad["insert_after_post_index"] = idx
+            # Milestone reached (e.g. after every 12 posts: 12, 24, 36, 48...)
+            if global_post_index % interval == 0 and injected_in_page < max_ads_limit:
+                milestone_number = (global_post_index // interval) - 1
+                # Deterministic round-robin repeat: cycles through active ads endlessly
+                selected_ad = active_ads[milestone_number % ads_count].copy()
+                selected_ad["insert_after_post_index"] = global_post_index
+                selected_ad["insert_after_slice_index"] = idx
                 selected_ad["is_sponsored"] = True
                 selected_ad["is_advertisement"] = True
 
@@ -263,13 +277,13 @@ class FeedRankingService:
 
                 injected_ads.append(selected_ad)
                 interleaved.append(selected_ad)
-                ad_pointer += 1
                 injected_in_page += 1
 
         return {
             "interleaved_items": interleaved,
             "injected_advertisements": injected_ads,
             "ad_feed_interval": interval,
+            "is_ad_enabled": is_ad_enabled,
             "active_advertisements": active_ads,
         }
 

@@ -31,6 +31,7 @@ async def create_user_details(
     state: str = Form(..., description="State"),
     experience_label: ExperienceLabel = Form(..., description="Experience level: beginner, intermediate, advanced"),
     favorite_fishing: Optional[List[str]] = Form(None, description="Optional list of favorite fishing styles/spots"),
+    phone_number: Optional[str] = Form(None, description="Optional contact phone / WhatsApp number"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -44,6 +45,7 @@ async def create_user_details(
         state=state,
         experience_label=experience_label,
         favorite_fishing=favorite_fishing,
+        phone_number=phone_number,
     )
     return UserDetailsResponse(**result)
 
@@ -82,6 +84,7 @@ async def update_my_user_details(
     state: Optional[str] = Form(None, description="Optional updated state"),
     experience_label: Optional[ExperienceLabel] = Form(None, description="Optional updated experience level"),
     favorite_fishing: Optional[List[str]] = Form(None, description="Optional updated list of favorite fishing styles/spots"),
+    phone_number: Optional[str] = Form(None, description="Optional updated phone number"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -95,6 +98,7 @@ async def update_my_user_details(
         state=state,
         experience_label=experience_label,
         favorite_fishing=favorite_fishing,
+        phone_number=phone_number,
     )
     return UserDetailsResponse(**result)
 

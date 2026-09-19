@@ -126,6 +126,7 @@ class UserDetailsService:
         state: str,
         experience_label: ExperienceLabel,
         favorite_fishing: Optional[Any] = None,
+        phone_number: Optional[str] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         user_details_col = db["user_details"]
@@ -182,6 +183,7 @@ class UserDetailsService:
                 "state": state,
                 "experience_label": experience_label.value if isinstance(experience_label, ExperienceLabel) else experience_label,
                 "favorite_fishing": favorite_fishing_list,
+                "phone_number": phone_number.strip() if (phone_number and phone_number.strip()) else None,
                 "updated_at": now,
             }
             await user_details_col.update_one({"_id": existing_details["_id"]}, {"$set": update_data})
@@ -198,6 +200,7 @@ class UserDetailsService:
                 state=state,
                 experience_label=experience_label,
                 favorite_fishing=favorite_fishing_list,
+                phone_number=phone_number.strip() if (phone_number and phone_number.strip()) else None,
             )
             details_dict = new_details.model_dump(exclude={"id"})
             details_dict["experience_label"] = experience_label.value if isinstance(experience_label, ExperienceLabel) else experience_label
@@ -270,6 +273,7 @@ class UserDetailsService:
         state: Optional[str] = None,
         experience_label: Optional[ExperienceLabel] = None,
         favorite_fishing: Optional[Any] = None,
+        phone_number: Optional[str] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         user_details_col = db["user_details"]
@@ -315,6 +319,8 @@ class UserDetailsService:
             )
         if favorite_fishing is not None:
             update_fields["favorite_fishing"] = parse_favorite_fishing(favorite_fishing)
+        if phone_number is not None:
+            update_fields["phone_number"] = phone_number.strip() if phone_number.strip() else None
 
         if file is not None and file.filename:
             try:

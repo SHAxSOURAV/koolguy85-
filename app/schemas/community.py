@@ -32,6 +32,12 @@ class CommentResponse(BaseModel):
     content: str
     parent_comment_id: Optional[str] = None
     replies_count: int = Field(default=0, ge=0)
+    likes_count: int = Field(default=0, ge=0)
+    dislikes_count: int = Field(default=0, ge=0)
+    reaction_counts: Dict[str, int] = Field(default_factory=lambda: {"like": 0, "dislike": 0, "love": 0, "fire": 0, "haha": 0})
+    is_liked: bool = False
+    is_disliked: bool = False
+    user_reaction: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -46,10 +52,82 @@ class CommentResponse(BaseModel):
                 "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg",
                 "content": "Awesome post!",
                 "parent_comment_id": None,
+                "replies_count": 2,
+                "likes_count": 3,
+                "dislikes_count": 1,
+                "reaction_counts": {"like": 2, "dislike": 1, "love": 1, "fire": 0, "haha": 0},
+                "is_liked": True,
+                "is_disliked": False,
+                "user_reaction": "like",
                 "created_at": "2026-08-02T12:00:00Z"
             }
         }
     )
+
+
+class CommentReactRequest(BaseModel):
+    reaction_type: str = Field(
+        default="like",
+        description="Reaction emoji type: 'like', 'dislike' (or 'unlike'), 'love', 'fire', 'haha', or 'unreact'"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "reaction_type": "like"
+            }
+        }
+    )
+
+
+class CommentReactionResponse(BaseModel):
+    comment_id: str
+    is_liked: bool
+    is_disliked: bool = False
+    user_reaction: Optional[str] = None
+    likes_count: int = Field(default=0, ge=0)
+    dislikes_count: int = Field(default=0, ge=0)
+    reaction_counts: Dict[str, int] = Field(default_factory=lambda: {"like": 0, "dislike": 0, "love": 0, "fire": 0, "haha": 0})
+    message: Optional[str] = None
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "comment_id": "64f8a9e102f4a56c7d8e9f20",
+                "is_liked": True,
+                "is_disliked": False,
+                "user_reaction": "love",
+                "likes_count": 5,
+                "dislikes_count": 0,
+                "reaction_counts": {"like": 3, "dislike": 0, "love": 1, "fire": 1, "haha": 0},
+                "message": "Reaction updated to love"
+            }
+        }
+    )
+
+
+class CommentReactorUser(BaseModel):
+    user_id: str
+    full_name: Optional[str] = None
+    username: str
+    profile_picture: Optional[str] = None
+    reaction_type: str
+    created_at: Optional[datetime] = None
+
+
+class CommentReactionsDetailResponse(BaseModel):
+    comment_id: str
+    likes_count: int = Field(default=0, ge=0)
+    dislikes_count: int = Field(default=0, ge=0)
+    reaction_counts: Dict[str, int] = Field(default_factory=lambda: {"like": 0, "dislike": 0, "love": 0, "fire": 0, "haha": 0})
+    is_liked: bool = False
+    is_disliked: bool = False
+    user_reaction: Optional[str] = None
+    reactors: List[CommentReactorUser] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    size: int = 20
+    has_more: bool = False
 
 
 class CommentListResponse(BaseModel):

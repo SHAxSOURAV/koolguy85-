@@ -78,6 +78,7 @@ class UserDetailsResponse(BaseModel):
     state: str
     experience_label: ExperienceLabel
     favorite_fishing: List[str] = Field(default_factory=list)
+    phone_number: Optional[str] = None
     followers_count: int = Field(default=0, ge=0, description="Total followers count of this user")
     total_reactions_count: int = Field(default=0, ge=0, description="Total reactions/likes count across user's community posts")
     total_reaction_count: Optional[int] = Field(default=0, ge=0, description="Alias for total_reactions_count")

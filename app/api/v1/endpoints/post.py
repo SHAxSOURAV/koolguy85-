@@ -10,6 +10,9 @@ from app.schemas.auth import MessageResponse
 from app.schemas.community import (
     CommentCreateRequest,
     CommentListResponse,
+    CommentReactionResponse,
+    CommentReactRequest,
+    CommentReactionsDetailResponse,
     CommentResponse,
     PostLikeToggleResponse,
     PostReactionsDetailResponse,
@@ -501,6 +504,136 @@ async def delete_comment(
 ):
     result = await community_service.delete_comment(db=db, user=current_user, comment_id=comment_id)
     return MessageResponse(message=result["message"])
+
+
+@router.patch(
+    "/comments/{comment_id}/react",
+    response_model=CommentReactionResponse,
+    summary="React or Unlike/Dislike Comment / Reply",
+    description=(
+        "Add, toggle, update, or remove emoji reaction on a post comment or child reply. "
+        "Supported reactions: 'like', 'dislike' (or 'unlike'), 'love', 'fire', 'haha', or 'unreact'. "
+        "Sending 'unlike' acts as 'dislike'. Re-reacting with the same active reaction toggles it off."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def react_to_comment(
+    request: Request,
+    comment_id: str,
+    reaction_type: Optional[str] = Query(None, description="Reaction type: 'like', 'dislike', 'love', 'fire', 'haha', 'unlike', or 'unreact'"),
+    body: Optional[CommentReactRequest] = None,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    selected_reaction = (body.reaction_type if body and body.reaction_type else None) or reaction_type or "like"
+    result = await community_service.toggle_comment_reaction(
+        db=db,
+        user=current_user,
+        comment_id=comment_id,
+        reaction_type=selected_reaction,
+    )
+    return CommentReactionResponse(**result)
+
+
+@router.post(
+    "/comments/{comment_id}/react",
+    response_model=CommentReactionResponse,
+    summary="React or Unlike/Dislike Comment / Reply (POST alias)",
+    description="Alias for PATCH /comments/{comment_id}/react.",
+    include_in_schema=False,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def react_to_comment_post(
+    request: Request,
+    comment_id: str,
+    reaction_type: Optional[str] = Query(None, description="Reaction type: 'like', 'dislike', 'love', 'fire', 'haha', 'unlike', or 'unreact'"),
+    body: Optional[CommentReactRequest] = None,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    selected_reaction = (body.reaction_type if body and body.reaction_type else None) or reaction_type or "like"
+    result = await community_service.toggle_comment_reaction(
+        db=db,
+        user=current_user,
+        comment_id=comment_id,
+        reaction_type=selected_reaction,
+    )
+    return CommentReactionResponse(**result)
+
+
+@router.patch(
+    "/{post_id}/comments/{comment_id}/react",
+    response_model=CommentReactionResponse,
+    include_in_schema=False,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def react_to_comment_nested(
+    request: Request,
+    post_id: str,
+    comment_id: str,
+    reaction_type: Optional[str] = Query(None),
+    body: Optional[CommentReactRequest] = None,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    selected_reaction = (body.reaction_type if body and body.reaction_type else None) or reaction_type or "like"
+    result = await community_service.toggle_comment_reaction(
+        db=db,
+        user=current_user,
+        comment_id=comment_id,
+        reaction_type=selected_reaction,
+    )
+    return CommentReactionResponse(**result)
+
+
+@router.get(
+    "/comments/{comment_id}/reactions",
+    response_model=CommentReactionsDetailResponse,
+    summary="Get Comment Reactions Breakdown & Reactor Users",
+    description="Retrieve full reaction counts breakdown and paginated list of users who reacted to this comment or reply.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_comment_reactions(
+    request: Request,
+    comment_id: str,
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(20, ge=1, le=100, description="Items per page"),
+    current_user: Optional[dict] = Depends(get_optional_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await community_service.get_comment_reactions(
+        db=db,
+        comment_id=comment_id,
+        current_user=current_user,
+        page=page,
+        size=size,
+    )
+    return CommentReactionsDetailResponse(**result)
+
+
+@router.get(
+    "/{post_id}/comments/{comment_id}/reactions",
+    response_model=CommentReactionsDetailResponse,
+    include_in_schema=False,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_comment_reactions_nested(
+    request: Request,
+    post_id: str,
+    comment_id: str,
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+    current_user: Optional[dict] = Depends(get_optional_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await community_service.get_comment_reactions(
+        db=db,
+        comment_id=comment_id,
+        current_user=current_user,
+        page=page,
+        size=size,
+    )
+    return CommentReactionsDetailResponse(**result)
 
 
 @router.put(

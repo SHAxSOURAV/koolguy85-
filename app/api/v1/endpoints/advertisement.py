@@ -112,6 +112,89 @@ async def get_advertisements_admin(
     )
 
 
+# =====================================================================
+# 2. Admin Advertisement Placement & Feed Settings Endpoints
+# =====================================================================
+from app.schemas.advertisement_setting import (
+    AdvertisementSettingResponse,
+    UpdateAdvertisementSettingRequest,
+)
+from app.services.feed_ranking_service import feed_ranking_service
+
+
+@admin_router.get(
+    "/admin/advertisements/settings",
+    response_model=AdvertisementSettingResponse,
+    summary="Get Advertisement Placement & Feed Interval Settings",
+    description=(
+        "Retrieve global configuration for sponsored advertisement insertion in community post feeds.\n\n"
+        "**Fields Returned**:\n"
+        "- `ad_feed_interval`: Number of regular user posts between each sponsored ad card (e.g. `12` means an ad appears after every 12 posts).\n"
+        "- `is_ad_enabled`: Global switch to enable or disable sponsored ads.\n"
+        "- `max_ads_per_page`: Optional maximum ads per feed page (or null for infinite delivery).\n"
+        "- `updated_at`: Timestamp of the last setting update."
+    ),
+)
+@router.get(
+    "/admin/advertisements/settings",
+    response_model=AdvertisementSettingResponse,
+    tags=["Admin Advertisement Management"],
+    summary="Get Advertisement Placement & Feed Interval Settings",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_advertisement_settings(
+    request: Request,
+    current_admin: dict = Depends(get_current_admin_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    return await feed_ranking_service.get_ad_settings(db=db)
+
+
+@admin_router.put(
+    "/admin/advertisements/settings",
+    response_model=AdvertisementSettingResponse,
+    summary="Update Advertisement Placement & Feed Interval Settings",
+    description=(
+        "Configure how frequently sponsored advertisements appear in user feeds directly from the Admin Dashboard.\n\n"
+        "**Fields**:\n"
+        "- `ad_feed_interval`: Regular posts between each ad card (`2` to `50`, default `12`).\n"
+        "- `is_ad_enabled`: Enable or disable ads across all feeds (`true` / `false`).\n"
+        "- `max_ads_per_page`: Optional maximum ads per page (or null for unlimited continuous delivery)."
+    ),
+)
+@router.put(
+    "/admin/advertisements/settings",
+    response_model=AdvertisementSettingResponse,
+    tags=["Admin Advertisement Management"],
+    summary="Update Advertisement Placement & Feed Interval Settings",
+)
+@admin_router.patch(
+    "/admin/advertisements/settings",
+    response_model=AdvertisementSettingResponse,
+    include_in_schema=False,
+)
+@router.patch(
+    "/admin/advertisements/settings",
+    response_model=AdvertisementSettingResponse,
+    include_in_schema=False,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def update_advertisement_settings(
+    request: Request,
+    payload: UpdateAdvertisementSettingRequest,
+    current_admin: dict = Depends(get_current_admin_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    return await feed_ranking_service.update_ad_settings(
+        db=db,
+        payload=payload,
+        current_admin=current_admin,
+    )
+
+
+# =====================================================================
+# 3. Single Campaign Action Endpoints ({ad_id})
+# =====================================================================
 @admin_router.get(
     "/admin/advertisements/{ad_id}",
     response_model=AdvertisementDetailResponse,
@@ -198,86 +281,6 @@ async def delete_advertisement_admin(
     return await advertisement_service.delete_advertisement(
         db=db,
         ad_id=ad_id,
-        current_admin=current_admin,
-    )
-
-
-# =====================================================================
-# 2. Admin Advertisement Placement & Feed Settings Endpoints
-# =====================================================================
-from app.schemas.advertisement_setting import (
-    AdvertisementSettingResponse,
-    UpdateAdvertisementSettingRequest,
-)
-from app.services.feed_ranking_service import feed_ranking_service
-
-
-@admin_router.get(
-    "/admin/advertisements/settings",
-    response_model=AdvertisementSettingResponse,
-    summary="Get Advertisement Placement & Feed Interval Settings",
-    description=(
-        "Retrieve global configuration for sponsored advertisement insertion in community post feeds.\n\n"
-        "**Fields Returned**:\n"
-        "- `ad_feed_interval`: Number of regular user posts between each sponsored ad card (e.g. `5` means an ad appears after every 5 posts).\n"
-        "- `is_ad_enabled`: Global switch to enable or disable sponsored ads.\n"
-        "- `max_ads_per_page`: Maximum number of ads allowed per feed page (e.g. `3`).\n"
-        "- `updated_at`: Timestamp of the last setting update."
-    ),
-)
-@router.get(
-    "/admin/advertisements/settings",
-    response_model=AdvertisementSettingResponse,
-    tags=["Admin Advertisement Management"],
-    summary="Get Advertisement Placement & Feed Interval Settings",
-)
-@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
-async def get_advertisement_settings(
-    request: Request,
-    current_admin: dict = Depends(get_current_admin_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
-):
-    return await feed_ranking_service.get_ad_settings(db=db)
-
-
-@admin_router.put(
-    "/admin/advertisements/settings",
-    response_model=AdvertisementSettingResponse,
-    summary="Update Advertisement Placement & Feed Interval Settings",
-    description=(
-        "Configure how frequently sponsored advertisements appear in user feeds directly from the Admin Dashboard.\n\n"
-        "**Fields**:\n"
-        "- `ad_feed_interval`: Regular posts between each ad card (`2` to `20`, default `5`).\n"
-        "- `is_ad_enabled`: Enable or disable ads across all feeds (`true` / `false`).\n"
-        "- `max_ads_per_page`: Maximum ads per page (`1` to `10`, default `3`)."
-    ),
-)
-@router.put(
-    "/admin/advertisements/settings",
-    response_model=AdvertisementSettingResponse,
-    tags=["Admin Advertisement Management"],
-    summary="Update Advertisement Placement & Feed Interval Settings",
-)
-@admin_router.patch(
-    "/admin/advertisements/settings",
-    response_model=AdvertisementSettingResponse,
-    include_in_schema=False,
-)
-@router.patch(
-    "/admin/advertisements/settings",
-    response_model=AdvertisementSettingResponse,
-    include_in_schema=False,
-)
-@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
-async def update_advertisement_settings(
-    request: Request,
-    payload: UpdateAdvertisementSettingRequest,
-    current_admin: dict = Depends(get_current_admin_user),
-    db: AsyncIOMotorDatabase = Depends(get_db),
-):
-    return await feed_ranking_service.update_ad_settings(
-        db=db,
-        payload=payload,
         current_admin=current_admin,
     )
 

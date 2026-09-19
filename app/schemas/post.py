@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field
 from app.models.post import PostAuthorSummary
 
@@ -24,6 +24,7 @@ class PostResponse(BaseModel):
     reaction_counts: Dict[str, int] = Field(default_factory=lambda: {"like": 0, "love": 0, "fire": 0, "haha": 0})
     is_pinned: bool = False
     is_archived: bool = False
+    is_advertisement: bool = False
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -50,6 +51,7 @@ class PostResponse(BaseModel):
                 "views_count": 45,
                 "is_pinned": False,
                 "is_archived": False,
+                "is_advertisement": False,
                 "created_at": "2026-08-02T10:00:00Z",
                 "updated_at": "2026-08-02T10:00:00Z"
             }
@@ -61,7 +63,7 @@ from app.schemas.advertisement import FeedAdvertisementItem
 
 
 class PostListResponse(BaseModel):
-    items: List[PostResponse]
+    items: List[Union[FeedAdvertisementItem, PostResponse]]
     total: int
     page: int
     size: int

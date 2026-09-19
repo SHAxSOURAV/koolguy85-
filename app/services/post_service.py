@@ -99,6 +99,7 @@ def format_post_doc(doc: dict) -> dict:
     doc["comments_count"] = max(0, int(doc.get("comments_count") or 0))
     doc["views_count"] = max(0, int(doc.get("views_count") or 0))
     doc["shares_count"] = max(0, int(doc.get("shares_count") or 0))
+    doc["is_advertisement"] = False
     return doc
 
 
@@ -483,17 +484,17 @@ class PostService:
             start_offset=skip,
         )
 
-        from app.services.advertisement_service import advertisement_service
-        active_ads = ad_injection_result.get("active_advertisements")
-        if active_ads:
+        is_ad_enabled = ad_injection_result.get("is_ad_enabled", True)
+        active_ads = ad_injection_result.get("active_advertisements") or []
+        if is_ad_enabled and active_ads:
             import random
             random_ad = random.choice(active_ads)
         else:
-            random_ad = await advertisement_service.get_random_active_advertisement(db)
+            random_ad = None
 
         has_more = (skip + len(items)) < total
         return {
-            "items": items,
+            "items": ad_injection_result.get("interleaved_items", items),
             "total": total,
             "page": page,
             "size": size,
@@ -501,7 +502,7 @@ class PostService:
             "has_more": has_more,
             "advertisement": random_ad,
             "injected_advertisements": ad_injection_result.get("injected_advertisements", []),
-            "ad_feed_interval": ad_injection_result.get("ad_feed_interval", 5),
+            "ad_feed_interval": ad_injection_result.get("ad_feed_interval", 12),
             "algorithm_used": selected_algorithm if selected_algorithm in ["smart", "latest"] else "smart",
         }
 
@@ -847,10 +848,10 @@ class PostService:
                 except Exception:
                     pass
 
-        # 4. Cascade delete all sub-resources
         await posts_col.delete_one({"_id": obj_id})
         await db["post_likes"].delete_many({"post_id": {"$in": target_ids}})
         await db["post_comments"].delete_many({"post_id": {"$in": target_ids}})
+        await db["comment_reactions"].delete_many({"$or": [{"post_id": {"$in": target_ids}}, {"comment_id": {"$in": comment_ids_list}}]})
         await db["saved_posts"].delete_many({"post_id": {"$in": target_ids}})
         await db["post_shares"].delete_many({"post_id": {"$in": target_ids}})
         await db["user_hidden_posts"].delete_many({"post_id": {"$in": target_ids}})

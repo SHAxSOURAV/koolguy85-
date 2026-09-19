@@ -163,5 +163,6 @@ class FeedAdvertisementItem(BaseModel):
     redirect_url: str = Field(..., description="Target click URL")
     is_sponsored: bool = Field(True, description="Sponsored indicator")
     is_advertisement: bool = Field(True, description="Advertisement flag for client layout rendering")
-    insert_after_post_index: Optional[int] = Field(None, description="Feed item milestone index after which this ad should be rendered (e.g. 5, 10)")
+    insert_after_post_index: Optional[int] = Field(None, description="Feed item milestone index after which this ad should be rendered (e.g. 12, 24, 36)")
+    insert_after_slice_index: Optional[int] = Field(None, description="Local batch index within the returned items slice after which this ad should be rendered (e.g. 2)")
 

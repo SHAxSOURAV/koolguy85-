@@ -1,14 +1,15 @@
 # ==============================================================================
-# Git Ignore for KoolGuy85 FastAPI Application
+# Git Ignore for KoolGuy85 FastAPI Backend
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# 1. Environment Variables & Secrets (CRITICAL)
+# 1. Environment Variables & Sensitive Credentials (CRITICAL)
 # ------------------------------------------------------------------------------
 .env
 .env.*
-!.env.example
 .envrc
+!.env.example
+!.env.template
 *.pem
 *.key
 *.cert
@@ -17,12 +18,12 @@ credentials.json
 secrets.json
 
 # ------------------------------------------------------------------------------
-# 2. Virtual Environments
+# 2. Virtual Environments & Package Managers
 # ------------------------------------------------------------------------------
 .venv/
 .venv
-env/
 venv/
+env/
 ENV/
 env.bak/
 venv.bak/
@@ -80,23 +81,17 @@ dmypy.json
 # ------------------------------------------------------------------------------
 # 5. IDEs, Editors & Workspaces
 # ------------------------------------------------------------------------------
-# Visual Studio Code
+.vscode/
 *.code-workspace
 tempCodeRunnerFile.py
-
-# JetBrains / PyCharm
 .idea/
 *.iml
 *.iws
-
-# Vim / Emacs / Sublime
 *~
 *.swp
 *.swo
 *.sublime-project
 *.sublime-workspace
-
-# Spyder / Rope
 .spyderproject
 .spyproject
 .ropeproject
@@ -104,22 +99,20 @@ tempCodeRunnerFile.py
 # ------------------------------------------------------------------------------
 # 6. Operating System Files
 # ------------------------------------------------------------------------------
-# macOS
 .DS_Store
+.DS_Store?
 .AppleDouble
 .LSOverride
 ._*
-
-# Windows
+.Spotlight-V100
+.Trashes
 Thumbs.db
 Thumbs.db:encryptable
 ehthumbs.db
 ehthumbs_vista.db
 desktop.ini
+[Dd]esktop.ini
 $RECYCLE.BIN/
-
-# Linux
-*~
 
 # ------------------------------------------------------------------------------
 # 7. Logs, Storage & Temporary Files
@@ -149,7 +142,7 @@ pip-delete-this-directory.txt
 *.sql
 
 # ------------------------------------------------------------------------------
-# 9. Jupyter & Notebooks
+# 9. Jupyter Notebooks & Temporary Scripts
 # ------------------------------------------------------------------------------
 .ipynb_checkpoints
 profile_default/
@@ -157,5 +150,3 @@ ipython_config.py
 branch_structure.json
 temp_auto_push.bat
 temp_interactive_push.bat
-.gitignore
-.vscode/tasks.json
