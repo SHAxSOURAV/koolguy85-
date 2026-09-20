@@ -128,7 +128,9 @@ export interface TripDetailData {
   time: string;
   rsvp_deadline: string;
   open_spots: number;
-  meeting_address: string;
+  city?: string | null;
+  state?: string | null;
+  meeting_address: string | null;
   status: string;
   completed_at: string | null;
   owner: TripOwner;
