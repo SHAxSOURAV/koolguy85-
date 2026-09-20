@@ -51,6 +51,8 @@ async def create_trip(
     time: str = Form(..., description="Start time (e.g. 06:30 AM)"),
     rsvp_deadline: Optional[str] = Form(None, description="Optional RSVP deadline to join request"),
     open_spots: int = Form(..., ge=1, description="Number of available participant spots"),
+    city: str = Form(..., description="City where the trip/meeting is located"),
+    state: str = Form(..., description="State where the trip/meeting is located"),
     meeting_address: str = Form(..., description="Meeting point location address"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
@@ -70,6 +72,8 @@ async def create_trip(
         time=time,
         rsvp_deadline=rsvp_deadline,
         open_spots=open_spots,
+        city=city,
+        state=state,
         meeting_address=meeting_address,
     )
     return TripResponse(**result)
@@ -146,6 +150,8 @@ async def update_trip(
     time: Optional[str] = Form(None, description="Optional updated time"),
     rsvp_deadline: Optional[str] = Form(None, description="Optional updated RSVP deadline"),
     open_spots: Optional[int] = Form(None, ge=1, description="Optional updated open spots count"),
+    city: Optional[str] = Form(None, description="Optional updated city"),
+    state: Optional[str] = Form(None, description="Optional updated state"),
     meeting_address: Optional[str] = Form(None, description="Optional updated meeting address"),
     file: Optional[UploadFile] = File(None, description="Optional new trip cover photo file"),
     current_user: dict = Depends(get_current_user),
@@ -166,6 +172,8 @@ async def update_trip(
         time=time,
         rsvp_deadline=rsvp_deadline,
         open_spots=open_spots,
+        city=city,
+        state=state,
         meeting_address=meeting_address,
         file=file,
     )

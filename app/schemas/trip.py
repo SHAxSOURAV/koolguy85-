@@ -62,7 +62,9 @@ class TripResponse(BaseModel):
     time: str = Field(..., description="Start time of trip")
     rsvp_deadline: Optional[str] = Field(None, description="Deadline to join request")
     open_spots: int = Field(..., description="Available remaining spots count")
-    meeting_address: str = Field(..., description="Meeting location address")
+    city: Optional[str] = Field(None, description="City location of the trip")
+    state: Optional[str] = Field(None, description="State location of the trip")
+    meeting_address: Optional[str] = Field(None, description="Meeting location address (only visible to owner and approved/joined members)")
     status: str = Field("upcoming", description="Trip status: upcoming, completed, cancelled")
     completed_at: Optional[datetime] = Field(None, description="Timestamp when trip was marked completed")
     owner: TripOwnerSummary = Field(..., description="Trip creator details")
@@ -90,6 +92,8 @@ class TripResponse(BaseModel):
                 "time": "06:30 AM",
                 "rsvp_deadline": "2026-08-18T23:59:59Z",
                 "open_spots": 3,
+                "city": "Key Largo",
+                "state": "FL",
                 "meeting_address": "123 Marina Bay Way, Key Largo, FL",
                 "status": "upcoming",
                 "completed_at": None,

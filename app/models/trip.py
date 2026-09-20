@@ -59,6 +59,8 @@ class TripModel(BaseModel):
     time: str = Field(..., description="Start time of trip (e.g. 07:00 AM)")
     rsvp_deadline: Optional[str] = Field(default=None, description="Deadline timestamp/date string to join request")
     open_spots: int = Field(..., ge=1, description="Number of available participant spots")
+    city: Optional[str] = Field(default=None, description="City where the trip/meeting is located")
+    state: Optional[str] = Field(default=None, description="State where the trip/meeting is located")
     meeting_address: str = Field(..., description="Meeting point location address")
     status: str = Field(default="upcoming", description="Trip status: upcoming, completed, cancelled")
     completed_at: Optional[datetime] = Field(default=None, description="Timestamp when owner marked trip completed")

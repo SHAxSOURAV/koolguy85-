@@ -120,6 +120,8 @@ class TripService:
                 })
 
         is_owner = (current_user_id == owner_id) if current_user_id else False
+        is_member_accepted = my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted")
+        can_view_address = is_owner or is_member_accepted
 
         what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
 
@@ -137,7 +139,9 @@ class TripService:
             "time": trip_doc.get("time"),
             "rsvp_deadline": str(trip_doc.get("rsvp_deadline")) if trip_doc.get("rsvp_deadline") else None,
             "open_spots": trip_doc.get("open_spots", 0),
-            "meeting_address": trip_doc.get("meeting_address"),
+            "city": trip_doc.get("city"),
+            "state": trip_doc.get("state"),
+            "meeting_address": trip_doc.get("meeting_address") if can_view_address else None,
             "status": trip_doc.get("status", "upcoming"),
             "completed_at": trip_doc.get("completed_at"),
             "owner": owner_summary,
@@ -165,6 +169,8 @@ class TripService:
         time: str,
         rsvp_deadline: Optional[str],
         open_spots: int,
+        city: str,
+        state: str,
         meeting_address: str,
     ) -> Dict[str, Any]:
         """
@@ -211,6 +217,8 @@ class TripService:
             time=time.strip(),
             rsvp_deadline=rsvp_deadline.strip() if rsvp_deadline else None,
             open_spots=open_spots,
+            city=city.strip() if city else None,
+            state=state.strip() if state else None,
             meeting_address=meeting_address.strip(),
             status="upcoming",
         )
@@ -269,6 +277,8 @@ class TripService:
 
             search_conditions = [
                 {"trip_name": regex},
+                {"city": regex},
+                {"state": regex},
                 {"meeting_address": regex},
                 {"description": regex},
                 {"owner_id": {"$in": matching_uids}},
@@ -357,6 +367,9 @@ class TripService:
                         })
 
                 is_owner = (user_id_str == owner_id) if user_id_str else False
+                is_member_accepted = my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted")
+                can_view_address = is_owner or is_member_accepted
+
                 what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
 
                 items.append({
@@ -373,7 +386,9 @@ class TripService:
                     "time": trip_doc.get("time"),
                     "rsvp_deadline": str(trip_doc.get("rsvp_deadline")) if trip_doc.get("rsvp_deadline") else None,
                     "open_spots": trip_doc.get("open_spots", 0),
-                    "meeting_address": trip_doc.get("meeting_address"),
+                    "city": trip_doc.get("city"),
+                    "state": trip_doc.get("state"),
+                    "meeting_address": trip_doc.get("meeting_address") if can_view_address else None,
                     "status": trip_doc.get("status", "upcoming"),
                     "completed_at": trip_doc.get("completed_at"),
                     "owner": owner_summary,
@@ -432,6 +447,8 @@ class TripService:
         time: Optional[str] = None,
         rsvp_deadline: Optional[str] = None,
         open_spots: Optional[int] = None,
+        city: Optional[str] = None,
+        state: Optional[str] = None,
         meeting_address: Optional[str] = None,
         file: Optional[UploadFile] = None,
     ) -> Dict[str, Any]:
@@ -484,6 +501,10 @@ class TripService:
             update_fields["rsvp_deadline"] = rsvp_deadline.strip()
         if open_spots is not None:
             update_fields["open_spots"] = max(1, open_spots)
+        if city is not None:
+            update_fields["city"] = city.strip()
+        if state is not None:
+            update_fields["state"] = state.strip()
         if meeting_address:
             update_fields["meeting_address"] = meeting_address.strip()
 
