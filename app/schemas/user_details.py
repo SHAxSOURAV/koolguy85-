@@ -11,6 +11,7 @@ class UserDetailsCreateRequest(BaseModel):
     state: str = Field(..., description="State name")
     experience_label: ExperienceLabel = Field(..., description="Experience level: beginner, intermediate, advanced")
     favorite_fishing: Optional[List[str]] = Field(default=None, description="Optional list of favorite fishing styles/spots")
+    timezone: Optional[str] = Field(default="UTC", description="User preferred timezone e.g. 'Asia/Dhaka' or '+06:00'")
 
     @field_validator("username")
     @classmethod
@@ -43,6 +44,7 @@ class UserDetailsUpdateRequest(BaseModel):
     state: Optional[str] = Field(None, description="Optional updated state")
     experience_label: Optional[ExperienceLabel] = Field(None, description="Optional updated experience level")
     favorite_fishing: Optional[List[str]] = Field(None, description="Optional updated list of favorite fishing styles/spots")
+    timezone: Optional[str] = Field(None, description="Optional updated user preferred timezone")
 
     @field_validator("username")
     @classmethod
@@ -86,6 +88,7 @@ class UserDetailsResponse(BaseModel):
     host_reviews_count: int = Field(default=0, ge=0, description="Total reviews received as a Trip Host")
     buddy_rating: float = Field(default=0.0, ge=0.0, le=5.0, description="Average review rating received as a Fishing Buddy/Participant")
     buddy_reviews_count: int = Field(default=0, ge=0, description="Total reviews received as a Fishing Buddy/Participant")
+    timezone: Optional[str] = "UTC"
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

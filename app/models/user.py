@@ -33,5 +33,6 @@ class UserModel(BaseModel):
     reset_otp_expires_at: Optional[datetime] = None
 
     is_active: bool = True
+    timezone: Optional[str] = Field(default="UTC", description="User preferred timezone")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

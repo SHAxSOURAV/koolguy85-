@@ -57,6 +57,8 @@ class TripModel(BaseModel):
     what_to_bring: List[str] = Field(default_factory=list, description="List of equipment/items participants should bring")
     date: str = Field(..., description="Date of trip (e.g. 2026-08-15)")
     time: str = Field(..., description="Start time of trip (e.g. 07:00 AM)")
+    start_datetime: Optional[str] = Field(default=None, description="Exact UTC ISO-8601 start timestamp (e.g. 2026-09-21T16:00:00Z)")
+    timezone: Optional[str] = Field(default="UTC", description="Trip timezone name or offset (e.g. Asia/Dhaka or +06:00)")
     rsvp_deadline: Optional[str] = Field(default=None, description="Deadline timestamp/date string to join request")
     open_spots: int = Field(..., ge=1, description="Number of available participant spots")
     city: Optional[str] = Field(default=None, description="City where the trip/meeting is located")

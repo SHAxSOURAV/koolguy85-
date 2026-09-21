@@ -1,0 +1,146 @@
+"""Tests for User Community endpoints (follow, block, followers/following, reviews)."""
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+from bson import ObjectId
+
+from tests.conftest import FAKE_USER_ID, make_user_doc, make_user_details_doc, make_mock_cursor
+
+TARGET_USER_ID = str(ObjectId())
+
+
+@pytest.fixture(autouse=True)
+def setup_target_user(mock_db_with_user):
+    orig_find_one = mock_db_with_user["users"].find_one
+
+    async def find_user(query, *args, **kwargs):
+        res = await orig_find_one(query, *args, **kwargs)
+        if res is not None:
+            return res
+        if isinstance(query, dict) and query.get("_id") == ObjectId(TARGET_USER_ID):
+            return make_user_doc(user_id=TARGET_USER_ID, email="target@example.com")
+        return None
+
+    mock_db_with_user["users"].find_one = AsyncMock(side_effect=find_user)
+
+    orig_details_find_one = mock_db_with_user["user_details"].find_one
+
+    async def find_details(query, *args, **kwargs):
+        res = await orig_details_find_one(query, *args, **kwargs)
+        if res is not None:
+            return res
+        if isinstance(query, dict) and query.get("user_id") == TARGET_USER_ID:
+            return make_user_details_doc(user_id=TARGET_USER_ID)
+        return None
+
+    mock_db_with_user["user_details"].find_one = AsyncMock(side_effect=find_details)
+
+
+class TestFollowUser:
+    async def test_follow_success(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].insert_one = AsyncMock()
+        mock_db_with_user["user_follows"].count_documents = AsyncMock(return_value=1)
+        resp = await client.post(f"/api/v1/users/{TARGET_USER_ID}/follow", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["is_following"] is True
+
+    async def test_follow_self(self, client, mock_db_with_user, user_auth_header):
+        resp = await client.post(f"/api/v1/users/{FAKE_USER_ID}/follow", headers=user_auth_header)
+        assert resp.status_code == 400
+
+
+class TestBlockUser:
+    async def test_block_success(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_blocks"].insert_one = AsyncMock()
+        mock_db_with_user["user_follows"].delete_many = AsyncMock()
+        resp = await client.post(f"/api/v1/users/{TARGET_USER_ID}/block", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["is_blocked"] is True
+
+    async def test_block_self(self, client, mock_db_with_user, user_auth_header):
+        resp = await client.post(f"/api/v1/users/{FAKE_USER_ID}/block", headers=user_auth_header)
+        assert resp.status_code == 400
+
+
+class TestGetFollowers:
+    async def test_get_my_followers(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["user_follows"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["user_follows"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/users/followers", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "items" in resp.json()
+
+    async def test_get_user_followers(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["user_follows"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["user_follows"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get(f"/api/v1/users/{TARGET_USER_ID}/followers", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "items" in resp.json()
+
+
+class TestGetFollowing:
+    async def test_get_my_following(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["user_follows"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["user_follows"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/users/following", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "items" in resp.json()
+
+    async def test_get_user_following(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["user_follows"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["user_follows"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get(f"/api/v1/users/{TARGET_USER_ID}/following", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "items" in resp.json()
+
+
+class TestGetBlockedUsers:
+    async def test_get_blocked(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["user_blocks"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/users/blocked", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "items" in resp.json()
+
+
+class TestGetUserProfile:
+    async def test_get_profile(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["posts"].count_documents = AsyncMock(return_value=0)
+        agg_cursor = MagicMock()
+        agg_cursor.to_list = AsyncMock(return_value=[])
+        mock_db_with_user["posts"].aggregate = MagicMock(return_value=agg_cursor)
+        mock_db_with_user["trip_reviews"].aggregate = MagicMock(return_value=agg_cursor)
+        resp = await client.get(f"/api/v1/users/{TARGET_USER_ID}/profile", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["user_id"] == TARGET_USER_ID
+
+    async def test_get_user_posts(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["posts"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["posts"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get(f"/api/v1/users/{TARGET_USER_ID}/posts", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "items" in resp.json()
+
+    async def test_get_user_reviews(self, client, mock_db_with_user, user_auth_header):
+        agg_cursor = MagicMock()
+        agg_cursor.to_list = AsyncMock(return_value=[])
+        mock_db_with_user["trip_reviews"].aggregate = MagicMock(return_value=agg_cursor)
+        mock_db_with_user["trip_reviews"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trip_reviews"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get(f"/api/v1/users/{TARGET_USER_ID}/reviews", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "items" in data or "host_summary" in data or "reviews" in data

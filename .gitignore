@@ -14,8 +14,11 @@
 *.key
 *.cert
 *.crt
+*.pfx
+*.p12
 credentials.json
 secrets.json
+service_account.json
 
 # ------------------------------------------------------------------------------
 # 2. Virtual Environments & Package Managers
@@ -77,6 +80,7 @@ cover/
 dmypy.json
 .pyre/
 .pytype/
+.cache/
 
 # ------------------------------------------------------------------------------
 # 5. IDEs, Editors & Workspaces
@@ -94,6 +98,14 @@ tempCodeRunnerFile.py
 .spyderproject
 .spyproject
 .ropeproject
+
+# Preserve tracked VS Code configurations while ignoring local user overrides
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/spellright.dict
 
 # ------------------------------------------------------------------------------
 # 6. Operating System Files
@@ -127,6 +139,8 @@ uploads/
 *.spec
 pip-log.txt
 pip-delete-this-directory.txt
+*.bak
+*.tmp
 
 # ------------------------------------------------------------------------------
 # 8. Local Databases & Dumps
@@ -141,13 +155,18 @@ pip-delete-this-directory.txt
 *.sql
 
 # ------------------------------------------------------------------------------
-# 9. Jupyter Notebooks & Temporary Scripts
+# 9. Docker Local Overrides
 # ------------------------------------------------------------------------------
-.ipynb_checkpoints
+docker-compose.override.yml
+
+# ------------------------------------------------------------------------------
+# 10. Jupyter Notebooks & Temporary Scripts
+# ------------------------------------------------------------------------------
+.ipynb_checkpoints/
 profile_default/
 ipython_config.py
 branch_structure.json
-temp_auto_push.bat
-temp_interactive_push.bat
-.gitignore
+temp_*.bat
+temp_*.sh
+temp_*.ps1
 TRIP_RSVP_AND_LIFECYCLE_API_GUIDE.md

@@ -18,6 +18,14 @@ from app.services.trip_lifecycle_service import (
     get_effective_rsvp_deadline,
     is_trip_rsvp_closed,
 )
+from app.services.trip_datetime_service import (
+    parse_timezone_to_tzinfo,
+    compute_trip_start_datetime,
+    parse_rsvp_deadline_with_tz,
+    resolve_reference_datetime,
+    get_effective_rsvp_deadline_dt,
+    evaluate_trip_rsvp_status,
+)
 
 
 
@@ -80,9 +88,11 @@ class TripService:
         db: AsyncIOMotorDatabase,
         trip_doc: dict,
         current_user_id: Optional[str] = None,
+        ref_now: Optional[datetime] = None,
     ) -> Dict[str, Any]:
         """
         Helper method to format a MongoDB trip document into a complete, enriched TripResponse dictionary.
+        Evaluates RSVP and status relative to ref_now (defaults to current UTC).
         """
         trip_id = str(trip_doc["_id"])
         owner_id = str(trip_doc["owner_id"])
@@ -134,18 +144,23 @@ class TripService:
 
         what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
 
+        now = ref_now or datetime.now(timezone.utc)
         trip_status = trip_doc.get("status", "upcoming")
         completed_at = trip_doc.get("completed_at")
+        start_dt = parse_trip_start_datetime(trip_doc)
         if trip_status == "upcoming":
-            start_dt = parse_trip_start_datetime(trip_doc)
-            if start_dt and datetime.now(timezone.utc) >= (start_dt + timedelta(hours=TRIP_AUTO_COMPLETE_HOURS)):
+            if start_dt and now >= (start_dt + timedelta(hours=TRIP_AUTO_COMPLETE_HOURS)):
                 trip_status = "completed"
                 if not completed_at:
-                    completed_at = datetime.now(timezone.utc)
+                    completed_at = now
 
-        is_rsvp_closed_val = is_trip_rsvp_closed(trip_doc)
+        is_rsvp_closed_val = evaluate_trip_rsvp_status(trip_doc, now=now)
         if trip_status in ("completed", "cancelled"):
             is_rsvp_closed_val = True
+
+        start_iso = trip_doc.get("start_datetime")
+        if not start_iso and start_dt:
+            start_iso = start_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
         return {
             "id": trip_id,
@@ -159,6 +174,8 @@ class TripService:
             "what_to_bring": what_to_bring_parsed,
             "date": trip_doc.get("date"),
             "time": trip_doc.get("time"),
+            "timezone": trip_doc.get("timezone", "UTC"),
+            "start_datetime": start_iso,
             "rsvp_deadline": str(trip_doc.get("rsvp_deadline")) if trip_doc.get("rsvp_deadline") else None,
             "is_rsvp_closed": is_rsvp_closed_val,
             "open_spots": trip_doc.get("open_spots", 0),
@@ -190,15 +207,17 @@ class TripService:
         what_to_bring: Optional[Any],
         date: str,
         time: str,
-        rsvp_deadline: Optional[str],
-        open_spots: int,
-        city: str,
-        state: str,
-        meeting_address: str,
+        timezone: Optional[str] = "UTC",
+        rsvp_deadline: Optional[str] = None,
+        open_spots: int = 1,
+        city: Optional[str] = None,
+        state: Optional[str] = None,
+        meeting_address: str = "",
     ) -> Dict[str, Any]:
         """
         Creates a new fishing trip. Requires user to be identity verified.
         Uploads trip cover photo to AWS S3. Parses what_to_bring into a list of strings.
+        Computes UTC start_datetime based on provided date, time, and timezone.
         """
         self.verify_user_identity_check(user)
 
@@ -226,14 +245,15 @@ class TripService:
 
         what_to_bring_list = parse_what_to_bring(what_to_bring)
 
-        # Validate trip start datetime and RSVP deadline
-        trip_start_dt = parse_trip_start_datetime({"date": date.strip(), "time": time.strip()})
+        # Validate trip start datetime in local timezone and convert to UTC
+        trip_tz = (timezone or "UTC").strip()
+        trip_start_dt, trip_start_iso = compute_trip_start_datetime(date, time, trip_tz)
         if not trip_start_dt:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid trip date or time format. Please provide date as YYYY-MM-DD and time as HH:MM AM/PM.",
             )
-        now = datetime.now(timezone.utc)
+        now = datetime.now(datetime_timezone.utc if 'datetime_timezone' in globals() else timezone.utc)
         if trip_start_dt <= now:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -242,11 +262,11 @@ class TripService:
 
         clean_rsvp_deadline = rsvp_deadline.strip() if rsvp_deadline and rsvp_deadline.strip() else None
         if clean_rsvp_deadline:
-            parsed_rsvp = parse_datetime_flexible(clean_rsvp_deadline)
+            parsed_rsvp = parse_rsvp_deadline_with_tz(clean_rsvp_deadline, fallback_tz_input=trip_tz)
             if not parsed_rsvp:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid rsvp_deadline format. Please provide a valid ISO datetime (e.g., '2026-09-22T23:59:59Z').",
+                    detail="Invalid rsvp_deadline format. Please provide a valid ISO datetime (e.g., '2026-09-22T23:59:59Z' or '2026-09-22T23:59:59+06:00').",
                 )
             if parsed_rsvp <= now:
                 raise HTTPException(
@@ -258,6 +278,7 @@ class TripService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="RSVP deadline cannot be later than the trip start date and time.",
                 )
+            clean_rsvp_deadline = parsed_rsvp.strftime("%Y-%m-%dT%H:%M:%SZ")
 
         new_trip = TripModel(
             owner_id=user_id_str,
@@ -271,6 +292,8 @@ class TripService:
             what_to_bring=what_to_bring_list,
             date=date.strip(),
             time=time.strip(),
+            timezone=trip_tz,
+            start_datetime=trip_start_iso,
             rsvp_deadline=clean_rsvp_deadline,
             open_spots=open_spots,
             city=city.strip() if city else None,
@@ -304,22 +327,53 @@ class TripService:
         user_buddies_col = db["user_buddies"]
         user_details_col = db["user_details"]
 
-        query: Dict[str, Any] = {}
+        now = datetime.now(timezone.utc)
+        now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        today_str = now.strftime("%Y-%m-%d")
+
+        query: Dict[str, Any] = {"is_deleted": {"$ne": True}}
         filter_clean = (filter_type or "browse").strip().lower()
+
+        # RSVP in the future condition (used for browse and buddies feeds)
+        active_rsvp_condition = {
+            "status": "upcoming",
+            "$or": [
+                {"rsvp_deadline": {"$gt": now_iso}},
+                {
+                    "$and": [
+                        {"$or": [{"rsvp_deadline": None}, {"rsvp_deadline": ""}]},
+                        {
+                            "$or": [
+                                {"start_datetime": {"$gt": now_iso}},
+                                {"date": {"$gte": today_str}},
+                            ]
+                        },
+                    ]
+                },
+            ],
+        }
 
         if filter_clean in ("buddies", "my_buddies"):
             buddy_doc = await user_buddies_col.find_one({"user_id": user_id_str})
             buddy_ids = [b["buddy_user_id"] for b in buddy_doc.get("buddies", [])] if buddy_doc else []
 
-            query["$or"] = [
-                {"owner_id": {"$in": buddy_ids}},
-                {"join_requests": {"$elemMatch": {"user_id": {"$in": buddy_ids}, "status": JoinRequestStatus.ACCEPTED.value}}},
+            query["$and"] = [
+                {
+                    "$or": [
+                        {"owner_id": {"$in": buddy_ids}},
+                        {"join_requests": {"$elemMatch": {"user_id": {"$in": buddy_ids}, "status": JoinRequestStatus.ACCEPTED.value}}},
+                    ]
+                },
+                active_rsvp_condition,
             ]
         elif filter_clean == "my_trips":
             query["$or"] = [
                 {"owner_id": user_id_str},
                 {"join_requests.user_id": user_id_str},
             ]
+        else:
+            # "browse" feed: only active upcoming trips with future RSVP deadline
+            query.update(active_rsvp_condition)
 
         # Multi-field search
         if search and search.strip():
@@ -341,10 +395,10 @@ class TripService:
                 {"join_requests.user_id": {"$in": matching_uids}},
             ]
 
-            if "$or" in query:
-                query = {"$and": [query, {"$or": search_conditions}]}
+            if "$and" in query:
+                query["$and"].append({"$or": search_conditions})
             else:
-                query["$or"] = search_conditions
+                query = {"$and": [query, {"$or": search_conditions}]}
 
         if offset is not None:
             skip = max(0, offset)
@@ -428,34 +482,41 @@ class TripService:
 
                 what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
 
+                start_dt_val = parse_trip_start_datetime(trip_doc)
+                start_iso_val = trip_doc.get("start_datetime")
+                if not start_iso_val and start_dt_val:
+                    start_iso_val = start_dt_val.strftime("%Y-%m-%dT%H:%M:%SZ")
+
                 items.append({
-                    "id": trip_id,
-                    "trip_name": trip_doc.get("trip_name"),
-                    "trip_cover_photo": trip_doc.get("trip_cover_photo"),
-                    "water_type": trip_doc.get("water_type"),
-                    "fishing_from": trip_doc.get("fishing_from"),
-                    "boat_type": trip_doc.get("boat_type"),
-                    "required_skill_level": trip_doc.get("required_skill_level"),
-                    "description": trip_doc.get("description"),
-                    "what_to_bring": what_to_bring_parsed,
-                    "date": trip_doc.get("date"),
-                    "time": trip_doc.get("time"),
-                    "rsvp_deadline": str(trip_doc.get("rsvp_deadline")) if trip_doc.get("rsvp_deadline") else None,
-                    "is_rsvp_closed": is_trip_rsvp_closed(trip_doc),
-                    "open_spots": trip_doc.get("open_spots", 0),
-                    "city": trip_doc.get("city"),
-                    "state": trip_doc.get("state"),
-                    "meeting_address": trip_doc.get("meeting_address") if can_view_address else None,
-                    "status": trip_doc.get("status", "upcoming"),
-                    "completed_at": trip_doc.get("completed_at"),
-                    "owner": owner_summary,
-                    "joined_members": joined_members,
-                    "total_member_already_join": len(joined_members),
-                    "is_owner": is_owner,
-                    "my_join_status": my_join_status,
-                    "created_at": trip_doc.get("created_at"),
-                    "updated_at": trip_doc.get("updated_at"),
-                })
+                        "id": trip_id,
+                        "trip_name": trip_doc.get("trip_name"),
+                        "trip_cover_photo": trip_doc.get("trip_cover_photo"),
+                        "water_type": trip_doc.get("water_type"),
+                        "fishing_from": trip_doc.get("fishing_from"),
+                        "boat_type": trip_doc.get("boat_type"),
+                        "required_skill_level": trip_doc.get("required_skill_level"),
+                        "description": trip_doc.get("description"),
+                        "what_to_bring": what_to_bring_parsed,
+                        "date": trip_doc.get("date"),
+                        "time": trip_doc.get("time"),
+                        "timezone": trip_doc.get("timezone", "UTC"),
+                        "start_datetime": start_iso_val,
+                        "rsvp_deadline": str(trip_doc.get("rsvp_deadline")) if trip_doc.get("rsvp_deadline") else None,
+                        "is_rsvp_closed": evaluate_trip_rsvp_status(trip_doc, now=now),
+                        "open_spots": trip_doc.get("open_spots", 0),
+                        "city": trip_doc.get("city"),
+                        "state": trip_doc.get("state"),
+                        "meeting_address": trip_doc.get("meeting_address") if can_view_address else None,
+                        "status": trip_doc.get("status", "upcoming"),
+                        "completed_at": trip_doc.get("completed_at"),
+                        "owner": owner_summary,
+                        "joined_members": joined_members,
+                        "total_member_already_join": len(joined_members),
+                        "is_owner": is_owner,
+                        "my_join_status": my_join_status,
+                        "created_at": trip_doc.get("created_at"),
+                        "updated_at": trip_doc.get("updated_at"),
+                    })
 
         has_more = (skip + len(items)) < total
         return {
@@ -467,7 +528,12 @@ class TripService:
             "has_more": has_more,
         }
 
-    async def get_trip_by_id(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, Any]:
+    async def get_trip_by_id(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        trip_id: str,
+    ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         trips_col = db["trips"]
 
@@ -502,6 +568,7 @@ class TripService:
         what_to_bring: Optional[Any] = None,
         date: Optional[str] = None,
         time: Optional[str] = None,
+        timezone: Optional[str] = None,
         rsvp_deadline: Optional[str] = None,
         open_spots: Optional[int] = None,
         city: Optional[str] = None,
@@ -533,8 +600,8 @@ class TripService:
                 detail="Only the owner of this trip can update it.",
             )
 
-        now = datetime.now(timezone.utc)
-        update_fields: Dict[str, Any] = {"updated_at": now}
+        now = datetime.now(timezone.utc if 'datetime_timezone' in globals() else datetime.now().astimezone().tzinfo or timezone.utc)
+        update_fields: Dict[str, Any] = {"updated_at": datetime.now(timezone.utc)}
 
         if trip_name:
             update_fields["trip_name"] = trip_name.strip()
@@ -550,10 +617,12 @@ class TripService:
             update_fields["description"] = description.strip()
         if what_to_bring is not None:
             update_fields["what_to_bring"] = parse_what_to_bring(what_to_bring)
+
+        effective_tz = timezone.strip() if timezone else trip.get("timezone", "UTC")
         effective_date = date.strip() if date else trip.get("date")
         effective_time = time.strip() if time else trip.get("time")
-        trip_start_dt = parse_trip_start_datetime({"date": effective_date, "time": effective_time})
-        if (date or time) and not trip_start_dt:
+        trip_start_dt, trip_start_iso = compute_trip_start_datetime(effective_date, effective_time, effective_tz)
+        if (date or time or timezone) and not trip_start_dt:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid trip date or time format. Please provide date as YYYY-MM-DD and time as HH:MM AM/PM.",
@@ -563,25 +632,30 @@ class TripService:
             update_fields["date"] = date.strip()
         if time:
             update_fields["time"] = time.strip()
+        if timezone:
+            update_fields["timezone"] = effective_tz
+        if trip_start_iso:
+            update_fields["start_datetime"] = trip_start_iso
+
         if rsvp_deadline is not None:
             clean_rsvp = rsvp_deadline.strip()
             if clean_rsvp:
-                parsed_rsvp = parse_datetime_flexible(clean_rsvp)
+                parsed_rsvp = parse_rsvp_deadline_with_tz(clean_rsvp, fallback_tz_input=effective_tz)
                 if not parsed_rsvp:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Invalid rsvp_deadline format. Please provide a valid ISO datetime (e.g., '2026-09-22T23:59:59Z').",
+                        detail="Invalid rsvp_deadline format. Please provide a valid ISO datetime (e.g., '2026-09-22T23:59:59Z' or '2026-09-22T23:59:59+06:00').",
                     )
                 if trip_start_dt and parsed_rsvp > trip_start_dt:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="RSVP deadline cannot be later than the trip start date and time.",
                     )
-                update_fields["rsvp_deadline"] = clean_rsvp
+                update_fields["rsvp_deadline"] = parsed_rsvp.strftime("%Y-%m-%dT%H:%M:%SZ")
             else:
                 update_fields["rsvp_deadline"] = None
-        elif (date or time) and trip.get("rsvp_deadline"):
-            parsed_rsvp = parse_datetime_flexible(trip.get("rsvp_deadline"))
+        elif (date or time or timezone) and trip.get("rsvp_deadline"):
+            parsed_rsvp = parse_rsvp_deadline_with_tz(trip.get("rsvp_deadline"), fallback_tz_input=effective_tz)
             if parsed_rsvp and trip_start_dt and parsed_rsvp > trip_start_dt:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -788,8 +862,7 @@ class TripService:
             )
 
         now = datetime.now(timezone.utc)
-        effective_deadline = get_effective_rsvp_deadline(trip)
-        if effective_deadline and now >= effective_deadline:
+        if evaluate_trip_rsvp_status(trip, now=now):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="The RSVP deadline for this trip has passed. You can no longer request to join.",
@@ -1242,7 +1315,11 @@ class TripService:
 
     # --- Status, Timer, Completion & Review Operations ---
 
-    async def get_trip_status_details(self, db: AsyncIOMotorDatabase, trip_id: str) -> Dict[str, Any]:
+    async def get_trip_status_details(
+        self,
+        db: AsyncIOMotorDatabase,
+        trip_id: str,
+    ) -> Dict[str, Any]:
         """
         Calculates trip status and countdown timer until start date/time.
         """
@@ -1265,6 +1342,7 @@ class TripService:
 
         trip_status = trip.get("status", "upcoming")
         completed_at = trip.get("completed_at")
+        now = datetime.now(timezone.utc)
 
         if trip_status == "completed":
             return {
@@ -1273,6 +1351,7 @@ class TripService:
                 "is_completed": True,
                 "is_rsvp_closed": True,
                 "start_datetime": None,
+                "timezone": trip.get("timezone", "UTC"),
                 "remaining_seconds": 0,
                 "formatted_time_remaining": "Completed",
                 "completed_at": completed_at,
@@ -1284,14 +1363,13 @@ class TripService:
                 "is_completed": False,
                 "is_rsvp_closed": True,
                 "start_datetime": None,
+                "timezone": trip.get("timezone", "UTC"),
                 "remaining_seconds": 0,
                 "formatted_time_remaining": "Cancelled",
                 "completed_at": None,
             }
 
         start_dt = parse_trip_start_datetime(trip)
-        now = datetime.now(timezone.utc)
-
         if start_dt and now >= (start_dt + timedelta(hours=TRIP_AUTO_COMPLETE_HOURS)):
             # Trip has auto-completed (10 hours after start time)
             await trips_col.update_one(
@@ -1303,7 +1381,8 @@ class TripService:
                 "status": "completed",
                 "is_completed": True,
                 "is_rsvp_closed": True,
-                "start_datetime": start_dt.isoformat(),
+                "start_datetime": start_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "timezone": trip.get("timezone", "UTC"),
                 "remaining_seconds": 0,
                 "formatted_time_remaining": "Completed",
                 "completed_at": now,
@@ -1331,8 +1410,9 @@ class TripService:
             "trip_id": trip_id,
             "status": "upcoming",
             "is_completed": False,
-            "is_rsvp_closed": is_trip_rsvp_closed(trip, now=now),
-            "start_datetime": start_dt.isoformat() if start_dt else None,
+            "is_rsvp_closed": evaluate_trip_rsvp_status(trip, now=now),
+            "start_datetime": start_dt.strftime("%Y-%m-%dT%H:%M:%SZ") if start_dt else None,
+            "timezone": trip.get("timezone", "UTC"),
             "remaining_seconds": remaining_seconds,
             "formatted_time_remaining": formatted_timer,
             "completed_at": None,

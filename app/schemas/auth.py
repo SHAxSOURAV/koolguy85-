@@ -178,6 +178,7 @@ class UserResponse(BaseModel):
     is_onboarding_complete: bool = False
     is_blocked: bool = False
     onesignal_id: Optional[str] = None
+    timezone: Optional[str] = "UTC"
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

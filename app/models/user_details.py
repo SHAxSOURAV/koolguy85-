@@ -21,6 +21,7 @@ class UserDetailsModel(BaseModel):
     experience_label: ExperienceLabel
     favorite_fishing: Optional[List[str]] = Field(default_factory=list)
     phone_number: Optional[str] = Field(default=None, description="Contact Phone / WhatsApp number")
+    timezone: Optional[str] = Field(default="UTC", description="User local timezone")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

@@ -1,4 +1,5 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from app.core.dependencies import get_request_timezone
 from app.api.v1.endpoints import (
     admin_cms,
     admin_dashboard,
@@ -34,7 +35,7 @@ def get_api_router(server_mode: str = "all") -> APIRouter:
     - 'all': Exposes all endpoints (port 7776).
     """
     mode = (server_mode or "all").strip().lower()
-    api_router = APIRouter()
+    api_router = APIRouter(dependencies=[Depends(get_request_timezone)])
 
     if mode == "user":
         api_router.include_router(auth.user_router)

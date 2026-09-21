@@ -3,11 +3,13 @@ from contextlib import asynccontextmanager
 import os
 from typing import Optional
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+
+from app.core.dependencies import get_request_timezone
 
 from app.api.v1.router import get_api_router
 from app.core.config import settings
@@ -81,14 +83,15 @@ def create_app(mode: Optional[str] = None) -> FastAPI:
     # Include mode-specific API router under /api/v1 prefix
     fastapi_app.include_router(get_api_router(server_mode), prefix=settings.API_V1_STR)
 
-    @fastapi_app.get("/", tags=["Health Check"])
-    async def root():
+    @fastapi_app.get("/", tags=["Health Check"], dependencies=[Depends(get_request_timezone)])
+    async def root(request: Request):
         return {
             "status": "healthy",
             "message": f"Reel Circle api is running [{server_mode} mode]",
             "mode": server_mode,
             "docs": "/docs",
             "database": settings.MONGO_DB_NAME,
+            "client_timezone": getattr(request.state, "timezone", "UTC"),
         }
 
     return fastapi_app

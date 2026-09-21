@@ -50,7 +50,8 @@ async def create_trip(
     what_to_bring: Optional[List[str]] = Form(None, description="List of items to bring (or comma-separated string e.g. 'Rods, Sunblock, Tackle')"),
     date: str = Form(..., description="Trip date (e.g. 2026-08-20)"),
     time: str = Form(..., description="Start time (e.g. 06:30 AM)"),
-    rsvp_deadline: Optional[str] = Form(None, description="Optional RSVP deadline to join request"),
+    timezone: Optional[str] = Form("UTC", description="Trip local timezone (e.g. 'Asia/Dhaka', 'America/New_York', or UTC offset '+06:00'). Defaults to 'UTC'"),
+    rsvp_deadline: Optional[str] = Form(None, description="Optional RSVP deadline to join request (e.g. '2026-09-21T14:45:59Z' or '2026-09-21 14:45:59')"),
     open_spots: int = Form(..., ge=1, description="Number of available participant spots"),
     city: str = Form(..., description="City where the trip/meeting is located"),
     state: str = Form(..., description="State where the trip/meeting is located"),
@@ -71,6 +72,7 @@ async def create_trip(
         what_to_bring=what_to_bring,
         date=date,
         time=time,
+        timezone=timezone,
         rsvp_deadline=rsvp_deadline,
         open_spots=open_spots,
         city=city,
@@ -126,7 +128,11 @@ async def get_trip_by_id(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await trip_service.get_trip_by_id(db=db, user=current_user, trip_id=trip_id)
+    result = await trip_service.get_trip_by_id(
+        db=db,
+        user=current_user,
+        trip_id=trip_id,
+    )
     return TripResponse(**result)
 
 
@@ -149,6 +155,7 @@ async def update_trip(
     what_to_bring: Optional[List[str]] = Form(None, description="Optional updated list of items to bring"),
     date: Optional[str] = Form(None, description="Optional updated date"),
     time: Optional[str] = Form(None, description="Optional updated time"),
+    timezone: Optional[str] = Form(None, description="Optional updated trip local timezone (e.g. 'Asia/Dhaka' or '+06:00')"),
     rsvp_deadline: Optional[str] = Form(None, description="Optional updated RSVP deadline"),
     open_spots: Optional[int] = Form(None, ge=1, description="Optional updated open spots count"),
     city: Optional[str] = Form(None, description="Optional updated city"),
@@ -171,6 +178,7 @@ async def update_trip(
         what_to_bring=what_to_bring,
         date=date,
         time=time,
+        timezone=timezone,
         rsvp_deadline=rsvp_deadline,
         open_spots=open_spots,
         city=city,
@@ -345,7 +353,10 @@ async def get_trip_status_details(
     trip_id: str,
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await trip_service.get_trip_status_details(db=db, trip_id=trip_id)
+    result = await trip_service.get_trip_status_details(
+        db=db,
+        trip_id=trip_id,
+    )
     return TripStatusDetailResponse(**result)
 
 

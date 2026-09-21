@@ -1,0 +1,214 @@
+"""Tests for Trips endpoints (User API) — CRUD, join requests, RSVP, reviews."""
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+from datetime import datetime, timezone as tz
+from bson import ObjectId
+
+from tests.conftest import FAKE_USER_ID, NOW, make_mock_cursor
+
+FAKE_TRIP_ID = str(ObjectId())
+
+
+def make_trip_doc(owner_id: str = FAKE_USER_ID, trip_id: str = FAKE_TRIP_ID) -> dict:
+    return {
+        "_id": ObjectId(trip_id),
+        "owner_id": str(owner_id),
+        "trip_name": "Test Fishing Trip",
+        "trip_cover_photo": "https://s3.example.com/cover.jpg",
+        "water_type": "fresh",
+        "fishing_from": "land",
+        "boat_type": None,
+        "required_skill_level": "beginner",
+        "description": "A test trip",
+        "what_to_bring": ["Rod", "Bait"],
+        "date": "2027-01-15",
+        "time": "08:30 AM",
+        "timezone": "UTC",
+        "start_datetime": "2027-01-15T08:30:00Z",
+        "rsvp_deadline": "2027-01-14T23:59:59Z",
+        "open_spots": 5,
+        "city": "Miami",
+        "state": "Florida",
+        "meeting_address": "123 Dock Way",
+        "status": "upcoming",
+        "is_completed": False,
+        "is_cancelled": False,
+        "is_deleted": False,
+        "completed_at": None,
+        "join_requests": [],
+        "reviews": [],
+        "created_at": NOW,
+        "updated_at": NOW,
+    }
+
+
+class TestTripsFeed:
+    async def test_get_trips_browse(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "browse"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "items" in data
+
+    async def test_get_trips_my_trips(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "my_trips"}, headers=user_auth_header)
+        assert resp.status_code == 200
+
+    async def test_get_trips_buddies(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_buddies"].find_one = AsyncMock(return_value={"user_id": FAKE_USER_ID, "buddies": []})
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "buddies"}, headers=user_auth_header)
+        assert resp.status_code == 200
+
+    async def test_get_trips_unauthenticated(self, client):
+        resp = await client.get("/api/v1/trips")
+        assert resp.status_code in (401, 403)
+
+    async def test_get_trips_with_search(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_details"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "browse", "search": "bass"}, headers=user_auth_header)
+        assert resp.status_code == 200
+
+    async def test_get_trips_pagination(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "browse", "page": 2, "size": 5}, headers=user_auth_header)
+        assert resp.status_code == 200
+
+    async def test_get_trips_with_timezone(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "browse", "timezone": "Asia/Dhaka"}, headers=user_auth_header)
+        assert resp.status_code == 200
+
+
+class TestGetTripById:
+    async def test_get_trip_success(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc()
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert resp.json()["trip_name"] == "Test Fishing Trip"
+
+    async def test_get_trip_not_found(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=None)
+        resp = await client.get(f"/api/v1/trips/{str(ObjectId())}", headers=user_auth_header)
+        assert resp.status_code == 404
+
+    async def test_get_trip_unauthenticated(self, client):
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}")
+        assert resp.status_code in (401, 403)
+
+
+class TestDeleteTrip:
+    async def test_delete_trip_owner(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc(owner_id=FAKE_USER_ID)
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        resp = await client.delete(f"/api/v1/trips/{FAKE_TRIP_ID}", headers=user_auth_header)
+        assert resp.status_code == 200
+
+    async def test_delete_trip_not_owner(self, client, mock_db_with_user, user_auth_header):
+        other_user = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=other_user)
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.delete(f"/api/v1/trips/{FAKE_TRIP_ID}", headers=user_auth_header)
+        assert resp.status_code == 403
+
+
+class TestJoinRequests:
+    async def test_join_request_success(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=other_owner)
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        resp = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests", headers=user_auth_header)
+        assert resp.status_code == 200
+
+    async def test_join_request_own_trip(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc(owner_id=FAKE_USER_ID)
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests", headers=user_auth_header)
+        assert resp.status_code == 400
+
+    async def test_join_request_rsvp_closed(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=other_owner)
+        trip_doc["rsvp_deadline"] = "2020-01-01T00:00:00Z"
+        trip_doc["start_datetime"] = "2020-01-01T08:00:00Z"
+        trip_doc["date"] = "2020-01-01"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests", headers=user_auth_header)
+        assert resp.status_code == 400
+
+    async def test_join_request_no_spots(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=other_owner)
+        trip_doc["open_spots"] = 0
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests", headers=user_auth_header)
+        assert resp.status_code == 400
+
+
+class TestTripStatus:
+    async def test_trip_status_success(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc()
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}/show-status", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["status"] == "upcoming"
+
+    async def test_trip_status_not_found(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=None)
+        resp = await client.get(f"/api/v1/trips/{str(ObjectId())}/show-status", headers=user_auth_header)
+        assert resp.status_code == 404
+
+
+class TestCancelLeaveTrip:
+    async def test_cancel_join_request(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=other_owner)
+        trip_doc["join_requests"] = [{"user_id": FAKE_USER_ID, "status": "pending", "requested_at": NOW}]
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        resp = await client.delete(f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests/me", headers=user_auth_header)
+        assert resp.status_code == 200
+
+    async def test_cancel_no_request_exists(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=other_owner)
+        trip_doc["join_requests"] = []
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.delete(f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests/me", headers=user_auth_header)
+        assert resp.status_code in (400, 404)
+
+
+class TestTripMembers:
+    async def test_get_members_owner(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc(owner_id=FAKE_USER_ID)
+        trip_doc["join_requests"] = [
+            {"user_id": str(ObjectId()), "status": "accepted", "requested_at": NOW, "responded_at": NOW}
+        ]
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}/members", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "items" in resp.json()
+
+
+class TestTripReviews:
+    async def test_get_reviews_empty(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc()
+        trip_doc["reviews"] = []
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}/reviews", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "items" in data
+        assert data["total"] == 0

@@ -65,6 +65,8 @@ class TripResponse(BaseModel):
     what_to_bring: List[str] = Field(default_factory=list, description="List of equipment/items participants should bring")
     date: str = Field(..., description="Date of trip")
     time: str = Field(..., description="Start time of trip")
+    start_datetime: Optional[str] = Field(None, description="Exact UTC ISO-8601 start timestamp")
+    timezone: Optional[str] = Field("UTC", description="Trip timezone name or offset (e.g. Asia/Dhaka or +06:00)")
     rsvp_deadline: Optional[str] = Field(None, description="Deadline to join request")
     is_rsvp_closed: bool = Field(False, description="Whether the RSVP deadline to request to join has passed")
     open_spots: int = Field(..., description="Available remaining spots count")
@@ -96,6 +98,8 @@ class TripResponse(BaseModel):
                 "what_to_bring": ["Fishing rod", "Tackle box", "Life vest", "Sunblock"],
                 "date": "2026-08-20",
                 "time": "06:30 AM",
+                "start_datetime": "2026-08-20T10:30:00Z",
+                "timezone": "America/New_York",
                 "rsvp_deadline": "2026-08-18T23:59:59Z",
                 "is_rsvp_closed": False,
                 "open_spots": 3,
@@ -128,6 +132,7 @@ class TripStatusDetailResponse(BaseModel):
     is_completed: bool = Field(False, description="Whether trip has been marked completed")
     is_rsvp_closed: bool = Field(False, description="Whether the RSVP deadline to request to join has passed")
     start_datetime: Optional[str] = Field(None, description="Parsed ISO start datetime if available")
+    timezone: Optional[str] = Field("UTC", description="Trip timezone name or offset")
     remaining_seconds: int = Field(0, description="Countdown remaining seconds until trip start date/time (0 if past or completed)")
     formatted_time_remaining: Optional[str] = Field(None, description="Human readable remaining time countdown string")
     completed_at: Optional[datetime] = Field(None, description="Completion timestamp if completed")

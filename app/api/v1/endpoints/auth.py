@@ -38,18 +38,20 @@ security_optional = HTTPBearer(auto_error=False)
 # --- Dependencies ---
 
 async def get_optional_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_optional),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> Optional[dict]:
     if not credentials:
         return None
     try:
-        return await get_current_user(credentials=credentials, db=db)
+        return await get_current_user(request=request, credentials=credentials, db=db)
     except Exception:
         return None
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> dict:
@@ -124,7 +126,7 @@ async def get_current_user(
                 detail=msg,
                 headers={"WWW-Authenticate": "Bearer"},
             )
-
+    user["timezone"] = getattr(request.state, "timezone", "UTC") if hasattr(request, "state") else "UTC"
     return user
 
 
