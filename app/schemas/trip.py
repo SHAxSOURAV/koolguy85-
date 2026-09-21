@@ -66,6 +66,7 @@ class TripResponse(BaseModel):
     date: str = Field(..., description="Date of trip")
     time: str = Field(..., description="Start time of trip")
     rsvp_deadline: Optional[str] = Field(None, description="Deadline to join request")
+    is_rsvp_closed: bool = Field(False, description="Whether the RSVP deadline to request to join has passed")
     open_spots: int = Field(..., description="Available remaining spots count")
     city: Optional[str] = Field(None, description="City location of the trip")
     state: Optional[str] = Field(None, description="State location of the trip")
@@ -96,6 +97,7 @@ class TripResponse(BaseModel):
                 "date": "2026-08-20",
                 "time": "06:30 AM",
                 "rsvp_deadline": "2026-08-18T23:59:59Z",
+                "is_rsvp_closed": False,
                 "open_spots": 3,
                 "city": "Key Largo",
                 "state": "FL",
@@ -124,6 +126,7 @@ class TripStatusDetailResponse(BaseModel):
     trip_id: str = Field(..., description="Trip ID")
     status: str = Field(..., description="Status: upcoming, completed, cancelled")
     is_completed: bool = Field(False, description="Whether trip has been marked completed")
+    is_rsvp_closed: bool = Field(False, description="Whether the RSVP deadline to request to join has passed")
     start_datetime: Optional[str] = Field(None, description="Parsed ISO start datetime if available")
     remaining_seconds: int = Field(0, description="Countdown remaining seconds until trip start date/time (0 if past or completed)")
     formatted_time_remaining: Optional[str] = Field(None, description="Human readable remaining time countdown string")
@@ -135,6 +138,7 @@ class TripStatusDetailResponse(BaseModel):
                 "trip_id": "64f8a9e102f4a56c7d8e9f55",
                 "status": "upcoming",
                 "is_completed": False,
+                "is_rsvp_closed": False,
                 "start_datetime": "2026-08-20T06:30:00Z",
                 "remaining_seconds": 1285200,
                 "formatted_time_remaining": "14 days, 20 hours, 30 mins",

@@ -39,6 +39,84 @@ def parse_trip_start_datetime(trip: dict) -> Optional[datetime]:
     return None
 
 
+def parse_datetime_flexible(val: Any) -> Optional[datetime]:
+    """
+    Safely parses an ISO datetime string, date string, or datetime object into a UTC-aware datetime.
+    """
+    if not val:
+        return None
+    if isinstance(val, datetime):
+        if val.tzinfo is None:
+            return val.replace(tzinfo=timezone.utc)
+        return val.astimezone(timezone.utc)
+    if not isinstance(val, str):
+        val = str(val)
+    val_str = val.strip()
+    if not val_str:
+        return None
+
+    # Handle standard ISO-8601 strings (e.g. 2026-09-22T23:59:59Z or with offset)
+    iso_clean = val_str.replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(iso_clean)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        else:
+            dt = dt.astimezone(timezone.utc)
+        return dt
+    except Exception:
+        pass
+
+    # Try common formats
+    formats = (
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %I:%M %p",
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%d",
+    )
+    for fmt in formats:
+        try:
+            return datetime.strptime(val_str, fmt).replace(tzinfo=timezone.utc)
+        except Exception:
+            pass
+
+    return None
+
+
+def get_effective_rsvp_deadline(trip: dict) -> Optional[datetime]:
+    """
+    Determines the effective deadline to join a trip in UTC.
+    If 'rsvp_deadline' is specified, parses and returns it.
+    Otherwise, defaults to the trip's scheduled start datetime.
+    """
+    rsvp_str = trip.get("rsvp_deadline")
+    if rsvp_str:
+        parsed_rsvp = parse_datetime_flexible(rsvp_str)
+        if parsed_rsvp:
+            return parsed_rsvp
+
+    return parse_trip_start_datetime(trip)
+
+
+def is_trip_rsvp_closed(trip: dict, now: Optional[datetime] = None) -> bool:
+    """
+    Returns True if the trip's RSVP deadline has expired or trip is completed/cancelled:
+    1. The trip status is 'completed' or 'cancelled'
+    2. Current time is at or past the effective RSVP deadline
+    """
+    trip_status = (trip.get("status") or "upcoming").lower()
+    if trip_status in ("completed", "cancelled"):
+        return True
+
+    now_utc = now or datetime.now(timezone.utc)
+    deadline = get_effective_rsvp_deadline(trip)
+    if deadline and now_utc >= deadline:
+        return True
+
+    return False
+
+
 class TripLifecycleService:
     """
     Manages automated trip lifecycle transitions and timed push notifications:
