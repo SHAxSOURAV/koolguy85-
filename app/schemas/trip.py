@@ -10,6 +10,8 @@ class TripOwnerSummary(BaseModel):
     owner_username: Optional[str] = Field(None, description="Trip creator username (@username)")
     owner_profile_picture: Optional[str] = Field(None, description="Trip creator profile picture S3 URL")
     owner_is_verified: bool = Field(False, description="Whether creator is identity verified")
+    host_rating: float = Field(default=0.0, description="Host rating received across hosted trips")
+    buddy_rating: float = Field(default=0.0, description="Buddy rating received as participant")
 
 
 class TripMemberSummary(BaseModel):
@@ -20,7 +22,10 @@ class TripMemberSummary(BaseModel):
     profile_picture: Optional[str] = Field(None, description="Joined user profile picture URL")
     city: Optional[str] = Field(None, description="User city")
     state: Optional[str] = Field(None, description="User state")
+    host_rating: float = Field(default=0.0, description="Host rating received across hosted trips")
+    buddy_rating: float = Field(default=0.0, description="Buddy rating received as participant")
     joined_at: Optional[datetime] = Field(None, description="Timestamp when request was accepted")
+
 
 
 class TripJoinRequestResponse(BaseModel):
@@ -223,3 +228,16 @@ class TripListResponse(BaseModel):
             }
         }
     )
+
+
+class TripDeleteRequest(BaseModel):
+    reason: Optional[str] = Field(None, max_length=500, description="Optional cancellation reason explaining why the owner is deleting the trip")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "reason": "Adverse weather conditions and stormy waters."
+            }
+        }
+    )
+

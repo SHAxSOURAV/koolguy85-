@@ -129,9 +129,24 @@ class ReviewService:
             reviewee_id = target_buddy_id
             review_type = ReviewType.BUDDY
         else:
-            # Buddy reviewing the Host
-            reviewee_id = owner_id
-            review_type = ReviewType.HOST
+            # Buddy reviewing the Host or a fellow Buddy
+            target_user_id = (payload.reviewee_user_id or "").strip()
+            if not target_user_id or target_user_id == owner_id:
+                reviewee_id = owner_id
+                review_type = ReviewType.HOST
+            else:
+                if target_user_id == current_user_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="You cannot review yourself.",
+                    )
+                if target_user_id not in accepted_buddy_ids:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="The specified user was not a confirmed participant in this trip.",
+                    )
+                reviewee_id = target_user_id
+                review_type = ReviewType.BUDDY
 
         now = datetime.now(timezone.utc)
         rating_val = max(1.0, min(5.0, round(float(payload.rating), 1)))
@@ -173,6 +188,25 @@ class ReviewService:
 
         reviewer_summary = await self._format_user_summary(db, current_user_id)
         reviewee_summary = await self._format_user_summary(db, reviewee_id)
+
+        # Send in-app & push notification to reviewee
+        try:
+            from app.services.notification_service import notification_service
+            trip_title = trip.get("trip_name", "Fishing Trip")
+            rev_name = reviewer_summary.get("full_name") or reviewer_summary.get("username") or "An angler"
+            await notification_service.create_and_send_notification(
+                db=db,
+                recipient_user_id=reviewee_id,
+                notification_type="SYSTEM",
+                title="New Review Received!",
+                message=f"{rev_name} gave you a {rating_val}-star review for trip '{trip_title}'.",
+                target_id=trip_id,
+                sender_id=current_user_id,
+                sender_name=rev_name,
+                sender_avatar=reviewer_summary.get("profile_picture"),
+            )
+        except Exception:
+            pass
 
         return {
             "review_id": review_id,

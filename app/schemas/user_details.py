@@ -82,6 +82,10 @@ class UserDetailsResponse(BaseModel):
     followers_count: int = Field(default=0, ge=0, description="Total followers count of this user")
     total_reactions_count: int = Field(default=0, ge=0, description="Total reactions/likes count across user's community posts")
     total_reaction_count: Optional[int] = Field(default=0, ge=0, description="Alias for total_reactions_count")
+    host_rating: float = Field(default=0.0, ge=0.0, le=5.0, description="Average review rating received as a Trip Host")
+    host_reviews_count: int = Field(default=0, ge=0, description="Total reviews received as a Trip Host")
+    buddy_rating: float = Field(default=0.0, ge=0.0, le=5.0, description="Average review rating received as a Fishing Buddy/Participant")
+    buddy_reviews_count: int = Field(default=0, ge=0, description="Total reviews received as a Fishing Buddy/Participant")
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -100,6 +104,10 @@ class UserDetailsResponse(BaseModel):
                 "followers_count": 150,
                 "total_reactions_count": 340,
                 "total_reaction_count": 340,
+                "host_rating": 4.9,
+                "host_reviews_count": 12,
+                "buddy_rating": 5.0,
+                "buddy_reviews_count": 4,
                 "created_at": "2026-08-01T10:00:00Z",
                 "updated_at": "2026-08-01T10:00:00Z"
             }

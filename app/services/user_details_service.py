@@ -227,9 +227,10 @@ class UserDetailsService:
 
         return format_details_doc(details_doc)
 
-    async def _get_user_stats(self, db: AsyncIOMotorDatabase, user_id_str: str) -> Dict[str, int]:
+    async def _get_user_stats(self, db: AsyncIOMotorDatabase, user_id_str: str) -> Dict[str, Any]:
         follows_col = db["user_follows"]
         posts_col = db["posts"]
+        reviews_col = db["trip_reviews"]
 
         followers_count = max(0, await follows_col.count_documents({"following_id": user_id_str}))
 
@@ -240,10 +241,31 @@ class UserDetailsService:
         agg_result = await posts_col.aggregate(pipeline).to_list(length=1)
         total_reactions = max(0, int(agg_result[0]["total_likes"])) if agg_result and "total_likes" in agg_result[0] else 0
 
+        # Calculate Two-Way Review Stats (Host vs Buddy)
+        host_rev_pipeline = [
+            {"$match": {"reviewee_user_id": user_id_str, "review_type": "host"}},
+            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        ]
+        host_agg = await reviews_col.aggregate(host_rev_pipeline).to_list(length=1)
+        host_reviews_count = host_agg[0]["total"] if host_agg else 0
+        host_rating = round(host_agg[0]["avg_rating"], 1) if host_agg else 0.0
+
+        buddy_rev_pipeline = [
+            {"$match": {"reviewee_user_id": user_id_str, "review_type": "buddy"}},
+            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        ]
+        buddy_agg = await reviews_col.aggregate(buddy_rev_pipeline).to_list(length=1)
+        buddy_reviews_count = buddy_agg[0]["total"] if buddy_agg else 0
+        buddy_rating = round(buddy_agg[0]["avg_rating"], 1) if buddy_agg else 0.0
+
         return {
             "followers_count": followers_count,
             "total_reactions_count": total_reactions,
             "total_reaction_count": total_reactions,
+            "host_rating": host_rating,
+            "host_reviews_count": host_reviews_count,
+            "buddy_rating": buddy_rating,
+            "buddy_reviews_count": buddy_reviews_count,
         }
 
     async def get_user_details(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, Any]:

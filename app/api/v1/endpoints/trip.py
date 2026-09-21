@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, Query, Request, UploadFile, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.config import settings
@@ -9,6 +9,7 @@ from app.api.v1.endpoints.auth import get_current_user
 from app.models.trip import FishingFrom, JoinRequestStatus, SkillLevel, WaterType
 from app.schemas.auth import MessageResponse
 from app.schemas.trip import (
+    TripDeleteRequest,
     TripJoinRequestListResponse,
     TripJoinStatusUpdateRequest,
     TripListResponse,
@@ -184,16 +185,22 @@ async def update_trip(
     "/{trip_id}",
     response_model=MessageResponse,
     summary="Delete Trip (Owner Only)",
-    description="Delete a fishing trip. Only allowed for the trip owner. Sends push notifications with deep link payload to all confirmed participants.",
+    description=(
+        "Delete a fishing trip. Only allowed for the trip owner. "
+        "Accepts an optional cancellation reason in the request body. "
+        "Sends in-app, OneSignal push notifications, and a styled HTML cancellation email to all confirmed participants."
+    ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def delete_trip(
     request: Request,
     trip_id: str,
+    body: Optional[TripDeleteRequest] = Body(None),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await trip_service.delete_trip(db=db, user=current_user, trip_id=trip_id)
+    reason = body.reason if body else None
+    result = await trip_service.delete_trip(db=db, user=current_user, trip_id=trip_id, reason=reason)
     return MessageResponse(message=result["message"])
 
 

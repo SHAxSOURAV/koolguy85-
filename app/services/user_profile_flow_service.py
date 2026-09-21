@@ -37,8 +37,27 @@ class UserProfileFlowService:
         ]
         agg_task = posts_col.aggregate(pipeline).to_list(length=1)
 
-        followers_count, total_post_count, agg_result = await asyncio.gather(followers_task, total_post_task, agg_task)
+        reviews_col = db["trip_reviews"]
+        host_rev_pipeline = [
+            {"$match": {"reviewee_user_id": user_id_str, "review_type": "host"}},
+            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        ]
+        buddy_rev_pipeline = [
+            {"$match": {"reviewee_user_id": user_id_str, "review_type": "buddy"}},
+            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        ]
+        host_task = reviews_col.aggregate(host_rev_pipeline).to_list(length=1)
+        buddy_task = reviews_col.aggregate(buddy_rev_pipeline).to_list(length=1)
+
+        followers_count, total_post_count, agg_result, host_res, buddy_res = await asyncio.gather(
+            followers_task, total_post_task, agg_task, host_task, buddy_task
+        )
         total_reaction_count = agg_result[0]["total_likes"] if agg_result and "total_likes" in agg_result[0] else 0
+
+        host_reviews_count = host_res[0]["total"] if host_res else 0
+        host_rating = round(host_res[0]["avg_rating"], 1) if host_res else 0.0
+        buddy_reviews_count = buddy_res[0]["total"] if buddy_res else 0
+        buddy_rating = round(buddy_res[0]["avg_rating"], 1) if buddy_res else 0.0
 
         return {
             "username": username,
@@ -47,6 +66,10 @@ class UserProfileFlowService:
             "followers_count": followers_count,
             "total_post_count": total_post_count,
             "total_reaction_count": max(0, total_reaction_count),
+            "host_rating": host_rating,
+            "host_reviews_count": host_reviews_count,
+            "buddy_rating": buddy_rating,
+            "buddy_reviews_count": buddy_reviews_count,
         }
 
     async def get_user_posts(

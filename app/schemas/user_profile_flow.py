@@ -11,6 +11,10 @@ class UserProfileViewCountResponse(BaseModel):
     followers_count: int = 0
     total_post_count: int = 0
     total_reaction_count: int = 0
+    host_rating: float = Field(default=0.0, ge=0.0, le=5.0, description="Average review rating received as a Trip Host")
+    host_reviews_count: int = Field(default=0, ge=0, description="Total reviews received as a Trip Host")
+    buddy_rating: float = Field(default=0.0, ge=0.0, le=5.0, description="Average review rating received as a Fishing Buddy/Participant")
+    buddy_reviews_count: int = Field(default=0, ge=0, description="Total reviews received as a Fishing Buddy/Participant")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -20,7 +24,11 @@ class UserProfileViewCountResponse(BaseModel):
                 "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user.png",
                 "followers_count": 150,
                 "total_post_count": 12,
-                "total_reaction_count": 340
+                "total_reaction_count": 340,
+                "host_rating": 4.9,
+                "host_reviews_count": 12,
+                "buddy_rating": 5.0,
+                "buddy_reviews_count": 4,
             }
         }
     )

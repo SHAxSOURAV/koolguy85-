@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 import os
 from typing import Optional
@@ -13,6 +14,7 @@ from app.core.config import settings
 from app.core.database import close_mongo_connection, connect_to_mongo
 from app.core.rate_limiter import limiter
 from app.db.init_db import init_db
+from app.services.trip_lifecycle_service import run_trip_lifecycle_worker
 
 
 @asynccontextmanager
@@ -20,8 +22,21 @@ async def lifespan(app: FastAPI):
     # Connect to MongoDB & Seed/Update default admin on startup
     await connect_to_mongo()
     await init_db()
+
+    # Start automated trip lifecycle background worker (10h auto-completion & 16h review notifications)
+    worker_task = asyncio.create_task(run_trip_lifecycle_worker())
+
     yield
+
+    # Clean shutdown of background worker
+    worker_task.cancel()
+    try:
+        await worker_task
+    except asyncio.CancelledError:
+        pass
+
     await close_mongo_connection()
+
 
 
 def create_app(mode: Optional[str] = None) -> FastAPI:

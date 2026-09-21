@@ -2,7 +2,7 @@ import asyncio
 import json
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
 from fastapi import HTTPException, UploadFile, status
@@ -11,6 +11,10 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.models.trip import FishingFrom, JoinRequestStatus, SkillLevel, TripJoinRequestModel, TripModel, TripReviewModel, WaterType
 from app.services.s3_service import s3_service
 from app.services.notification_service import notification_service
+from app.services.email_service import email_service
+from app.services.trip_lifecycle_service import TRIP_AUTO_COMPLETE_HOURS, parse_trip_start_datetime
+
+
 
 
 def parse_what_to_bring(what_to_bring_input: Optional[Any]) -> List[str]:
@@ -125,6 +129,15 @@ class TripService:
 
         what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
 
+        trip_status = trip_doc.get("status", "upcoming")
+        completed_at = trip_doc.get("completed_at")
+        if trip_status == "upcoming":
+            start_dt = parse_trip_start_datetime(trip_doc)
+            if start_dt and datetime.now(timezone.utc) >= (start_dt + timedelta(hours=TRIP_AUTO_COMPLETE_HOURS)):
+                trip_status = "completed"
+                if not completed_at:
+                    completed_at = datetime.now(timezone.utc)
+
         return {
             "id": trip_id,
             "trip_name": trip_doc.get("trip_name"),
@@ -142,8 +155,8 @@ class TripService:
             "city": trip_doc.get("city"),
             "state": trip_doc.get("state"),
             "meeting_address": trip_doc.get("meeting_address") if can_view_address else None,
-            "status": trip_doc.get("status", "upcoming"),
-            "completed_at": trip_doc.get("completed_at"),
+            "status": trip_status,
+            "completed_at": completed_at,
             "owner": owner_summary,
             "joined_members": joined_members,
             "total_member_already_join": len(joined_members),
@@ -534,13 +547,21 @@ class TripService:
 
         return await self._format_trip_response(db, trip, current_user_id=user_id_str)
 
-    async def delete_trip(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, str]:
+    async def delete_trip(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        trip_id: str,
+        reason: Optional[str] = None,
+    ) -> Dict[str, str]:
         """
         Deletes a trip. Owner only.
-        Sends a push notification with deep-link supported data to all confirmed participants.
+        Sends an in-app & push notification and responsive HTML email to all confirmed participants.
         """
         user_id_str = str(user["_id"])
         trips_col = db["trips"]
+        users_col = db["users"]
+        user_details_col = db["user_details"]
 
         try:
             obj_id = ObjectId(trip_id)
@@ -563,26 +584,72 @@ class TripService:
                 detail="Only the owner of this trip can delete it.",
             )
 
-        # Notify all confirmed participants before deleting
-        join_requests = trip.get("join_requests", [])
-        confirmed_user_ids = [
-            str(r.get("user_id")) for r in join_requests if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED)
-        ]
+        # Retrieve owner details for email and notifications
+        owner_details = await user_details_col.find_one({"user_id": user_id_str})
+        owner_name = (
+            (owner_details.get("full_name") or owner_details.get("username"))
+            if owner_details
+            else user.get("username") or user.get("email") or "Trip Host"
+        )
 
         trip_title = trip.get("trip_name", "Fishing Trip")
-        for participant_id in confirmed_user_ids:
+        trip_date = str(trip.get("date") or "N/A")
+        trip_time = str(trip.get("time") or "N/A")
+        location = trip.get("meeting_address") or f"{trip.get('city') or ''}, {trip.get('state') or ''}".strip(", ") or "N/A"
+
+        # Prepare notification text
+        clean_reason = reason.strip() if (reason and reason.strip()) else None
+        if clean_reason:
+            notif_message = f"The fishing trip '{trip_title}' has been cancelled by the host. Reason: {clean_reason}"
+        else:
+            notif_message = f"The fishing trip '{trip_title}' has been cancelled by the host."
+
+        # Notify all confirmed participants before deleting
+        join_requests = trip.get("join_requests", [])
+        confirmed_requests = [
+            r for r in join_requests
+            if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted")
+        ]
+
+        for req in confirmed_requests:
+            participant_id = str(req.get("user_id"))
             try:
+                # 1. In-App & OneSignal Push Notification
                 await notification_service.create_and_send_notification(
                     db=db,
                     recipient_user_id=participant_id,
                     notification_type="SYSTEM",
                     title="Trip Cancelled",
-                    message=f"The fishing trip '{trip_title}' has been cancelled by the owner.",
+                    message=notif_message,
                     target_id=trip_id,
                     sender_id=user_id_str,
+                    sender_name=owner_name,
                 )
+
+                # 2. Lookup participant details for Email
+                p_user = await users_col.find_one({"_id": ObjectId(participant_id)})
+                p_details = await user_details_col.find_one({"user_id": participant_id})
+                recipient_email = p_user.get("email") if p_user else None
+                recipient_name = (
+                    (p_details.get("full_name") or p_details.get("username"))
+                    if p_details
+                    else (p_user.get("username") if p_user else "Angler")
+                )
+
+                # 3. Send HTML Cancellation Email via SMTP
+                if recipient_email:
+                    await email_service.send_trip_cancellation_email(
+                        email=recipient_email,
+                        recipient_name=recipient_name or "Angler",
+                        owner_name=owner_name,
+                        trip_title=trip_title,
+                        trip_date=trip_date,
+                        trip_time=trip_time,
+                        location=location,
+                        reason=clean_reason,
+                    )
             except Exception as e:
-                print(f"[Warning] Failed to send trip deletion notification to participant {participant_id}: {str(e)}")
+                print(f"[Warning] Failed to notify participant {participant_id} about trip cancellation: {str(e)}")
 
         await trips_col.delete_one({"_id": obj_id})
 
@@ -593,6 +660,7 @@ class TripService:
                 {
                     "event": "trip_deleted",
                     "trip_id": trip_id,
+                    "reason": clean_reason,
                 },
                 f"trip_{trip_id}",
             )
@@ -600,6 +668,7 @@ class TripService:
             pass
 
         return {"message": f"Fishing trip '{trip_title}' deleted successfully and participants notified."}
+
 
     # --- Join Request & Member Management Operations ---
 
@@ -1104,20 +1173,25 @@ class TripService:
                 "completed_at": None,
             }
 
-        # Calculate countdown timer for upcoming trips
-        date_str = trip.get("date", "")
-        time_str = trip.get("time", "")
-        combined_str = f"{date_str} {time_str}".strip()
-
-        start_dt: Optional[datetime] = None
-        for fmt in ("%Y-%m-%d %I:%M %p", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
-            try:
-                start_dt = datetime.strptime(combined_str, fmt).replace(tzinfo=timezone.utc)
-                break
-            except Exception:
-                pass
-
+        start_dt = parse_trip_start_datetime(trip)
         now = datetime.now(timezone.utc)
+
+        if start_dt and now >= (start_dt + timedelta(hours=TRIP_AUTO_COMPLETE_HOURS)):
+            # Trip has auto-completed (10 hours after start time)
+            await trips_col.update_one(
+                {"_id": obj_id},
+                {"$set": {"status": "completed", "completed_at": now, "auto_completed": True, "updated_at": now}}
+            )
+            return {
+                "trip_id": trip_id,
+                "status": "completed",
+                "is_completed": True,
+                "start_datetime": start_dt.isoformat(),
+                "remaining_seconds": 0,
+                "formatted_time_remaining": "Completed",
+                "completed_at": now,
+            }
+
         remaining_seconds = 0
         formatted_timer = "0 mins"
 
