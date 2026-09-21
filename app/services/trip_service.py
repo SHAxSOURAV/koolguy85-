@@ -228,8 +228,13 @@ class TripService:
 
         # Validate trip start datetime and RSVP deadline
         trip_start_dt = parse_trip_start_datetime({"date": date.strip(), "time": time.strip()})
+        if not trip_start_dt:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip date or time format. Please provide date as YYYY-MM-DD and time as HH:MM AM/PM.",
+            )
         now = datetime.now(timezone.utc)
-        if trip_start_dt and trip_start_dt <= now:
+        if trip_start_dt <= now:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Trip start date and time must be in the future.",
@@ -548,6 +553,11 @@ class TripService:
         effective_date = date.strip() if date else trip.get("date")
         effective_time = time.strip() if time else trip.get("time")
         trip_start_dt = parse_trip_start_datetime({"date": effective_date, "time": effective_time})
+        if (date or time) and not trip_start_dt:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip date or time format. Please provide date as YYYY-MM-DD and time as HH:MM AM/PM.",
+            )
 
         if date:
             update_fields["date"] = date.strip()
@@ -1052,6 +1062,13 @@ class TripService:
                 detail="Only the owner of this trip can manage join requests.",
             )
 
+        trip_status = (trip.get("status") or "upcoming").lower()
+        if trip_status in ("completed", "cancelled"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot manage join requests for a trip that is {trip_status}.",
+            )
+
         status_val = new_status.value if isinstance(new_status, JoinRequestStatus) else new_status
         now = datetime.now(timezone.utc)
 
@@ -1068,6 +1085,18 @@ class TripService:
                 detail="Join request not found.",
             )
 
+        current_req_status = target_req.get("status")
+        if current_req_status in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This join request has already been accepted.",
+            )
+        elif current_req_status in (JoinRequestStatus.REJECTED.value, JoinRequestStatus.REJECTED):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This join request has already been rejected.",
+            )
+
         target_user_id = str(target_req.get("user_id"))
 
         if status_val == JoinRequestStatus.ACCEPTED.value:
@@ -1077,13 +1106,18 @@ class TripService:
                     detail="Cannot accept join request. No open spots available.",
                 )
 
-            await trips_col.update_one(
-                {"_id": obj_id, "join_requests.request_id": request_id},
+            res = await trips_col.update_one(
+                {"_id": obj_id, "open_spots": {"$gt": 0}, "join_requests.request_id": request_id},
                 {
                     "$set": {"join_requests.$.status": JoinRequestStatus.ACCEPTED.value, "join_requests.$.responded_at": now, "updated_at": now},
                     "$inc": {"open_spots": -1},
                 },
             )
+            if res.modified_count == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cannot accept join request. No open spots available or request already handled.",
+                )
 
             await notification_service.create_and_send_notification(
                 db=db,
