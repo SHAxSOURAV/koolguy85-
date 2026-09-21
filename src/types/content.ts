@@ -127,6 +127,7 @@ export interface TripDetailData {
   date: string;
   time: string;
   rsvp_deadline: string;
+  is_rsvp_closed?: boolean;
   open_spots: number;
   city?: string | null;
   state?: string | null;
