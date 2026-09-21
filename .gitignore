@@ -34,7 +34,6 @@ dist/
 *.cache
 *.tsbuildinfo
 tsconfig.tsbuildinfo
-next-env.d.ts
 
 # ------------------------------------------------------------------------------
 # 4. Environment Variables & Secrets (CRITICAL)
@@ -48,6 +47,15 @@ next-env.d.ts
 .env.production.local
 !.env.example
 !.env.template
+*.pem
+*.key
+*.cert
+*.crt
+*.pfx
+*.p12
+credentials.json
+secrets.json
+service_account.json
 
 # ------------------------------------------------------------------------------
 # 5. Debug, Logs & Diagnostics
@@ -89,6 +97,7 @@ ehthumbs.db
 ehthumbs_vista.db
 Thumbs.db
 Thumbs.db:encryptable
+desktop.ini
 [Dd]esktop.ini
 $RECYCLE.BIN/
 
@@ -116,3 +125,9 @@ $RECYCLE.BIN/
 *.tmp
 *.temp
 *.bak
+temp_*.bat
+temp_*.sh
+temp_*.ps1
+scratch/
+tmp/
+temp/

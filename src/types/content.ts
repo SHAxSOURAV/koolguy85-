@@ -126,6 +126,8 @@ export interface TripDetailData {
   what_to_bring: string[];
   date: string;
   time: string;
+  timezone?: string;
+  start_datetime?: string;
   rsvp_deadline: string;
   is_rsvp_closed?: boolean;
   open_spots: number;
