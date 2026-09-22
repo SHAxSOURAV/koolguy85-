@@ -12,6 +12,7 @@ const API_UPSTREAM = (
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: "standalone",
   reactStrictMode: true,
   distDir: process.env.NODE_ENV === "production" ? ".next" : ".next-dev",
   async rewrites() {
