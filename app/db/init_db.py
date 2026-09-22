@@ -67,8 +67,11 @@ async def init_db():
 
     # Fishing Trip indexes for feed & user lookups
     await db["trips"].create_index([("owner_id", 1), ("created_at", -1)])
-    await db["trips"].create_index([("join_requests.user_id", 1), ("created_at", -1)])
+    await db["trips"].create_index([("owner_id", 1), ("status", 1), ("is_deleted", 1)])
+    await db["trips"].create_index([("creator_id", 1), ("status", 1), ("is_deleted", 1)])
+    await db["trips"].create_index([("join_requests.user_id", 1), ("join_requests.status", 1), ("status", 1), ("is_deleted", 1)])
     await db["trips"].create_index([("status", 1), ("created_at", -1)])
+    await db["trip_reviews"].create_index([("reviewee_user_id", 1), ("review_type", 1)])
 
     # Advertisement active feed & analytics indexes
     await db["advertisements"].create_index([("is_deleted", 1), ("is_active", 1), ("start_date", 1), ("end_date", 1)])

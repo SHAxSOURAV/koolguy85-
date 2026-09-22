@@ -3,22 +3,34 @@
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# 1. Environment Variables & Sensitive Credentials (CRITICAL)
+# 1. Environment Variables, Secrets & Sensitive Credentials (CRITICAL)
 # ------------------------------------------------------------------------------
 .env
 .env.*
 .envrc
+.secrets
 !.env.example
 !.env.template
+
+# Certificates, Keys & Cloud Secrets
 *.pem
 *.key
 *.cert
 *.crt
 *.pfx
 *.p12
+*.csr
+*.keystore
+id_rsa*
+id_ed25519*
+id_ecdsa*
 credentials.json
 secrets.json
-service_account.json
+service_account*.json
+service-account*.json
+serviceAccountKey*.json
+client_secret*.json
+google-services.json
 
 # ------------------------------------------------------------------------------
 # 2. Virtual Environments & Package Managers
@@ -26,20 +38,28 @@ service_account.json
 .venv/
 .venv
 venv/
+venv*/
 env/
+env*/
 ENV/
 env.bak/
 venv.bak/
+.uv/
+uv.cache/
 .pixi/
 __pypackages__/
+.pdm-build/
+.pdm-python
+pip-wheel-metadata/
 
 # ------------------------------------------------------------------------------
-# 3. Python Bytecode, Compilations & Caches
+# 3. Python Bytecode, C-Extensions, Compilations & Caches
 # ------------------------------------------------------------------------------
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
+*.pyd
 .Python
 build/
 develop-eggs/
@@ -60,7 +80,7 @@ share/python-wheels/
 MANIFEST
 
 # ------------------------------------------------------------------------------
-# 4. Testing, Linting & Type Checking Caches
+# 4. Testing, QA, Coverage & Type Checking
 # ------------------------------------------------------------------------------
 .pytest_cache/
 .ruff_cache/
@@ -85,31 +105,44 @@ dmypy.json
 # ------------------------------------------------------------------------------
 # 5. IDEs, Editors & Workspaces
 # ------------------------------------------------------------------------------
-*.code-workspace
-tempCodeRunnerFile.py
-.idea/
-*.iml
-*.iws
-*~
-*.swp
-*.swo
-*.sublime-project
-*.sublime-workspace
-.spyderproject
-.spyproject
-.ropeproject
-
-# Preserve tracked VS Code configurations while ignoring local user overrides
+# VS Code (preserve shared workspace settings, ignore personal/local overrides)
 .vscode/*
 !.vscode/settings.json
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
 !.vscode/spellright.dict
+*.code-workspace
+
+# PyCharm / IntelliJ / JetBrains
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Visual Studio
+.vs/
+
+# Sublime, Vim, Emacs
+*.sublime-project
+*.sublime-workspace
+*~
+*.swp
+*.swo
+tempCodeRunnerFile.py
+
+# Other IDEs
+.spyderproject
+.spyproject
+.ropeproject
+.project
+.pydevproject
+.settings/
 
 # ------------------------------------------------------------------------------
 # 6. Operating System Files
 # ------------------------------------------------------------------------------
+# macOS
 .DS_Store
 .DS_Store?
 .AppleDouble
@@ -117,6 +150,8 @@ tempCodeRunnerFile.py
 ._*
 .Spotlight-V100
 .Trashes
+
+# Windows
 Thumbs.db
 Thumbs.db:encryptable
 ehthumbs.db
@@ -124,11 +159,17 @@ ehthumbs_vista.db
 desktop.ini
 [Dd]esktop.ini
 $RECYCLE.BIN/
+*.lnk
+
+# Linux
+.directory
+.fuse_hidden*
 
 # ------------------------------------------------------------------------------
-# 7. Logs, Storage & Temporary Files
+# 7. Logs, Storage, Uploads & Temporary Files
 # ------------------------------------------------------------------------------
 *.log
+*.log.*
 logs/
 log/
 tmp/
@@ -143,24 +184,38 @@ pip-delete-this-directory.txt
 *.tmp
 
 # ------------------------------------------------------------------------------
-# 8. Local Databases & Dumps
+# 8. Local Databases, Dumps & Persistent Volume Mounts
 # ------------------------------------------------------------------------------
 *.sqlite3
 *.sqlite3-journal
+*.sqlite
 *.db
 *.db-journal
 *.rdb
 *.aof
 *.dump
 *.sql
+*.sql.gz
+mongo-data/
+mongo_data/
+data/
 
 # ------------------------------------------------------------------------------
-# 9. Docker Local Overrides
+# 9. Docker & Container Overrides
 # ------------------------------------------------------------------------------
 docker-compose.override.yml
+.docker/
 
 # ------------------------------------------------------------------------------
-# 10. Jupyter Notebooks & Temporary Scripts
+# 10. AI Agents & Local Assistants
+# ------------------------------------------------------------------------------
+.gemini/
+.claude/
+.cursor/
+.aider*
+
+# ------------------------------------------------------------------------------
+# 11. Jupyter Notebooks & Local Helper Scripts
 # ------------------------------------------------------------------------------
 .ipynb_checkpoints/
 profile_default/

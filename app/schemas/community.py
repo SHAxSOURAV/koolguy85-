@@ -151,6 +151,8 @@ class UserProfileResponse(BaseModel):
     following_count: int = Field(default=0, ge=0)
     total_posts_count: int = Field(default=0, ge=0)
     total_reactions_count: int = Field(default=0, ge=0)
+    hosted_trips_count: int = Field(default=0, ge=0, description="Total fishing trips hosted by this user")
+    joined_trip_count: int = Field(default=0, ge=0, description="Total fishing trips joined by this user as an accepted participant")
     host_rating: float = 0.0
     host_reviews_count: int = Field(default=0, ge=0)
     buddy_rating: float = 0.0
@@ -173,6 +175,8 @@ class UserProfileResponse(BaseModel):
                 "following_count": 45,
                 "total_posts_count": 12,
                 "total_reactions_count": 340,
+                "hosted_trips_count": 5,
+                "joined_trip_count": 8,
                 "host_rating": 4.9,
                 "host_reviews_count": 8,
                 "buddy_rating": 5.0,

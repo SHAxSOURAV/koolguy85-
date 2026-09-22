@@ -121,10 +121,15 @@ class TestGetUserProfile:
         agg_cursor.to_list = AsyncMock(return_value=[])
         mock_db_with_user["posts"].aggregate = MagicMock(return_value=agg_cursor)
         mock_db_with_user["trip_reviews"].aggregate = MagicMock(return_value=agg_cursor)
+        mock_db_with_user["trips"].count_documents = AsyncMock(side_effect=[5, 8])
         resp = await client.get(f"/api/v1/users/{TARGET_USER_ID}/profile", headers=user_auth_header)
         assert resp.status_code == 200
         data = resp.json()
         assert data["user_id"] == TARGET_USER_ID
+        assert data["hosted_trips_count"] == 5
+        assert data["joined_trip_count"] == 8
+        assert "joined_trips_count" not in data
+        assert "hosted_trip_count" not in data
 
     async def test_get_user_posts(self, client, mock_db_with_user, user_auth_header):
         mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)

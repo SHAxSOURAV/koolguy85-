@@ -883,17 +883,10 @@ class CommunityService:
         details = await user_details_col.find_one({"user_id": target_user_id})
 
         # Calculate statistics
-        followers_count = max(0, await follows_col.count_documents({"following_id": target_user_id}))
-        following_count = max(0, await follows_col.count_documents({"follower_id": target_user_id}))
-        total_posts_count = max(0, await posts_col.count_documents({"user_id": target_user_id, "is_deleted": {"$ne": True}}))
-
-        # Calculate total reactions (likes) across all posts of target user (ignoring deleted posts)
         pipeline = [
             {"$match": {"user_id": target_user_id, "is_deleted": {"$ne": True}}},
             {"$group": {"_id": None, "total_likes": {"$sum": "$likes_count"}}},
         ]
-        agg_res = await posts_col.aggregate(pipeline).to_list(length=1)
-        total_reactions_count = max(0, int(agg_res[0]["total_likes"])) if agg_res and "total_likes" in agg_res[0] else 0
 
         # Calculate Two-Way Review Stats (Host vs Buddy)
         reviews_col = db["trip_reviews"]
@@ -901,15 +894,69 @@ class CommunityService:
             {"$match": {"reviewee_user_id": target_user_id, "review_type": "host"}},
             {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
         ]
-        host_agg = await reviews_col.aggregate(host_rev_pipeline).to_list(length=1)
-        host_reviews_count = host_agg[0]["total"] if host_agg else 0
-        host_rating = round(host_agg[0]["avg_rating"], 1) if host_agg else 0.0
 
         buddy_rev_pipeline = [
             {"$match": {"reviewee_user_id": target_user_id, "review_type": "buddy"}},
             {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
         ]
-        buddy_agg = await reviews_col.aggregate(buddy_rev_pipeline).to_list(length=1)
+
+        # Hosted and Joined Trip counts (active/completed, excluding cancelled and deleted)
+        trips_col = db["trips"]
+        from app.models.trip import JoinRequestStatus
+
+        hosted_query = {
+            "$or": [
+                {"owner_id": target_user_id},
+                {"owner_id": obj_id},
+                {"creator_id": target_user_id},
+            ],
+            "status": {"$ne": "cancelled"},
+            "is_deleted": {"$ne": True},
+        }
+
+        joined_query = {
+            "join_requests": {
+                "$elemMatch": {
+                    "user_id": {"$in": [target_user_id, obj_id]},
+                    "status": {"$in": ["accepted", "ACCEPTED", JoinRequestStatus.ACCEPTED.value]},
+                }
+            },
+            "status": {"$ne": "cancelled"},
+            "is_deleted": {"$ne": True},
+        }
+
+        followers_task = follows_col.count_documents({"following_id": target_user_id})
+        following_task = follows_col.count_documents({"follower_id": target_user_id})
+        posts_task = posts_col.count_documents({"user_id": target_user_id, "is_deleted": {"$ne": True}})
+        likes_task = posts_col.aggregate(pipeline).to_list(length=1)
+        host_agg_task = reviews_col.aggregate(host_rev_pipeline).to_list(length=1)
+        buddy_agg_task = reviews_col.aggregate(buddy_rev_pipeline).to_list(length=1)
+        hosted_trips_task = trips_col.count_documents(hosted_query)
+        joined_trips_task = trips_col.count_documents(joined_query)
+
+        (
+            followers_count,
+            following_count,
+            total_posts_count,
+            agg_res,
+            host_agg,
+            buddy_agg,
+            hosted_trips_count,
+            joined_trips_count,
+        ) = await asyncio.gather(
+            followers_task,
+            following_task,
+            posts_task,
+            likes_task,
+            host_agg_task,
+            buddy_agg_task,
+            hosted_trips_task,
+            joined_trips_task,
+        )
+
+        total_reactions_count = max(0, int(agg_res[0]["total_likes"])) if agg_res and "total_likes" in agg_res[0] else 0
+        host_reviews_count = host_agg[0]["total"] if host_agg else 0
+        host_rating = round(host_agg[0]["avg_rating"], 1) if host_agg else 0.0
         buddy_reviews_count = buddy_agg[0]["total"] if buddy_agg else 0
         buddy_rating = round(buddy_agg[0]["avg_rating"], 1) if buddy_agg else 0.0
 
@@ -925,10 +972,12 @@ class CommunityService:
             "city": details.get("city") if details else None,
             "state": details.get("state") if details else None,
             "experience_label": details.get("experience_label") if details else None,
-            "followers_count": followers_count,
-            "following_count": following_count,
-            "total_posts_count": total_posts_count,
+            "followers_count": max(0, followers_count),
+            "following_count": max(0, following_count),
+            "total_posts_count": max(0, total_posts_count),
             "total_reactions_count": total_reactions_count,
+            "hosted_trips_count": max(0, hosted_trips_count),
+            "joined_trip_count": max(0, joined_trips_count),
             "host_rating": host_rating,
             "host_reviews_count": host_reviews_count,
             "buddy_rating": buddy_rating,
