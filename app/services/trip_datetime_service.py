@@ -1,6 +1,6 @@
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 import zoneinfo
 
 # Regex for common UTC offset formats like +06:00, -0500, +06, -5
@@ -230,3 +230,88 @@ def evaluate_trip_rsvp_status(trip: dict, now: Optional[datetime] = None) -> boo
         return True
 
     return False
+
+
+def format_trip_datetime_for_viewer(
+    trip_doc: dict,
+    viewer_tz_input: Optional[str] = None,
+) -> Dict[str, Optional[str]]:
+    """
+    Computes localized date, time, and timezone for a viewer, along with original venue date, time, and timezone.
+
+    Returns a dict with:
+    - 'date': viewer's local date (YYYY-MM-DD) if viewer_tz_input provided and valid, else venue date
+    - 'time': viewer's local time (HH:MM AM/PM) if viewer_tz_input provided and valid, else venue time
+    - 'timezone': viewer's timezone name if viewer_tz_input provided and valid, else venue timezone
+    - 'venue_date': trip's original event date at venue
+    - 'venue_time': trip's original event time at venue
+    - 'venue_timezone': trip's original event timezone at venue
+    """
+    venue_date = trip_doc.get("date") or ""
+    venue_time = trip_doc.get("time") or ""
+    venue_tz = trip_doc.get("timezone") or "UTC"
+
+    clean_viewer_tz = (viewer_tz_input or "").strip()
+    if not clean_viewer_tz:
+        return {
+            "date": venue_date,
+            "time": venue_time,
+            "timezone": venue_tz,
+            "venue_date": venue_date,
+            "venue_time": venue_time,
+            "venue_timezone": venue_tz,
+        }
+
+    viewer_tz_name = resolve_timezone_name(clean_viewer_tz)
+    venue_tz_name = resolve_timezone_name(venue_tz)
+
+    if viewer_tz_name.upper() == venue_tz_name.upper():
+        return {
+            "date": venue_date,
+            "time": venue_time,
+            "timezone": venue_tz,
+            "venue_date": venue_date,
+            "venue_time": venue_time,
+            "venue_timezone": venue_tz,
+        }
+
+    start_dt = None
+    start_iso = trip_doc.get("start_datetime")
+    if start_iso:
+        try:
+            iso_clean = str(start_iso).replace("Z", "+00:00").replace("z", "+00:00")
+            dt = datetime.fromisoformat(iso_clean)
+            if dt.tzinfo is None:
+                start_dt = dt.replace(tzinfo=timezone.utc)
+            else:
+                start_dt = dt.astimezone(timezone.utc)
+        except Exception:
+            pass
+
+    if not start_dt:
+        start_dt, _ = compute_trip_start_datetime(venue_date, venue_time, venue_tz)
+
+    if not start_dt:
+        return {
+            "date": venue_date,
+            "time": venue_time,
+            "timezone": venue_tz,
+            "venue_date": venue_date,
+            "venue_time": venue_time,
+            "venue_timezone": venue_tz,
+        }
+
+    viewer_tz_info = parse_timezone_to_tzinfo(clean_viewer_tz)
+    viewer_dt = start_dt.astimezone(viewer_tz_info)
+    display_date = viewer_dt.strftime("%Y-%m-%d")
+    display_time = viewer_dt.strftime("%I:%M %p")
+
+    return {
+        "date": display_date,
+        "time": display_time,
+        "timezone": viewer_tz_name,
+        "venue_date": venue_date,
+        "venue_time": venue_time,
+        "venue_timezone": venue_tz,
+    }
+

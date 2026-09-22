@@ -17,6 +17,7 @@ from app.schemas.admin_dashboard import (
     UpdateUserStatusRequest,
 )
 from app.services.admin_dashboard_service import admin_dashboard_service
+from app.services.trip_datetime_service import resolve_timezone_name
 
 router = APIRouter(prefix="/admin", tags=["Admin Dashboard Sidebar"])
 
@@ -139,6 +140,13 @@ async def get_user_content_admin(
     current_admin: dict = Depends(get_current_admin_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    raw_tz = (
+        request.query_params.get("timezone")
+        or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+        or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+    )
+    admin_tz = resolve_timezone_name(raw_tz) if raw_tz else getattr(request.state, "timezone", None)
+
     return await admin_dashboard_service.get_user_content(
         db=db,
         user_id=user_id,
@@ -146,6 +154,7 @@ async def get_user_content_admin(
         page=page,
         size=size,
         offset=offset,
+        viewer_tz=admin_tz,
     )
 
 
@@ -178,9 +187,17 @@ async def get_content_entity_detail_admin(
     current_admin: dict = Depends(get_current_admin_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    raw_tz = (
+        request.query_params.get("timezone")
+        or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+        or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+    )
+    admin_tz = resolve_timezone_name(raw_tz) if raw_tz else getattr(request.state, "timezone", None)
+
     return await admin_dashboard_service.get_entity_detail_by_id(
         db=db,
         item_id=item_id,
+        viewer_tz=admin_tz,
     )
 
 

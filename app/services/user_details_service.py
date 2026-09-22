@@ -111,6 +111,8 @@ def format_details_doc(doc: dict) -> dict:
         doc["total_reactions_count"] = 0
     if "total_reaction_count" not in doc:
         doc["total_reaction_count"] = doc["total_reactions_count"]
+    if not doc.get("timezone"):
+        doc["timezone"] = "UTC"
     return doc
 
 
@@ -173,6 +175,8 @@ class UserDetailsService:
 
         favorite_fishing_list = parse_favorite_fishing(favorite_fishing)
 
+        user_tz = user.get("timezone") or "UTC"
+
         if existing_details:
             # Update existing user details
             update_data = {
@@ -184,6 +188,7 @@ class UserDetailsService:
                 "experience_label": experience_label.value if isinstance(experience_label, ExperienceLabel) else experience_label,
                 "favorite_fishing": favorite_fishing_list,
                 "phone_number": phone_number.strip() if (phone_number and phone_number.strip()) else None,
+                "timezone": existing_details.get("timezone") or user_tz,
                 "updated_at": now,
             }
             await user_details_col.update_one({"_id": existing_details["_id"]}, {"$set": update_data})
@@ -201,6 +206,7 @@ class UserDetailsService:
                 experience_label=experience_label,
                 favorite_fishing=favorite_fishing_list,
                 phone_number=phone_number.strip() if (phone_number and phone_number.strip()) else None,
+                timezone=user_tz,
             )
             details_dict = new_details.model_dump(exclude={"id"})
             details_dict["experience_label"] = experience_label.value if isinstance(experience_label, ExperienceLabel) else experience_label
@@ -208,10 +214,10 @@ class UserDetailsService:
             details_dict["_id"] = res.inserted_id
             details_doc = details_dict
 
-        # Mark user onboarding as completed
+        # Mark user onboarding as completed and sync timezone
         await users_col.update_one(
             {"_id": user["_id"]},
-            {"$set": {"is_onboarding_complete": True, "updated_at": now}},
+            {"$set": {"is_onboarding_complete": True, "timezone": user_tz, "updated_at": now}},
         )
 
         # Trigger Admin Notification for onboarding event
@@ -299,6 +305,7 @@ class UserDetailsService:
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         user_details_col = db["user_details"]
+        users_col = db["users"]
 
         existing_details = await user_details_col.find_one({"user_id": user_id_str})
         if not existing_details:
@@ -343,6 +350,11 @@ class UserDetailsService:
             update_fields["favorite_fishing"] = parse_favorite_fishing(favorite_fishing)
         if phone_number is not None:
             update_fields["phone_number"] = phone_number.strip() if phone_number.strip() else None
+
+        user_tz = user.get("timezone")
+        if user_tz:
+            update_fields["timezone"] = user_tz
+            await users_col.update_one({"_id": user["_id"]}, {"$set": {"timezone": user_tz, "updated_at": datetime.now(timezone.utc)}})
 
         if file is not None and file.filename:
             try:

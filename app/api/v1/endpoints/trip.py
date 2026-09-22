@@ -20,6 +20,7 @@ from app.schemas.trip import (
     TripReviewResponse,
     TripStatusDetailResponse,
 )
+from app.services.trip_datetime_service import resolve_timezone_name
 from app.services.trip_service import trip_service
 
 router = APIRouter(prefix="/trips", tags=["User Buddy Operation Flow"])
@@ -34,7 +35,8 @@ router = APIRouter(prefix="/trips", tags=["User Buddy Operation Flow"])
         "Create a new fishing trip / invitation. "
         "REQUIRES USER TO BE IDENTITY VERIFIED (is_identity_verified == true). "
         "If not verified, returns 403 Forbidden with instruction message. Uploads trip cover photo to AWS S3. "
-        "what_to_bring accepts a list of items or comma-separated string."
+        "what_to_bring accepts a list of items or comma-separated string. "
+        "Trip timezone is derived from client timezone query parameter (?timezone=) or X-Timezone header."
     ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
@@ -50,8 +52,7 @@ async def create_trip(
     what_to_bring: Optional[List[str]] = Form(None, description="List of items to bring (or comma-separated string e.g. 'Rods, Sunblock, Tackle')"),
     date: str = Form(..., description="Trip date (e.g. 2026-08-20)"),
     time: str = Form(..., description="Start time (e.g. 06:30 AM)"),
-    timezone: Optional[str] = Form("UTC", description="Trip local timezone (e.g. 'Asia/Dhaka', 'America/New_York', or UTC offset '+06:00'). Defaults to 'UTC'"),
-    rsvp_deadline: Optional[str] = Form(None, description="Optional RSVP deadline to join request (e.g. '2026-09-21T14:45:59Z' or '2026-09-21 14:45:59')"),
+    rsvp_deadline: Optional[str] = Form(None, description="Optional RSVP deadline to join request. Provide in local time (e.g. '2026-09-21 14:45:59') or with offset ('2026-09-21T14:45:59+06:00'). Note: appending 'Z' designates UTC time."),
     open_spots: int = Form(..., ge=1, description="Number of available participant spots"),
     city: str = Form(..., description="City where the trip/meeting is located"),
     state: str = Form(..., description="State where the trip/meeting is located"),
@@ -59,6 +60,15 @@ async def create_trip(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    tz = getattr(request.state, "timezone", None)
+    if not tz:
+        raw_tz = (
+            request.query_params.get("timezone")
+            or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+            or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+        )
+        tz = resolve_timezone_name(raw_tz)
+
     result = await trip_service.create_trip(
         db=db,
         user=current_user,
@@ -72,7 +82,7 @@ async def create_trip(
         what_to_bring=what_to_bring,
         date=date,
         time=time,
-        timezone=timezone,
+        timezone=tz,
         rsvp_deadline=rsvp_deadline,
         open_spots=open_spots,
         city=city,
@@ -103,6 +113,11 @@ async def get_trips_feed(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    viewer_tz = (
+        request.query_params.get("timezone")
+        or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+        or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+    )
     result = await trip_service.get_trips_feed(
         db=db,
         user=current_user,
@@ -111,6 +126,7 @@ async def get_trips_feed(
         page=page,
         size=size,
         offset=offset,
+        viewer_tz=viewer_tz,
     )
     return TripListResponse(**result)
 
@@ -128,10 +144,16 @@ async def get_trip_by_id(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    viewer_tz = (
+        request.query_params.get("timezone")
+        or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+        or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+    )
     result = await trip_service.get_trip_by_id(
         db=db,
         user=current_user,
         trip_id=trip_id,
+        viewer_tz=viewer_tz,
     )
     return TripResponse(**result)
 
@@ -140,7 +162,10 @@ async def get_trip_by_id(
     "/{trip_id}",
     response_model=TripResponse,
     summary="Update Trip Details (Owner Only)",
-    description="Update trip parameters or cover photo. Only allowed for the trip creator/owner.",
+    description=(
+        "Update trip parameters or cover photo. Only allowed for the trip creator/owner. "
+        "Trip timezone can be updated via client timezone query parameter (?timezone=) or X-Timezone header."
+    ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def update_trip(
@@ -155,8 +180,7 @@ async def update_trip(
     what_to_bring: Optional[List[str]] = Form(None, description="Optional updated list of items to bring"),
     date: Optional[str] = Form(None, description="Optional updated date"),
     time: Optional[str] = Form(None, description="Optional updated time"),
-    timezone: Optional[str] = Form(None, description="Optional updated trip local timezone (e.g. 'Asia/Dhaka' or '+06:00')"),
-    rsvp_deadline: Optional[str] = Form(None, description="Optional updated RSVP deadline"),
+    rsvp_deadline: Optional[str] = Form(None, description="Optional updated RSVP deadline. Note: appending 'Z' designates UTC time."),
     open_spots: Optional[int] = Form(None, ge=1, description="Optional updated open spots count"),
     city: Optional[str] = Form(None, description="Optional updated city"),
     state: Optional[str] = Form(None, description="Optional updated state"),
@@ -165,6 +189,26 @@ async def update_trip(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    # Check if client explicitly wants to update the venue timezone in the form
+    form_tz = None
+    try:
+        form_data = await request.form()
+        form_val = form_data.get("venue_timezone") or form_data.get("timezone")
+        if form_val and isinstance(form_val, str) and form_val.strip():
+            form_tz = form_val.strip()
+    except Exception:
+        pass
+
+    update_tz = resolve_timezone_name(form_tz) if form_tz else None
+
+    # Viewer timezone for localized response formatting
+    raw_viewer_tz = (
+        request.query_params.get("timezone")
+        or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+        or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+    )
+    viewer_tz = resolve_timezone_name(raw_viewer_tz) if raw_viewer_tz else getattr(request.state, "timezone", None)
+
     result = await trip_service.update_trip(
         db=db,
         user=current_user,
@@ -178,13 +222,14 @@ async def update_trip(
         what_to_bring=what_to_bring,
         date=date,
         time=time,
-        timezone=timezone,
+        timezone=update_tz,
         rsvp_deadline=rsvp_deadline,
         open_spots=open_spots,
         city=city,
         state=state,
         meeting_address=meeting_address,
         file=file,
+        viewer_tz=viewer_tz,
     )
     return TripResponse(**result)
 
@@ -231,7 +276,15 @@ async def request_to_join_trip(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await trip_service.request_to_join_trip(db=db, user=current_user, trip_id=trip_id)
+    tz = getattr(request.state, "timezone", None)
+    if not tz:
+        raw_tz = (
+            request.query_params.get("timezone")
+            or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+            or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+        )
+        tz = resolve_timezone_name(raw_tz)
+    result = await trip_service.request_to_join_trip(db=db, user=current_user, trip_id=trip_id, viewer_tz=tz)
     return TripResponse(**result)
 
 
@@ -309,12 +362,21 @@ async def respond_to_join_request(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    tz = getattr(request.state, "timezone", None)
+    if not tz:
+        raw_tz = (
+            request.query_params.get("timezone")
+            or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+            or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+        )
+        tz = resolve_timezone_name(raw_tz)
     result = await trip_service.respond_to_join_request(
         db=db,
         user=current_user,
         trip_id=trip_id,
         request_id=request_id,
         new_status=body.status,
+        viewer_tz=tz,
     )
     return TripResponse(**result)
 
@@ -353,9 +415,15 @@ async def get_trip_status_details(
     trip_id: str,
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    viewer_tz = (
+        request.query_params.get("timezone")
+        or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+        or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+    )
     result = await trip_service.get_trip_status_details(
         db=db,
         trip_id=trip_id,
+        viewer_tz=viewer_tz,
     )
     return TripStatusDetailResponse(**result)
 
@@ -373,7 +441,15 @@ async def mark_trip_completed(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await trip_service.mark_trip_completed(db=db, user=current_user, trip_id=trip_id)
+    tz = getattr(request.state, "timezone", None)
+    if not tz:
+        raw_tz = (
+            request.query_params.get("timezone")
+            or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+            or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+        )
+        tz = resolve_timezone_name(raw_tz)
+    result = await trip_service.mark_trip_completed(db=db, user=current_user, trip_id=trip_id, viewer_tz=tz)
     return TripResponse(**result)
 
 

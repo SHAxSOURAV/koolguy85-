@@ -96,6 +96,38 @@ class TestGetTripById:
         assert resp.status_code == 200
         assert resp.json()["trip_name"] == "Test Fishing Trip"
 
+    async def test_get_trip_viewer_timezone_conversion(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc()
+        trip_doc["date"] = "2026-09-22"
+        trip_doc["time"] = "02:00 PM"
+        trip_doc["timezone"] = "Asia/Dhaka"
+        trip_doc["start_datetime"] = "2026-09-22T08:00:00Z"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}", params={"timezone": "America/New_York"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["time"] == "04:00 AM"
+        assert data["timezone"] == "America/New_York"
+        assert data["venue_time"] == "02:00 PM"
+        assert data["venue_timezone"] == "Asia/Dhaka"
+
+    async def test_get_trip_without_viewer_timezone(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc()
+        trip_doc["date"] = "2026-09-22"
+        trip_doc["time"] = "02:00 PM"
+        trip_doc["timezone"] = "Asia/Dhaka"
+        trip_doc["start_datetime"] = "2026-09-22T08:00:00Z"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["time"] == "02:00 PM"
+        assert data["timezone"] == "Asia/Dhaka"
+        assert data["venue_time"] == "02:00 PM"
+        assert data["venue_timezone"] == "Asia/Dhaka"
+
     async def test_get_trip_not_found(self, client, mock_db_with_user, user_auth_header):
         mock_db_with_user["trips"].find_one = AsyncMock(return_value=None)
         resp = await client.get(f"/api/v1/trips/{str(ObjectId())}", headers=user_auth_header)
@@ -165,6 +197,16 @@ class TestTripStatus:
         data = resp.json()
         assert data["status"] == "upcoming"
 
+    async def test_trip_status_viewer_timezone(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc()
+        trip_doc["timezone"] = "Asia/Dhaka"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}/show-status", params={"timezone": "America/New_York"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["timezone"] == "America/New_York"
+        assert data["venue_timezone"] == "Asia/Dhaka"
+
     async def test_trip_status_not_found(self, client, mock_db_with_user, user_auth_header):
         mock_db_with_user["trips"].find_one = AsyncMock(return_value=None)
         resp = await client.get(f"/api/v1/trips/{str(ObjectId())}/show-status", headers=user_auth_header)
@@ -212,3 +254,204 @@ class TestTripReviews:
         data = resp.json()
         assert "items" in data
         assert data["total"] == 0
+
+
+class TestCreateTrip:
+    async def test_create_trip_with_timezone_query_param(self, client, mock_db_with_user, user_auth_header):
+        inserted_id = ObjectId()
+        mock_db_with_user["trips"].insert_one = AsyncMock(return_value=MagicMock(inserted_id=inserted_id))
+
+        saved_doc = make_trip_doc(trip_id=str(inserted_id))
+        saved_doc["timezone"] = "Asia/Dhaka"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=saved_doc)
+
+        form_data = {
+            "trip_name": "Lake Bass Trip",
+            "water_type": "fresh",
+            "fishing_from": "land",
+            "required_skill_level": "beginner",
+            "description": "Fun weekend fishing trip",
+            "date": "2027-08-20",
+            "time": "06:30 AM",
+            "open_spots": 4,
+            "city": "Miami",
+            "state": "Florida",
+            "meeting_address": "Dock 4",
+        }
+        files = {"file": ("cover.jpg", b"fake image bytes", "image/jpeg")}
+
+        resp = await client.post(
+            "/api/v1/trips",
+            data=form_data,
+            files=files,
+            params={"timezone": "Asia/Dhaka"},
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 201
+        data = resp.json()
+        assert data["timezone"] == "Asia/Dhaka"
+
+        insert_args = mock_db_with_user["trips"].insert_one.call_args[0][0]
+        assert insert_args["timezone"] == "Asia/Dhaka"
+
+    async def test_create_trip_with_timezone_header(self, client, mock_db_with_user, user_auth_header):
+        inserted_id = ObjectId()
+        mock_db_with_user["trips"].insert_one = AsyncMock(return_value=MagicMock(inserted_id=inserted_id))
+
+        saved_doc = make_trip_doc(trip_id=str(inserted_id))
+        saved_doc["timezone"] = "America/New_York"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=saved_doc)
+
+        form_data = {
+            "trip_name": "Ocean Salt Trip",
+            "water_type": "salt",
+            "fishing_from": "land",
+            "required_skill_level": "intermediate",
+            "description": "Ocean fishing",
+            "date": "2027-08-20",
+            "time": "06:30 AM",
+            "open_spots": 2,
+            "city": "Miami",
+            "state": "Florida",
+            "meeting_address": "Dock 1",
+        }
+        files = {"file": ("cover.jpg", b"fake image bytes", "image/jpeg")}
+
+        resp = await client.post(
+            "/api/v1/trips",
+            data=form_data,
+            files=files,
+            headers={**user_auth_header, "X-Timezone": "America/New_York"},
+        )
+        assert resp.status_code == 201
+        insert_args = mock_db_with_user["trips"].insert_one.call_args[0][0]
+        assert insert_args["timezone"] == "America/New_York"
+
+    async def test_create_trip_default_utc(self, client, mock_db_with_user, user_auth_header):
+        inserted_id = ObjectId()
+        mock_db_with_user["trips"].insert_one = AsyncMock(return_value=MagicMock(inserted_id=inserted_id))
+
+        saved_doc = make_trip_doc(trip_id=str(inserted_id))
+        saved_doc["timezone"] = "UTC"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=saved_doc)
+
+        form_data = {
+            "trip_name": "Default UTC Trip",
+            "water_type": "fresh",
+            "fishing_from": "land",
+            "required_skill_level": "all",
+            "description": "Default timezone trip",
+            "date": "2027-08-20",
+            "time": "06:30 AM",
+            "open_spots": 3,
+            "city": "Miami",
+            "state": "Florida",
+            "meeting_address": "Dock 2",
+        }
+        files = {"file": ("cover.jpg", b"fake image bytes", "image/jpeg")}
+
+        resp = await client.post(
+            "/api/v1/trips",
+            data=form_data,
+            files=files,
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 201
+        insert_args = mock_db_with_user["trips"].insert_one.call_args[0][0]
+        assert insert_args["timezone"] == "UTC"
+
+
+class TestUpdateTrip:
+    async def test_update_trip_viewer_timezone(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=FAKE_USER_ID)
+        trip_doc["date"] = "2026-09-22"
+        trip_doc["time"] = "02:00 PM"
+        trip_doc["timezone"] = "Asia/Dhaka"
+        trip_doc["start_datetime"] = "2026-09-22T08:00:00Z"
+        trip_doc["rsvp_deadline"] = "2026-09-22T06:00:00Z"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+
+        form_data = {
+            "trip_name": "Updated Trip Title",
+        }
+        resp = await client.put(
+            f"/api/v1/trips/{FAKE_TRIP_ID}",
+            data=form_data,
+            params={"timezone": "America/New_York"},
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["time"] == "04:00 AM"
+        assert data["timezone"] == "America/New_York"
+        assert data["venue_time"] == "02:00 PM"
+        assert data["venue_timezone"] == "Asia/Dhaka"
+
+    async def test_update_trip_updates_date_time_and_timezone(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=FAKE_USER_ID)
+        trip_doc["timezone"] = "UTC"
+        trip_doc["date"] = "2027-01-15"
+        trip_doc["time"] = "08:30 AM"
+        trip_doc["start_datetime"] = "2027-01-15T08:30:00Z"
+        trip_doc["rsvp_deadline"] = "2027-01-14T23:59:59Z"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+
+        form_data = {
+            "date": "2027-01-20",
+            "time": "03:00 PM",
+            "venue_timezone": "Asia/Dhaka",
+        }
+        resp = await client.put(
+            f"/api/v1/trips/{FAKE_TRIP_ID}",
+            data=form_data,
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 200
+        update_args = mock_db_with_user["trips"].update_one.call_args[0][1]["$set"]
+        assert update_args["timezone"] == "Asia/Dhaka"
+        assert update_args["start_datetime"] == "2027-01-20T09:00:00Z"
+
+
+class TestTripActionsTimezone:
+    async def test_join_request_viewer_timezone(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=str(ObjectId()))
+        trip_doc["date"] = "2026-09-22"
+        trip_doc["time"] = "02:00 PM"
+        trip_doc["timezone"] = "Asia/Dhaka"
+        trip_doc["start_datetime"] = "2026-09-22T08:00:00Z"
+        trip_doc["join_requests"] = []
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+
+        resp = await client.post(
+            f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests",
+            params={"timezone": "America/New_York"},
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["timezone"] == "America/New_York"
+        assert data["time"] == "04:00 AM"
+        assert data["venue_timezone"] == "Asia/Dhaka"
+
+    async def test_mark_trip_completed_viewer_timezone(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=FAKE_USER_ID)
+        trip_doc["date"] = "2026-09-22"
+        trip_doc["time"] = "02:00 PM"
+        trip_doc["timezone"] = "Asia/Dhaka"
+        trip_doc["start_datetime"] = "2026-09-22T08:00:00Z"
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+
+        resp = await client.patch(
+            f"/api/v1/trips/{FAKE_TRIP_ID}/complete",
+            params={"timezone": "America/New_York"},
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["timezone"] == "America/New_York"
+        assert data["status"] == "completed"
+

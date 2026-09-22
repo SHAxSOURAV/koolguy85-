@@ -2,7 +2,7 @@ import asyncio
 import json
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
 from fastapi import HTTPException, UploadFile, status
@@ -20,11 +20,13 @@ from app.services.trip_lifecycle_service import (
 )
 from app.services.trip_datetime_service import (
     parse_timezone_to_tzinfo,
+    resolve_timezone_name,
     compute_trip_start_datetime,
     parse_rsvp_deadline_with_tz,
     resolve_reference_datetime,
     get_effective_rsvp_deadline_dt,
     evaluate_trip_rsvp_status,
+    format_trip_datetime_for_viewer,
 )
 
 
@@ -89,6 +91,7 @@ class TripService:
         trip_doc: dict,
         current_user_id: Optional[str] = None,
         ref_now: Optional[datetime] = None,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Helper method to format a MongoDB trip document into a complete, enriched TripResponse dictionary.
@@ -144,7 +147,7 @@ class TripService:
 
         what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
 
-        now = ref_now or datetime.now(timezone.utc)
+        now = ref_now or datetime.now(dt_timezone.utc)
         trip_status = trip_doc.get("status", "upcoming")
         completed_at = trip_doc.get("completed_at")
         start_dt = parse_trip_start_datetime(trip_doc)
@@ -162,6 +165,8 @@ class TripService:
         if not start_iso and start_dt:
             start_iso = start_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
+        localized_times = format_trip_datetime_for_viewer(trip_doc, viewer_tz_input=viewer_tz)
+
         return {
             "id": trip_id,
             "trip_name": trip_doc.get("trip_name"),
@@ -172,9 +177,12 @@ class TripService:
             "required_skill_level": trip_doc.get("required_skill_level"),
             "description": trip_doc.get("description"),
             "what_to_bring": what_to_bring_parsed,
-            "date": trip_doc.get("date"),
-            "time": trip_doc.get("time"),
-            "timezone": trip_doc.get("timezone", "UTC"),
+            "date": localized_times["date"],
+            "time": localized_times["time"],
+            "timezone": localized_times["timezone"],
+            "venue_date": localized_times["venue_date"],
+            "venue_time": localized_times["venue_time"],
+            "venue_timezone": localized_times["venue_timezone"],
             "start_datetime": start_iso,
             "rsvp_deadline": str(trip_doc.get("rsvp_deadline")) if trip_doc.get("rsvp_deadline") else None,
             "is_rsvp_closed": is_rsvp_closed_val,
@@ -253,7 +261,7 @@ class TripService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid trip date or time format. Please provide date as YYYY-MM-DD and time as HH:MM AM/PM.",
             )
-        now = datetime.now(datetime_timezone.utc if 'datetime_timezone' in globals() else timezone.utc)
+        now = datetime.now(dt_timezone.utc)
         if trip_start_dt <= now:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -321,13 +329,14 @@ class TripService:
         page: int = 1,
         size: int = 10,
         offset: Optional[int] = None,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         trips_col = db["trips"]
         user_buddies_col = db["user_buddies"]
         user_details_col = db["user_details"]
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(dt_timezone.utc)
         now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         today_str = now.strftime("%Y-%m-%d")
 
@@ -487,6 +496,8 @@ class TripService:
                 if not start_iso_val and start_dt_val:
                     start_iso_val = start_dt_val.strftime("%Y-%m-%dT%H:%M:%SZ")
 
+                localized_times = format_trip_datetime_for_viewer(trip_doc, viewer_tz_input=viewer_tz)
+
                 items.append({
                         "id": trip_id,
                         "trip_name": trip_doc.get("trip_name"),
@@ -497,9 +508,12 @@ class TripService:
                         "required_skill_level": trip_doc.get("required_skill_level"),
                         "description": trip_doc.get("description"),
                         "what_to_bring": what_to_bring_parsed,
-                        "date": trip_doc.get("date"),
-                        "time": trip_doc.get("time"),
-                        "timezone": trip_doc.get("timezone", "UTC"),
+                        "date": localized_times["date"],
+                        "time": localized_times["time"],
+                        "timezone": localized_times["timezone"],
+                        "venue_date": localized_times["venue_date"],
+                        "venue_time": localized_times["venue_time"],
+                        "venue_timezone": localized_times["venue_timezone"],
                         "start_datetime": start_iso_val,
                         "rsvp_deadline": str(trip_doc.get("rsvp_deadline")) if trip_doc.get("rsvp_deadline") else None,
                         "is_rsvp_closed": evaluate_trip_rsvp_status(trip_doc, now=now),
@@ -533,8 +547,9 @@ class TripService:
         db: AsyncIOMotorDatabase,
         user: dict,
         trip_id: str,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
-        user_id_str = str(user["_id"])
+        user_id_str = str(user["_id"]) if user else None
         trips_col = db["trips"]
 
         try:
@@ -552,7 +567,7 @@ class TripService:
                 detail="Fishing trip not found.",
             )
 
-        return await self._format_trip_response(db, trip, current_user_id=user_id_str)
+        return await self._format_trip_response(db, trip, current_user_id=user_id_str, viewer_tz=viewer_tz)
 
     async def update_trip(
         self,
@@ -575,6 +590,7 @@ class TripService:
         state: Optional[str] = None,
         meeting_address: Optional[str] = None,
         file: Optional[UploadFile] = None,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         trips_col = db["trips"]
@@ -600,8 +616,8 @@ class TripService:
                 detail="Only the owner of this trip can update it.",
             )
 
-        now = datetime.now(timezone.utc if 'datetime_timezone' in globals() else datetime.now().astimezone().tzinfo or timezone.utc)
-        update_fields: Dict[str, Any] = {"updated_at": datetime.now(timezone.utc)}
+        now = datetime.now(dt_timezone.utc)
+        update_fields: Dict[str, Any] = {"updated_at": datetime.now(dt_timezone.utc)}
 
         if trip_name:
             update_fields["trip_name"] = trip_name.strip()
@@ -694,7 +710,7 @@ class TripService:
         except Exception:
             pass
 
-        return await self._format_trip_response(db, trip, current_user_id=user_id_str)
+        return await self._format_trip_response(db, trip, current_user_id=user_id_str, viewer_tz=viewer_tz)
 
     async def delete_trip(
         self,
@@ -821,7 +837,9 @@ class TripService:
 
     # --- Join Request & Member Management Operations ---
 
-    async def request_to_join_trip(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, Any]:
+    async def request_to_join_trip(
+        self, db: AsyncIOMotorDatabase, user: dict, trip_id: str, viewer_tz: Optional[str] = None
+    ) -> Dict[str, Any]:
         self.verify_user_identity_check(user)
 
         user_id_str = str(user["_id"])
@@ -861,7 +879,7 @@ class TripService:
                 detail="No open spots available for this trip.",
             )
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(dt_timezone.utc)
         if evaluate_trip_rsvp_status(trip, now=now):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -883,7 +901,7 @@ class TripService:
                         detail="You have already joined this trip.",
                     )
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(dt_timezone.utc)
         req_id = uuid.uuid4().hex
         new_req = TripJoinRequestModel(
             request_id=req_id,
@@ -940,7 +958,7 @@ class TripService:
             pass
 
         updated_trip = await trips_col.find_one({"_id": obj_id})
-        return await self._format_trip_response(db, updated_trip, current_user_id=user_id_str)
+        return await self._format_trip_response(db, updated_trip, current_user_id=user_id_str, viewer_tz=viewer_tz)
 
     async def get_trip_join_requests(
         self,
@@ -1110,6 +1128,7 @@ class TripService:
         trip_id: str,
         request_id: str,
         new_status: JoinRequestStatus,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         trips_col = db["trips"]
@@ -1143,7 +1162,7 @@ class TripService:
             )
 
         status_val = new_status.value if isinstance(new_status, JoinRequestStatus) else new_status
-        now = datetime.now(timezone.utc)
+        now = datetime.now(dt_timezone.utc)
 
         requests = trip.get("join_requests", [])
         target_req = None
@@ -1249,7 +1268,7 @@ class TripService:
             pass
 
         updated_trip = await trips_col.find_one({"_id": obj_id})
-        return await self._format_trip_response(db, updated_trip, current_user_id=user_id_str)
+        return await self._format_trip_response(db, updated_trip, current_user_id=user_id_str, viewer_tz=viewer_tz)
 
     async def cancel_or_leave_trip(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, str]:
         user_id_str = str(user["_id"])
@@ -1270,7 +1289,7 @@ class TripService:
                 detail="Fishing trip not found.",
             )
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(dt_timezone.utc)
         requests = trip.get("join_requests", [])
         was_accepted = False
         target_req = None
@@ -1319,6 +1338,7 @@ class TripService:
         self,
         db: AsyncIOMotorDatabase,
         trip_id: str,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Calculates trip status and countdown timer until start date/time.
@@ -1342,7 +1362,10 @@ class TripService:
 
         trip_status = trip.get("status", "upcoming")
         completed_at = trip.get("completed_at")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(dt_timezone.utc)
+
+        venue_tz = trip.get("timezone", "UTC")
+        display_tz = resolve_timezone_name(viewer_tz.strip()) if (viewer_tz and viewer_tz.strip()) else venue_tz
 
         if trip_status == "completed":
             return {
@@ -1351,7 +1374,8 @@ class TripService:
                 "is_completed": True,
                 "is_rsvp_closed": True,
                 "start_datetime": None,
-                "timezone": trip.get("timezone", "UTC"),
+                "timezone": display_tz,
+                "venue_timezone": venue_tz,
                 "remaining_seconds": 0,
                 "formatted_time_remaining": "Completed",
                 "completed_at": completed_at,
@@ -1363,7 +1387,8 @@ class TripService:
                 "is_completed": False,
                 "is_rsvp_closed": True,
                 "start_datetime": None,
-                "timezone": trip.get("timezone", "UTC"),
+                "timezone": display_tz,
+                "venue_timezone": venue_tz,
                 "remaining_seconds": 0,
                 "formatted_time_remaining": "Cancelled",
                 "completed_at": None,
@@ -1382,7 +1407,8 @@ class TripService:
                 "is_completed": True,
                 "is_rsvp_closed": True,
                 "start_datetime": start_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "timezone": trip.get("timezone", "UTC"),
+                "timezone": display_tz,
+                "venue_timezone": venue_tz,
                 "remaining_seconds": 0,
                 "formatted_time_remaining": "Completed",
                 "completed_at": now,
@@ -1412,13 +1438,16 @@ class TripService:
             "is_completed": False,
             "is_rsvp_closed": evaluate_trip_rsvp_status(trip, now=now),
             "start_datetime": start_dt.strftime("%Y-%m-%dT%H:%M:%SZ") if start_dt else None,
-            "timezone": trip.get("timezone", "UTC"),
+            "timezone": display_tz,
+            "venue_timezone": venue_tz,
             "remaining_seconds": remaining_seconds,
             "formatted_time_remaining": formatted_timer,
             "completed_at": None,
         }
 
-    async def mark_trip_completed(self, db: AsyncIOMotorDatabase, user: dict, trip_id: str) -> Dict[str, Any]:
+    async def mark_trip_completed(
+        self, db: AsyncIOMotorDatabase, user: dict, trip_id: str, viewer_tz: Optional[str] = None
+    ) -> Dict[str, Any]:
         """
         Owner-only patch API marking trip completed.
         """
@@ -1446,7 +1475,7 @@ class TripService:
                 detail="Only the trip owner can mark this trip as completed.",
             )
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(dt_timezone.utc)
         update_fields = {
             "status": "completed",
             "completed_at": now,
@@ -1470,7 +1499,7 @@ class TripService:
         except Exception:
             pass
 
-        return await self._format_trip_response(db, trip, current_user_id=user_id_str)
+        return await self._format_trip_response(db, trip, current_user_id=user_id_str, viewer_tz=viewer_tz)
 
     async def create_trip_review(
         self,
@@ -1520,8 +1549,8 @@ class TripService:
             # Allow review if trip date has passed
             date_str = trip.get("date", "")
             try:
-                trip_date = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-                if datetime.now(timezone.utc) < trip_date:
+                trip_date = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=dt_timezone.utc)
+                if datetime.now(dt_timezone.utc) < trip_date:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Reviews can only be submitted after the trip is marked completed or trip date has passed.",
@@ -1531,7 +1560,7 @@ class TripService:
             except Exception:
                 pass
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(dt_timezone.utc)
         review_id = uuid.uuid4().hex
 
         # Replace existing review by same user if present, else append

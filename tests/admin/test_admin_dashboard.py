@@ -172,3 +172,71 @@ class TestAdminUserContent:
         assert resp.status_code == 200
         data = resp.json()
         assert data["type"] == "trip"
+
+    async def test_get_user_trips_viewer_timezone(self, admin_client, mock_db_with_user, admin_auth_header):
+        trip_doc = {
+            "_id": ObjectId(),
+            "trip_name": "Lake Trip",
+            "trip_cover_photo": "http://img.jpg",
+            "date": "2026-09-22",
+            "time": "02:00 PM",
+            "timezone": "Asia/Dhaka",
+            "start_datetime": "2026-09-22T08:00:00Z",
+            "status": "upcoming",
+            "owner_id": FAKE_USER_ID,
+            "open_spots": 2,
+            "join_requests": [],
+        }
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=1)
+        cursor = MagicMock()
+        cursor.skip = MagicMock(return_value=cursor)
+        cursor.limit = MagicMock(return_value=cursor)
+        cursor.sort = MagicMock(return_value=cursor)
+        cursor.to_list = AsyncMock(return_value=[trip_doc])
+        mock_db_with_user["trips"].find = MagicMock(return_value=cursor)
+
+        resp = await admin_client.get(
+            f"/api/v1/admin/users/{FAKE_USER_ID}/content?type=trip&timezone=America/New_York",
+            headers=admin_auth_header,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["type"] == "trip"
+        assert len(data["items"]) == 1
+        item = data["items"][0]
+        assert item["time"] == "04:00 AM"
+        assert item["timezone"] == "America/New_York"
+        assert item["venue_time"] == "02:00 PM"
+        assert item["venue_timezone"] == "Asia/Dhaka"
+
+    async def test_get_trip_detail_viewer_timezone(self, admin_client, mock_db_with_user, admin_auth_header):
+        trip_id = str(ObjectId())
+        trip_doc = {
+            "_id": ObjectId(trip_id),
+            "trip_name": "Entity Lake Trip",
+            "trip_cover_photo": "http://img.jpg",
+            "date": "2026-09-22",
+            "time": "02:00 PM",
+            "timezone": "Asia/Dhaka",
+            "start_datetime": "2026-09-22T08:00:00Z",
+            "status": "upcoming",
+            "owner_id": FAKE_USER_ID,
+            "open_spots": 2,
+            "join_requests": [],
+            "what_to_bring": [],
+        }
+        mock_db_with_user["posts"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+
+        resp = await admin_client.get(
+            f"/api/v1/admin/posts-or-trips/{trip_id}?timezone=America/New_York",
+            headers=admin_auth_header,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["entity_type"] == "trip"
+        trip_data = data["data"]
+        assert trip_data["time"] == "04:00 AM"
+        assert trip_data["timezone"] == "America/New_York"
+        assert trip_data["venue_time"] == "02:00 PM"
+        assert trip_data["venue_timezone"] == "Asia/Dhaka"

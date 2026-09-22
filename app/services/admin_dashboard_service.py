@@ -523,6 +523,7 @@ class AdminDashboardService:
         page: int = 1,
         size: int = 10,
         offset: Optional[int] = None,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Retrieves a paginated list of either 'post' or 'trip' entities for a given user.
@@ -655,9 +656,11 @@ class AdminDashboardService:
 
                     user_role = "host" if h_id == user_id else "participant"
 
+                    from app.services.trip_datetime_service import format_trip_datetime_for_viewer
+                    times_info = format_trip_datetime_for_viewer(t, viewer_tz)
+
                     title = t.get("trip_name") or "Untitled Trip"
                     cover_photo = t.get("trip_cover_photo") or ""
-                    trip_date = str(t.get("date") or "")
                     trip_status = str(t.get("status") or "upcoming")
 
                     items.append({
@@ -666,8 +669,12 @@ class AdminDashboardService:
                         "trip_title": title,
                         "trip_tittle": title,
                         "trip_image": cover_photo,
-                        "date": trip_date,
-                        "time": t.get("time"),
+                        "date": times_info["date"],
+                        "time": times_info["time"],
+                        "timezone": times_info["timezone"],
+                        "venue_date": times_info["venue_date"],
+                        "venue_time": times_info["venue_time"],
+                        "venue_timezone": times_info["venue_timezone"],
                         "participant_count": participant_count,
                         "participent_count": participant_count,
                         "open_spots": max(0, int(t.get("open_spots") or 0)),
@@ -693,6 +700,7 @@ class AdminDashboardService:
         self,
         db: AsyncIOMotorDatabase,
         item_id: str,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Retrieves complete details for an entity by ID, automatically detecting whether it is a post or a fishing trip.
@@ -735,7 +743,7 @@ class AdminDashboardService:
         else:  # trip_doc
             from app.services.trip_service import trip_service
 
-            formatted_trip = await trip_service._format_trip_response(db, trip_doc)
+            formatted_trip = await trip_service._format_trip_response(db, trip_doc, viewer_tz=viewer_tz)
 
             return {
                 "id": item_id,
