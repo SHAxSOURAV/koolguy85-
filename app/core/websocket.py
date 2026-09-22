@@ -2,12 +2,18 @@ import logging
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
 from fastapi import Depends, Query, WebSocket, WebSocketDisconnect, status
+from fastapi.encoders import jsonable_encoder
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.database import get_db
 from app.core.security import decode_jwt_token
 
 logger = logging.getLogger("websocket_manager")
+
+
+def encode_ws_payload(payload: Any) -> Any:
+    """Safely converts payload (including MongoDB ObjectId and datetime) to JSON-serializable primitives."""
+    return jsonable_encoder(payload, custom_encoder={ObjectId: str})
 
 
 class ConnectionManager:
@@ -54,13 +60,13 @@ class ConnectionManager:
         return list(self.user_connections.keys())
 
     async def send_personal_message(self, message: Dict[str, Any], user_id: str):
-
         """Sends a JSON message to all active sockets belonging to a user_id."""
         if user_id in self.user_connections:
+            encoded_payload = encode_ws_payload(message)
             dead_sockets = []
             for connection in self.user_connections[user_id]:
                 try:
-                    await connection.send_json(message)
+                    await connection.send_json(encoded_payload)
                 except Exception as e:
                     logger.warning(f"Failed to send WS message to user {user_id}: {e}")
                     dead_sockets.append(connection)
@@ -70,12 +76,13 @@ class ConnectionManager:
     async def broadcast_to_room(self, message: Dict[str, Any], room_id: str, exclude_socket: Optional[WebSocket] = None):
         """Broadcasts a JSON message to all connected sockets in a specific room."""
         if room_id in self.room_connections:
+            encoded_payload = encode_ws_payload(message)
             dead_sockets = []
             for connection in self.room_connections[room_id]:
                 if connection == exclude_socket:
                     continue
                 try:
-                    await connection.send_json(message)
+                    await connection.send_json(encoded_payload)
                 except Exception as e:
                     logger.warning(f"Failed to broadcast WS to room {room_id}: {e}")
                     dead_sockets.append(connection)
@@ -85,6 +92,7 @@ class ConnectionManager:
 
     async def broadcast_global(self, message: Dict[str, Any], exclude_socket: Optional[WebSocket] = None):
         """Broadcasts a JSON message to all connected sockets across all rooms."""
+        encoded_payload = encode_ws_payload(message)
         all_sockets = set()
         for user_sockets in self.user_connections.values():
             all_sockets.update(user_sockets)
@@ -95,7 +103,7 @@ class ConnectionManager:
             if connection == exclude_socket:
                 continue
             try:
-                await connection.send_json(message)
+                await connection.send_json(encoded_payload)
             except Exception:
                 pass
 

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, s
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.database import get_db
-from app.core.websocket import get_ws_user, ws_manager
+from app.core.websocket import encode_ws_payload, get_ws_user, ws_manager
 from app.services.message_service import message_service
 
 logger = logging.getLogger("websocket_endpoints")
@@ -39,11 +39,11 @@ async def websocket_chat(
 
     try:
         # Notify user connected
-        await websocket.send_json({
+        await websocket.send_json(encode_ws_payload({
             "event": "connected",
             "user_id": user_id,
             "message": "Connected to chat real-time WebSocket.",
-        })
+        }))
 
         while True:
             raw_msg = await websocket.receive_text()
@@ -54,7 +54,7 @@ async def websocket_chat(
             try:
                 data = json.loads(raw_msg)
             except Exception:
-                await websocket.send_json({"event": "error", "detail": "Invalid JSON format."})
+                await websocket.send_json(encode_ws_payload({"event": "error", "detail": "Invalid JSON format."}))
                 continue
 
             event_type = data.get("type")
@@ -64,7 +64,7 @@ async def websocket_chat(
                 content = data.get("content")
 
                 if not recipient_id or not content:
-                    await websocket.send_json({"event": "error", "detail": "recipient_id and content required."})
+                    await websocket.send_json(encode_ws_payload({"event": "error", "detail": "recipient_id and content required."}))
                     continue
 
                 try:
@@ -77,9 +77,9 @@ async def websocket_chat(
                         file=None,
                     )
                     # Confirm to sender
-                    await websocket.send_json({"event": "message_sent", "message": res})
+                    await websocket.send_json(encode_ws_payload({"event": "message_sent", "message": res}))
                 except Exception as e:
-                    await websocket.send_json({"event": "error", "detail": str(e)})
+                    await websocket.send_json(encode_ws_payload({"event": "error", "detail": str(e)}))
 
             elif event_type == "typing":
                 recipient_id = data.get("recipient_id")
@@ -133,11 +133,11 @@ async def websocket_notifications(
     await ws_manager.connect(websocket, user_id=user_id)
 
     try:
-        await websocket.send_json({
+        await websocket.send_json(encode_ws_payload({
             "event": "connected",
             "user_id": user_id,
             "message": "Connected to notifications real-time WebSocket.",
-        })
+        }))
 
         while True:
             data = await websocket.receive_text()
@@ -174,12 +174,12 @@ async def websocket_trip_room(
     await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
 
     try:
-        await websocket.send_json({
+        await websocket.send_json(encode_ws_payload({
             "event": "connected",
             "room_id": room_id,
             "trip_id": trip_id,
             "message": f"Connected to trip room: {trip_id}",
-        })
+        }))
 
         while True:
             data = await websocket.receive_text()
@@ -215,11 +215,11 @@ async def websocket_map_pins(
     await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
 
     try:
-        await websocket.send_json({
+        await websocket.send_json(encode_ws_payload({
             "event": "connected",
             "room_id": room_id,
             "message": "Connected to real-time map pins room. Send {'type': 'location_update', 'latitude': float, 'longitude': float} to update your GPS live position.",
-        })
+        }))
 
         import json
         from app.services.proximity_service import proximity_service
@@ -257,16 +257,16 @@ async def websocket_map_pins(
                             heading_degrees=heading,
                             accuracy_meters=accuracy,
                         )
-                        await websocket.send_json({
+                        await websocket.send_json(encode_ws_payload({
                             "event": "location_updated",
                             "latitude": lat_f,
                             "longitude": lng_f,
                             "updated_at": res["updated_at"].isoformat() if hasattr(res["updated_at"], "isoformat") else str(res["updated_at"]),
-                        })
+                        }))
                     except Exception as loc_err:
-                        await websocket.send_json({"event": "error", "detail": f"Failed to record location: {str(loc_err)}"})
+                        await websocket.send_json(encode_ws_payload({"event": "error", "detail": f"Failed to record location: {str(loc_err)}"}))
                 else:
-                    await websocket.send_json({"event": "error", "detail": "latitude and longitude required for location_update."})
+                    await websocket.send_json(encode_ws_payload({"event": "error", "detail": "latitude and longitude required for location_update."}))
 
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
@@ -304,11 +304,11 @@ async def websocket_admin_notifications(
     await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
 
     try:
-        await websocket.send_json({
+        await websocket.send_json(encode_ws_payload({
             "event": "connected",
             "room_id": room_id,
             "message": "Connected to real-time admin notifications room.",
-        })
+        }))
 
         while True:
             data = await websocket.receive_text()
