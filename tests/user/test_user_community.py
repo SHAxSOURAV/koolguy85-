@@ -134,6 +134,47 @@ class TestGetUserProfile:
         assert resp.status_code == 200
         assert "items" in resp.json()
 
+    async def test_get_user_posts_returns_updated_author_profile_picture(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["posts"].count_documents = AsyncMock(return_value=1)
+        post_doc = {
+            "_id": ObjectId(),
+            "user_id": TARGET_USER_ID,
+            "title": "Test Post",
+            "images": ["https://s3.amazonaws.com/old_post.jpg"],
+            "author": {
+                "user_id": TARGET_USER_ID,
+                "full_name": "Old Full Name",
+                "username": "@oldusername",
+                "profile_picture": "https://s3.amazonaws.com/old_profile_pic.jpg",
+            },
+            "likes_count": 0,
+            "comments_count": 0,
+            "views_count": 0,
+            "shares_count": 0,
+            "created_at": None,
+            "updated_at": None,
+        }
+        mock_db_with_user["posts"].find = MagicMock(return_value=make_mock_cursor([post_doc]))
+        mock_db_with_user["post_likes"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["saved_posts"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["post_shares"].find_one = AsyncMock(return_value=None)
+
+        fresh_details = make_user_details_doc(user_id=TARGET_USER_ID)
+        fresh_details["full_name"] = "Fresh Full Name"
+        fresh_details["username"] = "@freshusername"
+        fresh_details["profile_picture"] = "https://s3.amazonaws.com/fresh_profile_pic.jpg"
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value=fresh_details)
+
+        resp = await client.get(f"/api/v1/users/{TARGET_USER_ID}/posts", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["items"]) == 1
+        item_author = data["items"][0]["author"]
+        assert item_author["profile_picture"] == "https://s3.amazonaws.com/fresh_profile_pic.jpg"
+        assert item_author["full_name"] == "Fresh Full Name"
+        assert item_author["username"] == "@freshusername"
+
     async def test_get_user_reviews(self, client, mock_db_with_user, user_auth_header):
         agg_cursor = MagicMock()
         agg_cursor.to_list = AsyncMock(return_value=[])

@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
@@ -367,6 +368,22 @@ class CommunityService:
                 "haha": max(0, int(raw_rc.get("haha") or 0)),
             }
 
+        # Batch populate fresh profile_picture and username for comment authors
+        if items:
+            c_uids = list({it.get("user_id") for it in items if it.get("user_id")})
+            if c_uids:
+                u_details = await db["user_details"].find({"user_id": {"$in": c_uids}}).to_list(length=len(c_uids))
+                u_map = {d["user_id"]: d for d in u_details}
+                for it in items:
+                    uid = it.get("user_id")
+                    if uid in u_map:
+                        it["profile_picture"] = u_map[uid].get("profile_picture")
+                        if u_map[uid].get("username"):
+                            u_name = u_map[uid]["username"]
+                            if not u_name.startswith("@"):
+                                u_name = f"@{u_name}"
+                            it["username"] = u_name
+
         return {
             "items": items,
             "total": total,
@@ -462,6 +479,22 @@ class CommunityService:
                 "fire": max(0, int(raw_rc.get("fire") or 0)),
                 "haha": max(0, int(raw_rc.get("haha") or 0)),
             }
+
+        # Batch populate fresh profile_picture and username for comment authors
+        if items:
+            c_uids = list({it.get("user_id") for it in items if it.get("user_id")})
+            if c_uids:
+                u_details = await db["user_details"].find({"user_id": {"$in": c_uids}}).to_list(length=len(c_uids))
+                u_map = {d["user_id"]: d for d in u_details}
+                for it in items:
+                    uid = it.get("user_id")
+                    if uid in u_map:
+                        it["profile_picture"] = u_map[uid].get("profile_picture")
+                        if u_map[uid].get("username"):
+                            u_name = u_map[uid]["username"]
+                            if not u_name.startswith("@"):
+                                u_name = f"@{u_name}"
+                            it["username"] = u_name
 
         return {
             "items": items,
@@ -936,25 +969,55 @@ class CommunityService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        cursor = posts_col.find(query).sort("created_at", -1).skip(skip).limit(size)
+        from app.services.post_service import post_service
+
+        # Parallel Phase 1: count, fetch posts, and author summary concurrently
+        total_task = posts_col.count_documents(query)
+        docs_task = posts_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        author_task = post_service.get_author_summary(db, target_user_id)
+
+        total, docs, author_summary = await asyncio.gather(total_task, docs_task, author_task)
+
+        # Parallel Phase 2: batch load likes, saved, and shares for current user in one parallel roundtrip
+        post_ids = [str(doc["_id"]) for doc in docs]
+        liked_map = {}
+        saved_set = set()
+        shared_set = set()
+
+        if current_user_id and post_ids:
+            likes_task = likes_col.find(
+                {"post_id": {"$in": post_ids}, "user_id": current_user_id}
+            ).to_list(length=len(post_ids))
+
+            saved_task = db["saved_posts"].find(
+                {"post_id": {"$in": post_ids}, "user_id": current_user_id},
+                {"post_id": 1}
+            ).to_list(length=len(post_ids))
+
+            shares_task = db["post_shares"].find(
+                {"post_id": {"$in": post_ids}, "user_id": current_user_id},
+                {"post_id": 1}
+            ).to_list(length=len(post_ids))
+
+            likes_docs, saved_docs, shared_docs = await asyncio.gather(
+                likes_task, saved_task, shares_task
+            )
+
+            liked_map = {d["post_id"]: d.get("reaction_type", "like") for d in likes_docs if "post_id" in d}
+            saved_set = {str(d["post_id"]) for d in saved_docs if "post_id" in d}
+            shared_set = {str(d["post_id"]) for d in shared_docs if "post_id" in d}
+
         items = []
-        async for doc in cursor:
+        for doc in docs:
             formatted = format_doc(doc)
+            if author_summary:
+                formatted["author"] = author_summary
             post_id = formatted["id"]
             if current_user_id:
-                liked = await likes_col.find_one({"post_id": post_id, "user_id": current_user_id})
-                if liked:
-                    formatted["is_liked"] = True
-                    formatted["user_reaction"] = liked.get("reaction_type", "like")
-                else:
-                    formatted["is_liked"] = False
-                    formatted["user_reaction"] = None
-
-                saved_doc = await db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
-                formatted["is_saved"] = saved_doc is not None
-
-                shared_doc = await db["post_shares"].find_one({"post_id": post_id, "user_id": current_user_id})
-                formatted["is_shared"] = shared_doc is not None
+                formatted["is_liked"] = post_id in liked_map
+                formatted["user_reaction"] = liked_map.get(post_id)
+                formatted["is_saved"] = post_id in saved_set
+                formatted["is_shared"] = post_id in shared_set
             else:
                 formatted["is_liked"] = False
                 formatted["is_saved"] = False
@@ -1312,34 +1375,58 @@ class CommunityService:
         post_ids = [doc["post_id"] for doc in saved_items if "post_id" in doc]
 
         items = []
+        valid_obj_ids = []
         for pid in post_ids:
             try:
-                p_obj_id = ObjectId(pid)
+                valid_obj_ids.append(ObjectId(pid))
             except Exception:
-                continue
+                pass
 
-            post_doc = await posts_col.find_one({"_id": p_obj_id})
-            if not post_doc:
-                continue
+        if valid_obj_ids:
+            post_docs_task = posts_col.find({"_id": {"$in": valid_obj_ids}}).to_list(length=len(valid_obj_ids))
+            likes_task = likes_col.find({"post_id": {"$in": post_ids}, "user_id": user_id_str}).to_list(length=len(post_ids))
+            shares_task = db["post_shares"].find({"post_id": {"$in": post_ids}, "user_id": user_id_str}, {"post_id": 1}).to_list(length=len(post_ids))
 
-            if post_doc.get("user_id") in blocked_ids:
-                continue
+            post_docs, likes_docs, shares_docs = await asyncio.gather(post_docs_task, likes_task, shares_task)
 
-            formatted = format_post_doc(post_doc)
-            formatted["is_saved"] = True
+            post_map = {str(d["_id"]): d for d in post_docs if not d.get("is_deleted")}
+            liked_map = {d["post_id"]: d.get("reaction_type", "like") for d in likes_docs if "post_id" in d}
+            shared_set = {str(d["post_id"]) for d in shares_docs if "post_id" in d}
 
-            liked = await likes_col.find_one({"post_id": pid, "user_id": user_id_str})
-            if liked:
-                formatted["is_liked"] = True
-                formatted["user_reaction"] = liked.get("reaction_type", "like")
-            else:
-                formatted["is_liked"] = False
-                formatted["user_reaction"] = None
+            for pid in post_ids:
+                post_doc = post_map.get(pid)
+                if not post_doc:
+                    continue
+                if post_doc.get("user_id") in blocked_ids:
+                    continue
 
-            shared_doc = await db["post_shares"].find_one({"post_id": pid, "user_id": user_id_str})
-            formatted["is_shared"] = shared_doc is not None
+                formatted = format_post_doc(post_doc)
+                formatted["is_saved"] = True
+                formatted["is_liked"] = pid in liked_map
+                formatted["user_reaction"] = liked_map.get(pid)
+                formatted["is_shared"] = pid in shared_set
+                items.append(formatted)
 
-            items.append(formatted)
+        if items:
+            author_uids = list({it.get("user_id") for it in items if it.get("user_id")})
+            if author_uids:
+                details_docs = await db["user_details"].find({"user_id": {"$in": author_uids}}).to_list(length=len(author_uids))
+                author_map = {}
+                for ud in details_docs:
+                    u_id = ud.get("user_id")
+                    username = ud.get("username", "")
+                    if username and not username.startswith("@"):
+                        username = f"@{username}"
+                    author_map[u_id] = {
+                        "user_id": u_id,
+                        "full_name": ud.get("full_name"),
+                        "username": username or None,
+                        "profile_picture": ud.get("profile_picture"),
+                    }
+                for it in items:
+                    u_id = it.get("user_id")
+                    if u_id in author_map:
+                        it["author"] = author_map[u_id]
 
         has_more = (skip + len(items)) < total_saved_docs
         return {

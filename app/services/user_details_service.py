@@ -194,6 +194,18 @@ class UserDetailsService:
             await user_details_col.update_one({"_id": existing_details["_id"]}, {"$set": update_data})
             existing_details.update(update_data)
             details_doc = existing_details
+
+            # Synchronize author info to posts and comments
+            posts_author_update = {
+                "author.profile_picture": s3_url,
+                "author.full_name": full_name,
+                "author.username": username,
+            }
+            await db["posts"].update_many({"user_id": user_id_str}, {"$set": posts_author_update})
+            await db["post_comments"].update_many(
+                {"user_id": user_id_str},
+                {"$set": {"profile_picture": s3_url, "username": username}},
+            )
         else:
             # Insert new user details
             new_details = UserDetailsModel(
@@ -375,6 +387,23 @@ class UserDetailsService:
 
         await user_details_col.update_one({"_id": existing_details["_id"]}, {"$set": update_fields})
         existing_details.update(update_fields)
+
+        # Synchronize author info to posts and comments
+        posts_author_update = {}
+        comments_update = {}
+        if "profile_picture" in update_fields:
+            posts_author_update["author.profile_picture"] = update_fields["profile_picture"]
+            comments_update["profile_picture"] = update_fields["profile_picture"]
+        if "full_name" in update_fields:
+            posts_author_update["author.full_name"] = update_fields["full_name"]
+        if "username" in update_fields:
+            posts_author_update["author.username"] = update_fields["username"]
+            comments_update["username"] = update_fields["username"]
+
+        if posts_author_update:
+            await db["posts"].update_many({"user_id": user_id_str}, {"$set": posts_author_update})
+        if comments_update:
+            await db["post_comments"].update_many({"user_id": user_id_str}, {"$set": comments_update})
 
         formatted = format_details_doc(existing_details)
         stats = await self._get_user_stats(db, user_id_str)

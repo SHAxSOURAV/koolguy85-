@@ -148,6 +148,27 @@ class PostHideService:
 
             items.append(formatted)
 
+        if items:
+            author_uids = list({it.get("user_id") for it in items if it.get("user_id")})
+            if author_uids:
+                details_docs = await db["user_details"].find({"user_id": {"$in": author_uids}}).to_list(length=len(author_uids))
+                author_map = {}
+                for ud in details_docs:
+                    u_id = ud.get("user_id")
+                    username = ud.get("username", "")
+                    if username and not username.startswith("@"):
+                        username = f"@{username}"
+                    author_map[u_id] = {
+                        "user_id": u_id,
+                        "full_name": ud.get("full_name"),
+                        "username": username or None,
+                        "profile_picture": ud.get("profile_picture"),
+                    }
+                for it in items:
+                    u_id = it.get("user_id")
+                    if u_id in author_map:
+                        it["author"] = author_map[u_id]
+
         has_more = (skip + len(items)) < total
         return {
             "items": items,

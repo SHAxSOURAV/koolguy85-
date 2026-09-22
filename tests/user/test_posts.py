@@ -47,6 +47,42 @@ class TestGetPostsFeed:
         resp = await client.get("/api/v1/posts")
         assert resp.status_code in (401, 403)
 
+    async def test_get_posts_feed_resolves_updated_author(self, client, mock_db_with_user, user_auth_header):
+        post_doc = make_post_doc(user_id=FAKE_USER_ID, post_id=FAKE_POST_ID)
+        post_doc["author"] = {
+            "user_id": FAKE_USER_ID,
+            "full_name": "Old Name",
+            "username": "@oldname",
+            "profile_picture": "https://s3.example.com/old.jpg",
+        }
+        mock_db_with_user["posts"].find = MagicMock(return_value=make_mock_cursor([post_doc]))
+        mock_db_with_user["posts"].count_documents = AsyncMock(return_value=1)
+        mock_db_with_user["advertisement_settings"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["post_likes"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["saved_posts"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["post_shares"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["user_hidden_posts"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["user_blocks"].find = MagicMock(return_value=make_mock_cursor([]))
+        mock_db_with_user["user_follows"].find = MagicMock(return_value=make_mock_cursor([]))
+
+        ud_cursor = MagicMock()
+        ud_cursor.to_list = AsyncMock(return_value=[{
+            "user_id": FAKE_USER_ID,
+            "full_name": "New Full Name",
+            "username": "@newusername",
+            "profile_picture": "https://s3.example.com/new_pic.jpg",
+        }])
+        mock_db_with_user["user_details"].find = MagicMock(return_value=ud_cursor)
+
+        resp = await client.get("/api/v1/posts", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["items"]) == 1
+        author = data["items"][0]["author"]
+        assert author["profile_picture"] == "https://s3.example.com/new_pic.jpg"
+        assert author["full_name"] == "New Full Name"
+        assert author["username"] == "@newusername"
+
 
 class TestGetSinglePost:
     async def test_get_post_success(self, client, mock_db_with_user, user_auth_header):
@@ -58,6 +94,36 @@ class TestGetSinglePost:
         assert resp.status_code == 200
         data = resp.json()
         assert data["id"] == FAKE_POST_ID
+
+    async def test_get_single_post_resolves_updated_author(self, client, mock_db_with_user, user_auth_header):
+        post_doc = make_post_doc()
+        post_doc["author"] = {
+            "user_id": FAKE_USER_ID,
+            "full_name": "Old Name",
+            "username": "@oldname",
+            "profile_picture": "https://s3.example.com/old.jpg",
+        }
+        mock_db_with_user["posts"].find_one = AsyncMock(return_value=post_doc)
+        mock_db_with_user["post_likes"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["saved_posts"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["post_shares"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_hidden_posts"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
+
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value={
+            "user_id": FAKE_USER_ID,
+            "full_name": "New Full Name",
+            "username": "@newusername",
+            "profile_picture": "https://s3.example.com/new_pic.jpg",
+        })
+
+        resp = await client.get(f"/api/v1/posts/{FAKE_POST_ID}", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        author = data["author"]
+        assert author["profile_picture"] == "https://s3.example.com/new_pic.jpg"
+        assert author["full_name"] == "New Full Name"
+        assert author["username"] == "@newusername"
 
     async def test_get_post_not_found(self, client, mock_db_with_user, user_auth_header):
         mock_db_with_user["posts"].find_one = AsyncMock(return_value=None)

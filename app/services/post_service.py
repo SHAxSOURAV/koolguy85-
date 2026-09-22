@@ -460,8 +460,28 @@ class PostService:
             shared_set = {str(d["post_id"]) for d in shared_docs if "post_id" in d}
             hidden_set = {str(d["post_id"]) for d in hidden_docs if "post_id" in d}
 
+        # Batch fetch fresh author details for posts
+        user_ids = list({doc.get("user_id") for doc in paged_docs if doc.get("user_id")})
+        author_map = {}
+        if user_ids:
+            details_docs = await db["user_details"].find({"user_id": {"$in": user_ids}}).to_list(length=len(user_ids))
+            for ud in details_docs:
+                u_id = ud.get("user_id")
+                username = ud.get("username", "")
+                if username and not username.startswith("@"):
+                    username = f"@{username}"
+                author_map[u_id] = {
+                    "user_id": u_id,
+                    "full_name": ud.get("full_name"),
+                    "username": username or None,
+                    "profile_picture": ud.get("profile_picture"),
+                }
+
         for doc in paged_docs:
             formatted = format_post_doc(doc)
+            post_uid = formatted.get("user_id")
+            if post_uid in author_map:
+                formatted["author"] = author_map[post_uid]
             post_id = formatted["id"]
             if current_user_id:
                 formatted["is_liked"] = post_id in liked_map
@@ -545,6 +565,9 @@ class PostService:
         post["views_count"] = post.get("views_count", 0) + 1
 
         formatted = format_post_doc(post)
+        author_summary = await self.get_author_summary(db, post.get("user_id"))
+        if author_summary:
+            formatted["author"] = author_summary
         if current_user_id:
             likes_task = likes_col.find_one({"post_id": post_id, "user_id": current_user_id})
             saved_task = db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
@@ -639,6 +662,9 @@ class PostService:
 
         await posts_col.update_one({"_id": obj_id}, {"$set": update_fields})
         existing_post.update(update_fields)
+        author_summary = await self.get_author_summary(db, user_id_str)
+        if author_summary:
+            existing_post["author"] = author_summary
 
         return format_post_doc(existing_post)
 
@@ -785,6 +811,9 @@ class PostService:
 
         await posts_col.update_one({"_id": obj_id}, {"$set": update_fields})
         existing_post.update(update_fields)
+        author_summary = await self.get_author_summary(db, user_id_str)
+        if author_summary:
+            existing_post["author"] = author_summary
 
         return format_post_doc(existing_post)
 
