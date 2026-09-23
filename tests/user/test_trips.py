@@ -87,6 +87,50 @@ class TestTripsFeed:
         resp = await client.get("/api/v1/trips", params={"filter_type": "browse", "timezone": "Asia/Dhaka"}, headers=user_auth_header)
         assert resp.status_code == 200
 
+    async def test_browse_feed_excludes_hosted_and_joined_trips(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "browse"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        called_query = mock_db_with_user["trips"].find.call_args[0][0]
+        # Query must contain $and with owner exclusion and join_requests exclusion
+        assert "$and" in called_query
+        and_conditions = called_query["$and"]
+        # Owner exclusion check
+        assert any(cond.get("owner_id") == {"$ne": FAKE_USER_ID} for cond in and_conditions)
+        # Joined/pending exclusion check
+        has_join_exclusion = False
+        for cond in and_conditions:
+            if "join_requests" in cond and "$not" in cond["join_requests"]:
+                elem = cond["join_requests"]["$not"].get("$elemMatch", {})
+                if elem.get("user_id") == FAKE_USER_ID:
+                    has_join_exclusion = True
+                    break
+        assert has_join_exclusion
+
+    async def test_buddies_feed_excludes_hosted_and_joined_trips(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_buddies"].find_one = AsyncMock(return_value={"user_id": FAKE_USER_ID, "buddies": [{"buddy_user_id": "buddy_123"}]})
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "buddies"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        called_query = mock_db_with_user["trips"].find.call_args[0][0]
+        assert "$and" in called_query
+        and_conditions = called_query["$and"]
+        assert any(cond.get("owner_id") == {"$ne": FAKE_USER_ID} for cond in and_conditions)
+
+    async def test_my_trips_feed_includes_hosted_and_joined_trips(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "my_trips"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        called_query = mock_db_with_user["trips"].find.call_args[0][0]
+        assert "$or" in called_query
+        or_conditions = called_query["$or"]
+        assert {"owner_id": FAKE_USER_ID} in or_conditions
+        assert {"join_requests.user_id": FAKE_USER_ID} in or_conditions
+
+
 
 class TestGetTripById:
     async def test_get_trip_success(self, client, mock_db_with_user, user_auth_header):
@@ -186,6 +230,39 @@ class TestJoinRequests:
         mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
         resp = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests", headers=user_auth_header)
         assert resp.status_code == 400
+
+    async def test_get_join_requests_populates_email_city_state(self, client, mock_db_with_user, user_auth_header):
+        applicant_id = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=FAKE_USER_ID)
+        trip_doc["join_requests"] = [
+            {"request_id": "req-1", "user_id": applicant_id, "status": "pending", "requested_at": NOW}
+        ]
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+
+        async def mock_user_find(query, *args, **kwargs):
+            if query.get("_id") == ObjectId(FAKE_USER_ID):
+                from tests.conftest import make_user_doc
+                return make_user_doc(user_id=FAKE_USER_ID)
+            return {"_id": ObjectId(applicant_id), "email": "angler@example.com"}
+
+        mock_db_with_user["users"].find_one = AsyncMock(side_effect=mock_user_find)
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value={
+            "user_id": applicant_id,
+            "full_name": "Test Angler",
+            "username": "@angler",
+            "city": "Key Largo",
+            "state": "Florida",
+        })
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["items"]) == 1
+        user_info = data["items"][0]["user"]
+        assert user_info["email"] == "angler@example.com"
+        assert user_info["city"] == "Key Largo"
+        assert user_info["state"] == "Florida"
+
+
 
 
 class TestTripStatus:

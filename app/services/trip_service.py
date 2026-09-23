@@ -363,6 +363,30 @@ class TripService:
             ],
         }
 
+        # Exclude trips hosted by current user or trips where current user is already an accepted or pending participant
+        exclude_my_participation = [
+            {"owner_id": {"$ne": user_id_str}},
+            {
+                "join_requests": {
+                    "$not": {
+                        "$elemMatch": {
+                            "user_id": user_id_str,
+                            "status": {
+                                "$in": [
+                                    JoinRequestStatus.ACCEPTED.value,
+                                    JoinRequestStatus.ACCEPTED,
+                                    "accepted",
+                                    JoinRequestStatus.PENDING.value,
+                                    JoinRequestStatus.PENDING,
+                                    "pending",
+                                ]
+                            },
+                        }
+                    }
+                }
+            },
+        ]
+
         if filter_clean in ("buddies", "my_buddies"):
             buddy_doc = await user_buddies_col.find_one({"user_id": user_id_str})
             buddy_ids = [b["buddy_user_id"] for b in buddy_doc.get("buddies", [])] if buddy_doc else []
@@ -371,10 +395,11 @@ class TripService:
                 {
                     "$or": [
                         {"owner_id": {"$in": buddy_ids}},
-                        {"join_requests": {"$elemMatch": {"user_id": {"$in": buddy_ids}, "status": JoinRequestStatus.ACCEPTED.value}}},
+                        {"join_requests": {"$elemMatch": {"user_id": {"$in": buddy_ids}, "status": {"$in": [JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted"]}}}},
                     ]
                 },
                 active_rsvp_condition,
+                *exclude_my_participation,
             ]
         elif filter_clean == "my_trips":
             query["$or"] = [
@@ -383,7 +408,11 @@ class TripService:
             ]
         else:
             # "browse" feed: only active upcoming trips with future RSVP deadline
-            query.update(active_rsvp_condition)
+            # Excludes trips where current user is host or has already joined/requested
+            query["$and"] = [
+                active_rsvp_condition,
+                *exclude_my_participation,
+            ]
 
         # Multi-field search
         if search and search.strip():
@@ -976,7 +1005,9 @@ class TripService:
         """
         user_id_str = str(user["_id"])
         trips_col = db["trips"]
+        users_col = db["users"]
         user_details_col = db["user_details"]
+        reviews_col = db["reviews"]
 
         try:
             obj_id = ObjectId(trip_id)
@@ -1018,14 +1049,36 @@ class TripService:
         items = []
         for req in paged:
             req_user_id = str(req.get("user_id"))
+            req_user = None
+            try:
+                req_user = await users_col.find_one({"_id": ObjectId(req_user_id)})
+            except Exception:
+                pass
             details = await user_details_col.find_one({"user_id": req_user_id})
+
+            host_agg = await reviews_col.aggregate([
+                {"$match": {"reviewee_user_id": req_user_id, "review_type": "host"}},
+                {"$group": {"_id": None, "avg": {"$avg": "$rating"}}}
+            ]).to_list(1)
+            buddy_agg = await reviews_col.aggregate([
+                {"$match": {"reviewee_user_id": req_user_id, "review_type": "buddy"}},
+                {"$group": {"_id": None, "avg": {"$avg": "$rating"}}}
+            ]).to_list(1)
+            host_rating = round(host_agg[0]["avg"], 1) if host_agg else 0.0
+            buddy_rating = round(buddy_agg[0]["avg"], 1) if buddy_agg else 0.0
+
             items.append({
                 "request_id": req.get("request_id"),
                 "user": {
                     "user_id": req_user_id,
+                    "email": req_user.get("email") if req_user else None,
                     "full_name": details.get("full_name") if details else None,
                     "username": details.get("username") if details else None,
                     "profile_picture": details.get("profile_picture") if details else None,
+                    "city": details.get("city") if details else None,
+                    "state": details.get("state") if details else None,
+                    "host_rating": host_rating,
+                    "buddy_rating": buddy_rating,
                     "joined_at": req.get("requested_at"),
                 },
                 "status": req.get("status"),
@@ -1058,6 +1111,7 @@ class TripService:
         trips_col = db["trips"]
         users_col = db["users"]
         user_details_col = db["user_details"]
+        reviews_col = db["reviews"]
 
         try:
             obj_id = ObjectId(trip_id)
@@ -1101,6 +1155,18 @@ class TripService:
             m_user_id = str(req.get("user_id"))
             m_user = await users_col.find_one({"_id": ObjectId(m_user_id)})
             details = await user_details_col.find_one({"user_id": m_user_id})
+
+            host_agg = await reviews_col.aggregate([
+                {"$match": {"reviewee_user_id": m_user_id, "review_type": "host"}},
+                {"$group": {"_id": None, "avg": {"$avg": "$rating"}}}
+            ]).to_list(1)
+            buddy_agg = await reviews_col.aggregate([
+                {"$match": {"reviewee_user_id": m_user_id, "review_type": "buddy"}},
+                {"$group": {"_id": None, "avg": {"$avg": "$rating"}}}
+            ]).to_list(1)
+            host_rating = round(host_agg[0]["avg"], 1) if host_agg else 0.0
+            buddy_rating = round(buddy_agg[0]["avg"], 1) if buddy_agg else 0.0
+
             items.append({
                 "user_id": m_user_id,
                 "email": m_user.get("email") if m_user else None,
@@ -1109,6 +1175,8 @@ class TripService:
                 "profile_picture": details.get("profile_picture") if details else None,
                 "city": details.get("city") if details else None,
                 "state": details.get("state") if details else None,
+                "host_rating": host_rating,
+                "buddy_rating": buddy_rating,
                 "joined_at": req.get("responded_at") or req.get("requested_at"),
             })
 

@@ -97,15 +97,18 @@ async def create_trip(
     response_model=TripListResponse,
     summary="Get Fishing Trips Feed (Buddy Up Screen)",
     description=(
-        "Retrieve paginated list of fishing trips for mobile screens. "
-        "Supports filter_type parameter: 'browse' (all public trips), 'buddies' / 'my_buddies' (trips created by buddies or joined by buddies), and 'my_trips' (trips created by current user or requested/joined). "
-        "Supports multi-field keyword search across trip name, meeting address, creator name/username, or joined member name."
+        "Retrieve paginated list of fishing trips for mobile screens (Buddy Up). "
+        "Supports filter_type parameter:\n"
+        "- 'browse': Discover upcoming community trips available to join (excludes trips hosted by current user or trips where current user is already an accepted/pending participant).\n"
+        "- 'buddies' / 'my_buddies': Upcoming trips hosted or joined by user's buddies that current user has not joined yet.\n"
+        "- 'my_trips': Personal trip dashboard showing all trips hosted by current user or trips where current user has requested/joined.\n"
+        "Supports multi-field keyword search across trip name, city/state, meeting address, host name/username, or joined member name."
     ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def get_trips_feed(
     request: Request,
-    filter_type: str = Query("browse", description="Filter tab: browse, buddies (or my_buddies), my_trips"),
+    filter_type: str = Query("browse", description="Filter tab: 'browse' (available trips to join), 'buddies' (trips with friends to join), 'my_trips' (my hosted & joined trips)"),
     search: Optional[str] = Query(None, description="Optional search term by trip name, address, owner name, or joined member name"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
