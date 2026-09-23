@@ -156,8 +156,6 @@ class PostHideService:
                 for ud in details_docs:
                     u_id = ud.get("user_id")
                     username = ud.get("username", "")
-                    if username and not username.startswith("@"):
-                        username = f"@{username}"
                     author_map[u_id] = {
                         "user_id": u_id,
                         "full_name": ud.get("full_name"),

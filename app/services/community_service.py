@@ -237,8 +237,6 @@ class CommunityService:
         # Fetch author user_details to get username (and profile_picture)
         details = await user_details_col.find_one({"user_id": user_id_str})
         username = details.get("username") if details and details.get("username") else user.get("email", "").split("@")[0]
-        if not username.startswith("@"):
-            username = f"@{username}"
         profile_picture = details.get("profile_picture") if details else None
 
         new_comment = CommentModel(
@@ -379,10 +377,7 @@ class CommunityService:
                     if uid in u_map:
                         it["profile_picture"] = u_map[uid].get("profile_picture")
                         if u_map[uid].get("username"):
-                            u_name = u_map[uid]["username"]
-                            if not u_name.startswith("@"):
-                                u_name = f"@{u_name}"
-                            it["username"] = u_name
+                            it["username"] = u_map[uid]["username"]
 
         return {
             "items": items,
@@ -491,10 +486,7 @@ class CommunityService:
                     if uid in u_map:
                         it["profile_picture"] = u_map[uid].get("profile_picture")
                         if u_map[uid].get("username"):
-                            u_name = u_map[uid]["username"]
-                            if not u_name.startswith("@"):
-                                u_name = f"@{u_name}"
-                            it["username"] = u_name
+                            it["username"] = u_map[uid]["username"]
 
         return {
             "items": items,
@@ -789,8 +781,6 @@ class CommunityService:
             uid = r["user_id"]
             ud = details_map.get(uid, {})
             uname = ud.get("username") or "user"
-            if not uname.startswith("@"):
-                uname = f"@{uname}"
             reactors.append({
                 "user_id": uid,
                 "full_name": ud.get("full_name"),
@@ -961,8 +951,6 @@ class CommunityService:
         buddy_rating = round(buddy_agg[0]["avg_rating"], 1) if buddy_agg else 0.0
 
         username = details.get("username") if details and details.get("username") else target_user.get("email", "").split("@")[0]
-        if not username.startswith("@"):
-            username = f"@{username}"
 
         return {
             "user_id": target_user_id,
@@ -1301,8 +1289,6 @@ class CommunityService:
             if details:
                 full_name = details.get("full_name")
                 username = details.get("username", "")
-                if username and not username.startswith("@"):
-                    username = f"@{username}"
                 profile_picture = details.get("profile_picture")
             else:
                 full_name = None
@@ -1310,9 +1296,9 @@ class CommunityService:
                 try:
                     u_doc = await users_col.find_one({"_id": ObjectId(user_id)})
                     email_name = u_doc.get("email", "").split("@")[0] if u_doc else user_id[:6]
-                    username = f"@{email_name}"
+                    username = email_name
                 except Exception:
-                    username = f"@user_{user_id[:6]}"
+                    username = f"user_{user_id[:6]}"
 
             items.append({
                 "user_id": user_id,
@@ -1464,8 +1450,6 @@ class CommunityService:
                 for ud in details_docs:
                     u_id = ud.get("user_id")
                     username = ud.get("username", "")
-                    if username and not username.startswith("@"):
-                        username = f"@{username}"
                     author_map[u_id] = {
                         "user_id": u_id,
                         "full_name": ud.get("full_name"),

@@ -58,8 +58,6 @@ class MessageService:
 
         details = await user_details_col.find_one({"user_id": target_user_id})
         username = details.get("username") if details and details.get("username") else user_doc.get("email", "").split("@")[0]
-        if not username.startswith("@"):
-            username = f"@{username}"
 
         last_active = user_doc.get("last_active_at")
         is_online = False
@@ -388,11 +386,7 @@ class MessageService:
                 if unread_cnt > 0:
                     total_unread_conversations += 1
 
-                uname = d_doc.get("username") if d_doc and d_doc.get("username") else u_doc.get("email", "").split("@")[0]
-                if uname and not uname.startswith("@"):
-                    uname = f"@{uname}"
-                elif not uname:
-                    uname = f"@{ouid[:6]}"
+                uname = d_doc.get("username") if d_doc and d_doc.get("username") else (u_doc.get("email", "").split("@")[0] if u_doc.get("email") else f"user_{ouid[:6]}")
 
                 last_active = u_doc.get("last_active_at")
                 is_online = False

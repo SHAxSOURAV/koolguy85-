@@ -1,5 +1,7 @@
+import asyncio
 import io
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -111,6 +113,8 @@ def format_details_doc(doc: dict) -> dict:
         doc["total_reactions_count"] = 0
     if "total_reaction_count" not in doc:
         doc["total_reaction_count"] = doc["total_reactions_count"]
+    if "unread_conversations_count" not in doc:
+        doc["unread_conversations_count"] = 0
     if not doc.get("timezone"):
         doc["timezone"] = "UTC"
     return doc
@@ -135,18 +139,18 @@ class UserDetailsService:
         users_col = db["users"]
 
         username = username.strip()
-        if not username.startswith("@"):
+        if not username:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Username must start with '@'. Example: @johndoe",
+                detail="Username cannot be empty.",
             )
-        if len(username) < 2:
+        if len(username) > 24:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Username must contain characters after '@'.",
+                detail="Username cannot exceed 24 characters.",
             )
 
-        # Check username uniqueness across all users
+        # Check username uniqueness across all users (exact match: "Check Done" != "check done")
         existing_username = await user_details_col.find_one({"username": username})
         if existing_username and str(existing_username.get("user_id")) != user_id_str:
             raise HTTPException(
@@ -249,32 +253,54 @@ class UserDetailsService:
         follows_col = db["user_follows"]
         posts_col = db["posts"]
         reviews_col = db["trip_reviews"]
+        messages_col = db["user_messages"]
 
-        followers_count = max(0, await follows_col.count_documents({"following_id": user_id_str}))
+        followers_task = follows_col.count_documents({"following_id": user_id_str})
 
         pipeline = [
             {"$match": {"user_id": user_id_str, "is_deleted": {"$ne": True}}},
             {"$group": {"_id": None, "total_likes": {"$sum": "$likes_count"}}}
         ]
-        agg_result = await posts_col.aggregate(pipeline).to_list(length=1)
-        total_reactions = max(0, int(agg_result[0]["total_likes"])) if agg_result and "total_likes" in agg_result[0] else 0
+        posts_task = posts_col.aggregate(pipeline).to_list(length=1)
 
         # Calculate Two-Way Review Stats (Host vs Buddy)
         host_rev_pipeline = [
             {"$match": {"reviewee_user_id": user_id_str, "review_type": "host"}},
             {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
         ]
-        host_agg = await reviews_col.aggregate(host_rev_pipeline).to_list(length=1)
-        host_reviews_count = host_agg[0]["total"] if host_agg else 0
-        host_rating = round(host_agg[0]["avg_rating"], 1) if host_agg else 0.0
+        host_task = reviews_col.aggregate(host_rev_pipeline).to_list(length=1)
 
         buddy_rev_pipeline = [
             {"$match": {"reviewee_user_id": user_id_str, "review_type": "buddy"}},
             {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
         ]
-        buddy_agg = await reviews_col.aggregate(buddy_rev_pipeline).to_list(length=1)
+        buddy_task = reviews_col.aggregate(buddy_rev_pipeline).to_list(length=1)
+
+        # Calculate Unread Conversations Count (distinct senders with unread incoming messages)
+        unread_conv_pipeline = [
+            {
+                "$match": {
+                    "recipient_id": user_id_str,
+                    "status": {"$ne": "seen"},
+                    "deleted_for": {"$ne": user_id_str},
+                }
+            },
+            {"$group": {"_id": "$sender_id"}},
+            {"$count": "total_unread"},
+        ]
+        unread_task = messages_col.aggregate(unread_conv_pipeline).to_list(length=1)
+
+        followers_count_res, agg_result, host_agg, buddy_agg, unread_agg = await asyncio.gather(
+            followers_task, posts_task, host_task, buddy_task, unread_task
+        )
+
+        followers_count = max(0, followers_count_res)
+        total_reactions = max(0, int(agg_result[0]["total_likes"])) if agg_result and "total_likes" in agg_result[0] else 0
+        host_reviews_count = host_agg[0]["total"] if host_agg else 0
+        host_rating = round(host_agg[0]["avg_rating"], 1) if host_agg else 0.0
         buddy_reviews_count = buddy_agg[0]["total"] if buddy_agg else 0
         buddy_rating = round(buddy_agg[0]["avg_rating"], 1) if buddy_agg else 0.0
+        unread_conversations_count = unread_agg[0]["total_unread"] if unread_agg else 0
 
         return {
             "followers_count": followers_count,
@@ -284,6 +310,7 @@ class UserDetailsService:
             "host_reviews_count": host_reviews_count,
             "buddy_rating": buddy_rating,
             "buddy_reviews_count": buddy_reviews_count,
+            "unread_conversations_count": unread_conversations_count,
         }
 
     async def get_user_details(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, Any]:
@@ -330,15 +357,15 @@ class UserDetailsService:
 
         if username is not None:
             username = username.strip()
-            if not username.startswith("@"):
+            if not username:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Username must start with '@'. Example: @johndoe",
+                    detail="Username cannot be empty.",
                 )
-            if len(username) < 2:
+            if len(username) > 24:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Username must contain characters after '@'.",
+                    detail="Username cannot exceed 24 characters.",
                 )
             existing_user_with_username = await user_details_col.find_one({"username": username})
             if existing_user_with_username and str(existing_user_with_username.get("user_id")) != user_id_str:

@@ -43,10 +43,10 @@ async def create_admin(
     now = datetime.now(timezone.utc)
     hashed_pwd = hash_password(password)
 
-    # Clean username to ensure leading @
-    clean_username = username.strip()
-    if not clean_username.startswith("@"):
-        clean_username = f"@{clean_username}"
+    # Clean username to ensure no leading @
+    clean_username = username.strip().lstrip("@")
+    if not clean_username:
+        clean_username = email.split("@")[0]
 
     # Upsert user record
     await users_col.update_one(

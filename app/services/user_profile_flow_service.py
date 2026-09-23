@@ -20,13 +20,11 @@ class UserProfileFlowService:
         if details:
             full_name = details.get("full_name")
             username = details.get("username", "")
-            if username and not username.startswith("@"):
-                username = f"@{username}"
             profile_picture = details.get("profile_picture")
         else:
             full_name = None
             email_name = user.get("email", "").split("@")[0] if user.get("email") else user_id_str[:6]
-            username = f"@{email_name}"
+            username = email_name
             profile_picture = None
 
         followers_task = follows_col.count_documents({"following_id": user_id_str})

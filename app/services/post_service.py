@@ -468,8 +468,6 @@ class PostService:
             for ud in details_docs:
                 u_id = ud.get("user_id")
                 username = ud.get("username", "")
-                if username and not username.startswith("@"):
-                    username = f"@{username}"
                 author_map[u_id] = {
                     "user_id": u_id,
                     "full_name": ud.get("full_name"),
@@ -935,12 +933,10 @@ class PostService:
                     u_id = u_detail.get("user_id")
                     found_user_ids.add(u_id)
                     username = u_detail.get("username", "")
-                    if username and not username.startswith("@"):
-                        username = f"@{username}"
                     creators.append({
                         "user_id": u_id,
                         "full_name": u_detail.get("full_name"),
-                        "username": username or f"@user_{u_id[:6]}",
+                        "username": username or f"user_{u_id[:6]}",
                         "profile_picture": u_detail.get("profile_picture"),
                     })
 
@@ -954,7 +950,7 @@ class PostService:
                             creators.append({
                                 "user_id": m_id,
                                 "full_name": email_name,
-                                "username": f"@{email_name}",
+                                "username": email_name,
                                 "profile_picture": None,
                             })
                     except Exception:

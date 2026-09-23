@@ -185,8 +185,6 @@ class FollowService:
 
                 details = details_map.get(follower_id)
                 username = details.get("username") if details and details.get("username") else f_user.get("email", "").split("@")[0]
-                if not username.startswith("@"):
-                    username = f"@{username}"
 
                 is_following = follower_id in i_follow_set if current_user_id != follower_id else False
                 is_mutual = is_following if effective_target_id == current_user_id else (
@@ -357,8 +355,6 @@ class FollowService:
 
                 details = details_map.get(following_id)
                 username = details.get("username") if details and details.get("username") else f_user.get("email", "").split("@")[0]
-                if not username.startswith("@"):
-                    username = f"@{username}"
 
                 is_following = True if effective_target_id == current_user_id else (following_id in i_follow_set)
                 is_mutual = (following_id in follow_me_set)

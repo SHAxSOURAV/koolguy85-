@@ -72,7 +72,7 @@ def make_user_details_doc(user_id: str = FAKE_USER_ID) -> dict:
         "_id": ObjectId(),
         "user_id": user_id,
         "full_name": "Test User",
-        "username": "@testuser",
+        "username": "testuser",
         "profile_picture": "https://example.com/pic.jpg",
         "experience_label": "beginner",
         "favorite_fishing": ["Bass Fishing"],

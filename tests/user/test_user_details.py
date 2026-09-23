@@ -23,8 +23,22 @@ class TestGetUserDetails:
         resp = await client.get("/api/v1/user-details/me", headers=user_auth_header)
         assert resp.status_code == 200
         data = resp.json()
-        assert data["username"] == "@testuser"
+        assert data["username"] == "testuser"
         assert data["experience_label"] == "beginner"
+        assert data["unread_conversations_count"] == 0
+
+    async def test_get_me_with_unread_conversations(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_details"].find_one = AsyncMock(
+            return_value=make_user_details_doc(user_id=FAKE_USER_ID)
+        )
+        mock_msg_agg = MagicMock()
+        mock_msg_agg.to_list = AsyncMock(return_value=[{"total_unread": 3}])
+        mock_db_with_user["user_messages"].aggregate = MagicMock(return_value=mock_msg_agg)
+
+        resp = await client.get("/api/v1/user-details/me", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["unread_conversations_count"] == 3
 
     async def test_get_me_unauthenticated(self, client):
         resp = await client.get("/api/v1/user-details/me")
@@ -45,7 +59,7 @@ class TestCreateUserDetails:
         files = {"file": ("profile.jpg", make_dummy_image_bytes(), "image/jpeg")}
         data = {
             "full_name": "Test User",
-            "username": "@testuser",
+            "username": "Check Done",
             "city": "Dhaka",
             "state": "Dhaka",
             "experience_label": "beginner",
@@ -55,21 +69,53 @@ class TestCreateUserDetails:
         resp = await client.post("/api/v1/user-details", files=files, data=data, headers=user_auth_header)
         assert resp.status_code == 201
         res = resp.json()
-        assert res["username"] == "@testuser"
+        assert res["username"] == "Check Done"
         assert res["full_name"] == "Test User"
 
-    async def test_create_details_invalid_username_format(self, client, mock_db_with_user, user_auth_header):
+    async def test_create_details_valid_username_with_at(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_details"].insert_one = AsyncMock(
+            return_value=MagicMock(inserted_id=ObjectId())
+        )
         files = {"file": ("profile.jpg", make_dummy_image_bytes(), "image/jpeg")}
         data = {
             "full_name": "Test User",
-            "username": "no_at_symbol",
+            "username": "@testuser",
+            "city": "Dhaka",
+            "state": "Dhaka",
+            "experience_label": "beginner",
+        }
+        resp = await client.post("/api/v1/user-details", files=files, data=data, headers=user_auth_header)
+        assert resp.status_code == 201
+        assert resp.json()["username"] == "@testuser"
+
+    async def test_username_case_sensitive_allowed(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_details"].insert_one = AsyncMock(return_value=MagicMock(inserted_id=ObjectId()))
+        files = {"file": ("profile.jpg", make_dummy_image_bytes(), "image/jpeg")}
+        data = {
+            "full_name": "Test User",
+            "username": "check done",
+            "city": "Dhaka",
+            "state": "Dhaka",
+            "experience_label": "beginner",
+        }
+        resp = await client.post("/api/v1/user-details", files=files, data=data, headers=user_auth_header)
+        assert resp.status_code == 201
+        assert resp.json()["username"] == "check done"
+
+    async def test_create_details_invalid_username_too_long(self, client, mock_db_with_user, user_auth_header):
+        files = {"file": ("profile.jpg", make_dummy_image_bytes(), "image/jpeg")}
+        data = {
+            "full_name": "Test User",
+            "username": "a" * 25,
             "city": "Dhaka",
             "state": "Dhaka",
             "experience_label": "beginner",
         }
         resp = await client.post("/api/v1/user-details", files=files, data=data, headers=user_auth_header)
         assert resp.status_code == 400
-        assert "Username must start with '@'" in resp.json()["detail"]
+        assert "Username cannot exceed 24 characters" in resp.json()["detail"]
 
     async def test_create_details_duplicate_username(self, client, mock_db_with_user, user_auth_header):
         other_user_details = make_user_details_doc(user_id=str(ObjectId()))
@@ -77,7 +123,7 @@ class TestCreateUserDetails:
         files = {"file": ("profile.jpg", make_dummy_image_bytes(), "image/jpeg")}
         data = {
             "full_name": "Test User",
-            "username": "@testuser",
+            "username": "testuser",
             "city": "Dhaka",
             "state": "Dhaka",
             "experience_label": "beginner",
@@ -90,7 +136,7 @@ class TestCreateUserDetails:
         files = {"file": ("profile.jpg", make_dummy_image_bytes(), "image/jpeg")}
         data = {
             "full_name": "Test User",
-            "username": "@testuser",
+            "username": "testuser",
             "city": "Dhaka",
             "state": "Dhaka",
             "experience_label": "expert_pro_invalid",
@@ -111,6 +157,16 @@ class TestUpdateUserDetails:
         assert resp.status_code == 200
         assert resp.json()["full_name"] == "Updated Name"
 
+    async def test_update_details_with_spaces_username(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_details"].find_one = AsyncMock(
+            side_effect=lambda q: make_user_details_doc(user_id=FAKE_USER_ID) if "user_id" in q else None
+        )
+        resp = await client.put("/api/v1/user-details/me", data={
+            "username": "Check Done",
+        }, headers=user_auth_header)
+        assert resp.status_code == 200
+        assert resp.json()["username"] == "Check Done"
+
     async def test_update_details_with_new_image(self, client, mock_db_with_user, user_auth_header):
         mock_db_with_user["user_details"].find_one = AsyncMock(
             side_effect=lambda q: make_user_details_doc(user_id=FAKE_USER_ID) if "user_id" in q else None
@@ -122,14 +178,15 @@ class TestUpdateUserDetails:
         assert resp.status_code == 200
         assert resp.json()["experience_label"] == "intermediate"
 
-    async def test_update_details_invalid_username(self, client, mock_db_with_user, user_auth_header):
+    async def test_update_details_valid_username_with_at(self, client, mock_db_with_user, user_auth_header):
         mock_db_with_user["user_details"].find_one = AsyncMock(
-            return_value=make_user_details_doc(user_id=FAKE_USER_ID)
+            side_effect=lambda q: make_user_details_doc(user_id=FAKE_USER_ID) if "user_id" in q else None
         )
         resp = await client.put("/api/v1/user-details/me", data={
-            "username": "invalid_username",
+            "username": "@angler_pro",
         }, headers=user_auth_header)
-        assert resp.status_code == 400
+        assert resp.status_code == 200
+        assert resp.json()["username"] == "@angler_pro"
 
     async def test_update_details_not_found(self, client, mock_db_with_user, user_auth_header):
         mock_db_with_user["user_details"].find_one = AsyncMock(return_value=None)

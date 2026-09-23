@@ -6,7 +6,7 @@ from app.models.user_details import ExperienceLabel
 
 class UserDetailsCreateRequest(BaseModel):
     full_name: str = Field(..., description="User's full name")
-    username: str = Field(..., description="User's username (must start with @, e.g. @johndoe)")
+    username: str = Field(..., description="User's unique username (up to 24 characters, spaces and symbols permitted)")
     city: str = Field(..., description="City name")
     state: str = Field(..., description="State name")
     experience_label: ExperienceLabel = Field(..., description="Experience level: beginner, intermediate, advanced")
@@ -17,17 +17,17 @@ class UserDetailsCreateRequest(BaseModel):
     @classmethod
     def validate_username(cls, v: str) -> str:
         v = v.strip()
-        if not v.startswith("@"):
-            raise ValueError("Username must start with '@'. Example: @johndoe")
-        if len(v) < 2:
-            raise ValueError("Username must contain characters after '@'.")
+        if not v:
+            raise ValueError("Username cannot be empty.")
+        if len(v) > 24:
+            raise ValueError("Username cannot exceed 24 characters.")
         return v
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "full_name": "John Doe",
-                "username": "@johndoe",
+                "username": "John Doe",
                 "city": "New York",
                 "state": "NY",
                 "experience_label": "intermediate",
@@ -39,7 +39,7 @@ class UserDetailsCreateRequest(BaseModel):
 
 class UserDetailsUpdateRequest(BaseModel):
     full_name: Optional[str] = Field(None, description="Optional updated full name")
-    username: Optional[str] = Field(None, description="Optional updated username (must start with @)")
+    username: Optional[str] = Field(None, description="Optional updated username (up to 24 characters, spaces and symbols permitted)")
     city: Optional[str] = Field(None, description="Optional updated city")
     state: Optional[str] = Field(None, description="Optional updated state")
     experience_label: Optional[ExperienceLabel] = Field(None, description="Optional updated experience level")
@@ -51,17 +51,17 @@ class UserDetailsUpdateRequest(BaseModel):
     def validate_username(cls, v: Optional[str]) -> Optional[str]:
         if v is not None:
             v = v.strip()
-            if not v.startswith("@"):
-                raise ValueError("Username must start with '@'. Example: @johndoe")
-            if len(v) < 2:
-                raise ValueError("Username must contain characters after '@'.")
+            if not v:
+                raise ValueError("Username cannot be empty.")
+            if len(v) > 24:
+                raise ValueError("Username cannot exceed 24 characters.")
         return v
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "full_name": "John Doe Updated",
-                "username": "@johndoe_updated",
+                "username": "Check Done",
                 "city": "Los Angeles",
                 "state": "CA",
                 "experience_label": "advanced",
@@ -88,6 +88,7 @@ class UserDetailsResponse(BaseModel):
     host_reviews_count: int = Field(default=0, ge=0, description="Total reviews received as a Trip Host")
     buddy_rating: float = Field(default=0.0, ge=0.0, le=5.0, description="Average review rating received as a Fishing Buddy/Participant")
     buddy_reviews_count: int = Field(default=0, ge=0, description="Total reviews received as a Fishing Buddy/Participant")
+    unread_conversations_count: int = Field(default=0, ge=0, description="Total count of unread conversations")
     timezone: Optional[str] = "UTC"
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -111,6 +112,7 @@ class UserDetailsResponse(BaseModel):
                 "host_reviews_count": 12,
                 "buddy_rating": 5.0,
                 "buddy_reviews_count": 4,
+                "unread_conversations_count": 2,
                 "created_at": "2026-08-01T10:00:00Z",
                 "updated_at": "2026-08-01T10:00:00Z"
             }

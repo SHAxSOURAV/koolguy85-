@@ -29,8 +29,9 @@ class UserDetailsModel(BaseModel):
     @classmethod
     def validate_username(cls, v: str) -> str:
         v = v.strip()
-        if not v.startswith("@"):
-            raise ValueError("Username must start with '@'. Example: @johndoe")
-        if len(v) < 2:
-            raise ValueError("Username must contain characters after '@'.")
+        if not v:
+            raise ValueError("Username cannot be empty.")
+        if len(v) > 24:
+            raise ValueError("Username cannot exceed 24 characters.")
         return v
+

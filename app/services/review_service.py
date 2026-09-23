@@ -36,8 +36,6 @@ class ReviewService:
                 is_verified = bool(u_doc.get("is_identity_verified") or u_doc.get("is_verified"))
 
         username = details.get("username") if details and details.get("username") else f"angler_{user_id[:6]}"
-        if not username.startswith("@"):
-            username = f"@{username}"
 
         return {
             "user_id": user_id,
