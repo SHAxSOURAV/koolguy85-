@@ -10,11 +10,13 @@ from app.services.notification_service import notification_service
 
 logger = logging.getLogger("trip_lifecycle_service")
 
-# Auto-completion threshold: 10 hours after scheduled start time
-TRIP_AUTO_COMPLETE_HOURS = 10
+# Auto-completion threshold: 1 minute after scheduled start time (temporary for testing)
+TRIP_AUTO_COMPLETE_MINUTES = 3
+TRIP_AUTO_COMPLETE_HOURS = TRIP_AUTO_COMPLETE_MINUTES / 60
 
-# Review prompt notification threshold: 16 hours after scheduled start time
-TRIP_REVIEW_PROMPT_HOURS = 16
+# Review prompt notification threshold: 1 minute after completion / 2 minutes after start time (temporary for testing)
+TRIP_REVIEW_PROMPT_MINUTES = 5
+TRIP_REVIEW_PROMPT_HOURS = TRIP_REVIEW_PROMPT_MINUTES / 60
 
 
 def parse_trip_start_datetime(trip: dict) -> Optional[datetime]:
@@ -107,13 +109,13 @@ def is_trip_rsvp_closed(trip: dict, now: Optional[datetime] = None) -> bool:
 class TripLifecycleService:
     """
     Manages automated trip lifecycle transitions and timed push notifications:
-    1. Auto-completes trips 10 hours after start time.
-    2. Sends review prompt push notifications 16 hours after start time to host & confirmed buddies.
+    1. Auto-completes trips 1 minute after start time.
+    2. Sends review prompt push notifications 1 minute after completion (or 2 minutes after start time) to host & confirmed buddies.
     """
 
     async def auto_complete_expired_trips(self, db: AsyncIOMotorDatabase) -> int:
         """
-        Finds all upcoming trips where (now >= start_time + 10 hours) and marks them 'completed'.
+        Finds all upcoming trips where (now >= start_time + 1 minute) and marks them 'completed'.
         Broadcasts WebSocket 'trip_completed' event to the trip room.
         Returns count of auto-completed trips.
         """
@@ -132,8 +134,8 @@ class TripLifecycleService:
             if not start_dt:
                 continue
 
-            # Check if 10 hours have passed since scheduled start time
-            completion_threshold = start_dt + timedelta(hours=TRIP_AUTO_COMPLETE_HOURS)
+            # Check if 1 minute has passed since scheduled start time
+            completion_threshold = start_dt + timedelta(minutes=TRIP_AUTO_COMPLETE_MINUTES)
             if now >= completion_threshold:
                 trip_id = str(trip["_id"])
                 update_fields = {
@@ -144,7 +146,7 @@ class TripLifecycleService:
                 }
                 await trips_col.update_one({"_id": trip["_id"]}, {"$set": update_fields})
                 completed_count += 1
-                logger.info(f"Auto-completed trip {trip_id} ('{trip.get('trip_name')}') 10h after start.")
+                logger.info(f"Auto-completed trip {trip_id} ('{trip.get('trip_name')}') 1m after start.")
 
                 # Broadcast WebSocket event to room
                 try:
@@ -187,8 +189,15 @@ class TripLifecycleService:
             if not start_dt:
                 continue
 
-            # Check if 16 hours have passed since scheduled start time
-            review_threshold = start_dt + timedelta(hours=TRIP_REVIEW_PROMPT_HOURS)
+            # Check if review prompt threshold is reached:
+            # Dynamic post-completion gap or scheduled threshold after start time
+            completed_dt = parse_datetime_flexible(trip.get("completed_at"))
+            post_complete_mins = max(1, TRIP_REVIEW_PROMPT_MINUTES - TRIP_AUTO_COMPLETE_MINUTES)
+            if completed_dt:
+                review_threshold = completed_dt + timedelta(minutes=post_complete_mins)
+            else:
+                review_threshold = start_dt + timedelta(minutes=TRIP_REVIEW_PROMPT_MINUTES)
+
             if now < review_threshold:
                 continue
 
@@ -331,7 +340,7 @@ class TripLifecycleService:
                 },
             )
             prompts_sent_trips += 1
-            logger.info(f"Dispatched 16h review prompts for trip {trip_id} ('{trip_name}').")
+            logger.info(f"Dispatched review prompts for trip {trip_id} ('{trip_name}').")
 
         return prompts_sent_trips
 
@@ -339,10 +348,10 @@ class TripLifecycleService:
 trip_lifecycle_service = TripLifecycleService()
 
 
-async def run_trip_lifecycle_worker(check_interval_seconds: int = 60) -> None:
+async def run_trip_lifecycle_worker(check_interval_seconds: int = 10) -> None:
     """
-    Continuous background loop checking for trip auto-completion (10h)
-    and review push notifications (16h). Runs inside FastAPI lifespan.
+    Continuous background loop checking for trip auto-completion (1m)
+    and review push notifications (1m post-completion / 2m after start). Runs inside FastAPI lifespan.
     """
     from app.core.database import get_db
 

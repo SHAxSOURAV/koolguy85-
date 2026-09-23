@@ -25,8 +25,8 @@ async def lifespan(app: FastAPI):
     await connect_to_mongo()
     await init_db()
 
-    # Start automated trip lifecycle background worker (10h auto-completion & 16h review notifications)
-    worker_task = asyncio.create_task(run_trip_lifecycle_worker())
+    # Start automated trip lifecycle background worker (1m auto-completion & 1m post-completion review notifications)
+    worker_task = asyncio.create_task(run_trip_lifecycle_worker(check_interval_seconds=10))
 
     yield
 

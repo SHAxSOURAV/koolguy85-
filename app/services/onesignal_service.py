@@ -20,7 +20,20 @@ class OneSignalService:
             logger.warning("OneSignal credentials not configured. Push notification skipped.")
             return False
 
-        if not player_ids:
+        import uuid
+        uuid_pids = []
+        external_pids = []
+        for pid in player_ids:
+            clean = str(pid).strip()
+            if not clean:
+                continue
+            try:
+                uuid.UUID(clean)
+                uuid_pids.append(clean)
+            except (ValueError, AttributeError):
+                external_pids.append(clean)
+
+        if not uuid_pids and not external_pids:
             return False
 
         url = "https://onesignal.com/api/v1/notifications"
@@ -30,10 +43,14 @@ class OneSignalService:
         }
         payload = {
             "app_id": settings.ONESIGNAL_APP_ID,
-            "include_player_ids": player_ids,
             "headings": {"en": title},
             "contents": {"en": message},
         }
+        if uuid_pids:
+            payload["include_player_ids"] = uuid_pids
+        if external_pids:
+            payload["include_aliases"] = {"external_id": external_pids}
+
         if data:
             payload["data"] = data
 

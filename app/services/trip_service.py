@@ -13,6 +13,7 @@ from app.services.s3_service import s3_service
 from app.services.notification_service import notification_service
 from app.services.trip_lifecycle_service import (
     TRIP_AUTO_COMPLETE_HOURS,
+    TRIP_AUTO_COMPLETE_MINUTES,
     parse_trip_start_datetime,
     parse_datetime_flexible,
     get_effective_rsvp_deadline,
@@ -152,7 +153,7 @@ class TripService:
         completed_at = trip_doc.get("completed_at")
         start_dt = parse_trip_start_datetime(trip_doc)
         if trip_status == "upcoming":
-            if start_dt and now >= (start_dt + timedelta(hours=TRIP_AUTO_COMPLETE_HOURS)):
+            if start_dt and now >= (start_dt + timedelta(minutes=TRIP_AUTO_COMPLETE_MINUTES)):
                 trip_status = "completed"
                 if not completed_at:
                     completed_at = now
@@ -1395,8 +1396,8 @@ class TripService:
             }
 
         start_dt = parse_trip_start_datetime(trip)
-        if start_dt and now >= (start_dt + timedelta(hours=TRIP_AUTO_COMPLETE_HOURS)):
-            # Trip has auto-completed (10 hours after start time)
+        if start_dt and now >= (start_dt + timedelta(minutes=TRIP_AUTO_COMPLETE_MINUTES)):
+            # Trip has auto-completed (2 minutes after start time)
             await trips_col.update_one(
                 {"_id": obj_id},
                 {"$set": {"status": "completed", "completed_at": now, "auto_completed": True, "updated_at": now}}
