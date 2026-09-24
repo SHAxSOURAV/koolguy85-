@@ -6,6 +6,7 @@ import type {
   HideVerificationPayload,
   RejectVerificationPayload,
   SetVerificationStatusPayload,
+  UserVerificationDetailResponse,
   VerificationListQuery,
   VerificationRequest,
 } from "@/types/verification";
@@ -51,6 +52,14 @@ export const verificationsApi = baseApi.injectEndpoints({
       query: (verificationId) => `/admin/verifications/${verificationId}`,
       providesTags: (_result, _error, verificationId) => [
         { type: "Verification", id: verificationId },
+      ],
+    }),
+
+    getUserVerification: builder.query<UserVerificationDetailResponse, string>({
+      query: (userId) => `/admin/users/${userId}/verification`,
+      providesTags: (_result, _error, userId) => [
+        { type: "Verification", id: `USER_${userId}` },
+        { type: "User", id: userId },
       ],
     }),
 
@@ -145,6 +154,7 @@ export const {
   useGetVerificationsQuery,
   useGetHiddenVerificationsQuery,
   useGetVerificationByIdQuery,
+  useGetUserVerificationQuery,
   useApproveVerificationMutation,
   useRejectVerificationMutation,
   useSetVerificationStatusMutation,

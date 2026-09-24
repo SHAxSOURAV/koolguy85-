@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { App, Pagination, Segmented } from "antd";
+import { App, Segmented } from "antd";
 import { useRouter } from "next/navigation";
 import NotificationItem from "@/components/notifications/NotificationItem";
 import NotificationDetailModal from "@/components/notifications/NotificationDetailModal";
 import CustomButton from "@/components/common/CustomButton";
+import CustomPagination from "@/components/common/CustomPagination";
 import { EmptyState, ErrorState, SkeletonBlock } from "@/components/common/QueryStateView";
 import { WarningToaster } from "@/components/toaster";
 import { BackArrowIcon } from "@/components/icons/ActionIcons";
@@ -14,11 +15,10 @@ import {
   useGetNotificationsQuery,
   useLazyGetNotificationByIdQuery,
   useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
 } from "@/redux/features/notifications/notificationsApi";
 import { getApiErrorMessage } from "@/utils/apiError";
 import type { AdminNotification } from "@/types/notification";
-
-const PAGE_SIZE = 10;
 
 type ReadFilter = "all" | "unread" | "read";
 
@@ -34,6 +34,7 @@ export default function NotificationList() {
 
   const [readFilter, setReadFilter] = useState<ReadFilter>("all");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [pendingDelete, setPendingDelete] = useState<AdminNotification | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
 
@@ -43,12 +44,13 @@ export default function NotificationList() {
 
   const { data, isLoading, isFetching, isError, error, refetch } = useGetNotificationsQuery({
     page,
-    size: PAGE_SIZE,
+    size: pageSize,
     is_read: readFilter === "all" ? undefined : readFilter === "read",
   });
 
   // Opening the detail marks it read server-side, so it runs only on demand.
   const [fetchDetail, detailResult] = useLazyGetNotificationByIdQuery();
+  const [markRead] = useMarkNotificationReadMutation();
   const [markAllRead, { isLoading: isMarkingAll }] = useMarkAllNotificationsReadMutation();
   const [deleteNotification, { isLoading: isDeleting }] = useDeleteNotificationMutation();
 
@@ -57,6 +59,14 @@ export default function NotificationList() {
   const handleOpen = (notification: AdminNotification) => {
     setDetailOpen(true);
     fetchDetail(notification.id);
+  };
+
+  const handleMarkRead = async (notificationId: string) => {
+    try {
+      await markRead(notificationId).unwrap();
+    } catch {
+      // Ignored for smoother navigation
+    }
   };
 
   const handleMarkAllAsRead = async () => {
@@ -83,17 +93,18 @@ export default function NotificationList() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+      {/* Top Header bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
         <button
           onClick={() => router.back()}
-          className="flex items-center gap-2 text-xl font-bold text-white hover:text-primary-lime transition-colors"
+          className="flex items-center gap-2.5 text-xl font-bold text-white hover:text-primary-lime transition-colors"
         >
-          <span className="w-8 h-8 rounded-full border border-dark-borderLight flex items-center justify-center">
+          <span className="w-8 h-8 rounded-md border border-dark-borderLight flex items-center justify-center hover:border-primary-lime transition-colors">
             <BackArrowIcon className="w-4 h-4 text-white hover:text-primary-lime transition-colors" size={16} />
           </span>
           <span>Notifications</span>
           {unreadCount > 0 && (
-            <span className="ml-1 px-2 py-0.5 rounded-full bg-primary-lime text-[#020d18] text-[11px] font-extrabold">
+            <span className="ml-1 px-2 py-0.5 rounded-md bg-primary-lime text-[#020d18] text-[11px] font-extrabold">
               {unreadCount}
             </span>
           )}
@@ -102,8 +113,12 @@ export default function NotificationList() {
         <div className="flex items-center gap-3">
           <Segmented<ReadFilter>
             value={readFilter}
-            onChange={setReadFilter}
+            onChange={(val) => {
+              setReadFilter(val);
+              setPage(1);
+            }}
             options={READ_FILTERS}
+            className="!rounded-md"
           />
           <CustomButton
             title="Mark All As Read"
@@ -111,7 +126,7 @@ export default function NotificationList() {
             variant="outline"
             loading={isMarkingAll}
             disabled={unreadCount === 0}
-            className="!py-2 !px-4 !text-xs !font-bold rounded-full"
+            className="!py-2 !px-4 !text-xs !font-bold !rounded-md"
           />
         </div>
       </div>
@@ -122,9 +137,9 @@ export default function NotificationList() {
           onRetry={refetch}
         />
       ) : isLoading ? (
-        <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading notifications">
+        <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading notifications">
           {Array.from({ length: 4 }).map((_, index) => (
-            <SkeletonBlock key={index} className="h-24 !rounded-2xl" />
+            <SkeletonBlock key={index} className="h-20 !rounded-lg" />
           ))}
         </div>
       ) : items.length === 0 ? (
@@ -139,32 +154,37 @@ export default function NotificationList() {
         />
       ) : (
         <>
-          <div className={`flex flex-col gap-4 transition-opacity ${isFetching ? "opacity-60" : ""}`}>
+          <div className={`flex flex-col gap-3 transition-opacity ${isFetching ? "opacity-60" : ""}`}>
             {items.map((item) => (
               <NotificationItem
                 key={item.id}
                 notification={item}
                 onOpen={handleOpen}
                 onDelete={setPendingDelete}
+                onMarkRead={handleMarkRead}
                 disabled={isDeleting && pendingDelete?.id === item.id}
               />
             ))}
           </div>
 
-          {(data?.total ?? 0) > PAGE_SIZE && (
-            <div className="flex justify-center pt-2">
-              <Pagination
-                current={page}
-                pageSize={PAGE_SIZE}
-                total={data?.total ?? 0}
-                onChange={setPage}
-                showSizeChanger={false}
-              />
-            </div>
-          )}
+          {/* Standard Sleek Dashboard Pagination */}
+          <CustomPagination
+            current={page}
+            total={data?.total ?? 0}
+            pageSize={pageSize}
+            pageSizeOptions={[5, 10, 20, 50]}
+            onPageChange={setPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setPage(1);
+            }}
+            itemLabel="notifications"
+            className="pt-4"
+          />
         </>
       )}
 
+      {/* Notification Detail Modal */}
       <NotificationDetailModal
         isOpen={detailOpen}
         onClose={() => setDetailOpen(false)}
@@ -177,6 +197,7 @@ export default function NotificationList() {
         }
       />
 
+      {/* Delete Confirmation Warning Toaster Modal */}
       <WarningToaster
         isOpen={pendingDelete !== null}
         onClose={() => setPendingDelete(null)}

@@ -67,3 +67,12 @@ export interface SetVerificationStatusPayload {
   verificationId: string;
   status: Extract<VerificationStatus, "approved" | "rejected">;
 }
+
+export interface UserVerificationDetailResponse {
+  has_verification: boolean;
+  user_id: string;
+  is_identity_verified: boolean;
+  verification?: VerificationRequest | null;
+  message?: string | null;
+}
+

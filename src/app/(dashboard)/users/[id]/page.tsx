@@ -8,6 +8,7 @@ import UserAvatar from "@/components/common/UserAvatar";
 import UserDetailsCard from "@/components/users/UserDetailsCard";
 import UserCommunityPostsTable from "@/components/users/UserCommunityPostsTable";
 import UserTripsTable from "@/components/users/UserTripsTable";
+import UserVerificationTab from "@/components/users/UserVerificationTab";
 import CustomButton from "@/components/common/CustomButton";
 import { ErrorState, SkeletonBlock } from "@/components/common/QueryStateView";
 import { WarningToaster } from "@/components/toaster";
@@ -27,7 +28,7 @@ export default function UserDetailPage() {
   const userId = params?.id ?? "";
   const { message } = App.useApp();
 
-  const [activeTab, setActiveTab] = useState<"posts" | "trips">("posts");
+  const [activeTab, setActiveTab] = useState<"posts" | "trips" | "verification">("posts");
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const [reason, setReason] = useState("");
 
@@ -204,19 +205,42 @@ export default function UserDetailPage() {
             <span className="absolute bottom-0 left-0 w-full h-0.5 bg-primary-lime rounded-full" />
           )}
         </button>
+        <button
+          onClick={() => setActiveTab("verification")}
+          className={`text-sm font-bold pb-3 relative transition-all ${
+            activeTab === "verification" ? "text-primary-lime" : "text-slate-400 hover:text-white"
+          }`}
+        >
+          Verification ({typeof user.stats?.total_verifications === "number" ? user.stats.total_verifications : user.verification_info ? 1 : 0})
+          {activeTab === "verification" && (
+            <span className="absolute bottom-0 left-0 w-full h-0.5 bg-primary-lime rounded-full" />
+          )}
+        </button>
       </div>
 
-      {activeTab === "posts" ? (
+      {activeTab === "posts" && (
         <UserCommunityPostsTable
           userId={user.user_id || userId}
           userName={displayName}
           userAvatar={profilePicture !== "—" ? profilePicture : undefined}
         />
-      ) : (
+      )}
+      {activeTab === "trips" && (
         <UserTripsTable
           userId={user.user_id || userId}
           userName={displayName}
           userAvatar={profilePicture !== "—" ? profilePicture : undefined}
+        />
+      )}
+      {activeTab === "verification" && (
+        <UserVerificationTab
+          userId={user.user_id || userId}
+          userName={displayName}
+          userEmail={user.email}
+          userAvatar={profilePicture !== "—" ? profilePicture : undefined}
+          isIdentityVerified={user.is_identity_verified}
+          verificationInfo={user.verification_info}
+          userDetails={user.user_details}
         />
       )}
 
