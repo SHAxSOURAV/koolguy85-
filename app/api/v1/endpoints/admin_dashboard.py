@@ -16,8 +16,10 @@ from app.schemas.admin_dashboard import (
     UpdateUserHideStatusRequest,
     UpdateUserStatusRequest,
 )
+from app.schemas.verification import UserVerificationDetailResponse
 from app.services.admin_dashboard_service import admin_dashboard_service
 from app.services.trip_datetime_service import resolve_timezone_name
+from app.services.verification_service import verification_service
 
 router = APIRouter(prefix="/admin", tags=["Admin Dashboard Sidebar"])
 
@@ -307,3 +309,36 @@ async def update_user_hide_admin(
         is_hidden=body.is_hidden,
         reason=body.reason,
     )
+
+
+@router.get(
+    "/users/{user_id}/verification",
+    response_model=UserVerificationDetailResponse,
+    summary="Get User Identity Verification Details (Admin User Tab)",
+    description=(
+        "Ultra-fast endpoint to retrieve the complete identity verification data and uploaded document images "
+        "for a specific user ID. Designed specifically for the Verification tab on the Admin User Details screen.\n\n"
+        "**Supported Status Values**:\n"
+        "- `draft`: Step 1 submitted without selfie\n"
+        "- `pending_admin_approval`: Awaiting administrator review\n"
+        "- `approved`: Approved identity verification\n"
+        "- `rejected`: Rejected identity verification with reason\n\n"
+        "**Supported Document ID Types**:\n"
+        "- `nid`: National ID card\n"
+        "- `passport`: Passport\n"
+        "- `driving_license`: Driving License\n\n"
+        "**Behavior & Edge Cases**:\n"
+        "- If user has submitted verification: Returns `has_verification: true` with full verification document.\n"
+        "- If user has NOT submitted verification: Returns `has_verification: false` and `verification: null`.\n"
+        "- If user ID does not exist: Returns 404 User not found."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_user_verification_admin(
+    request: Request,
+    user_id: str,
+    current_admin: dict = Depends(get_current_admin_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    return await verification_service.get_user_verification(db=db, user_id=user_id)
+

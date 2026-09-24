@@ -154,3 +154,63 @@ class VerificationListResponse(BaseModel):
             }
         }
     )
+
+
+class UserVerificationDetailResponse(BaseModel):
+    """
+    Schema for single user identity verification lookup in Admin User Details.
+    
+    Supported status values:
+    - 'draft': Initial step submitted without selfie
+    - 'pending_admin_approval': Awaiting administrator review
+    - 'approved': Verification approved, user is identity verified
+    - 'rejected': Verification rejected with reason
+    
+    Supported id_type values:
+    - 'nid': National Identification Card
+    - 'passport': International Passport
+    - 'driving_license': Driving License
+    """
+    has_verification: bool = Field(..., description="Whether this user has submitted identity verification")
+    user_id: str = Field(..., description="Target user identifier (e.g. 64f8a9e102f4a56c7d8e9f01)")
+    is_identity_verified: bool = Field(default=False, description="Whether the user account is currently identity verified in users collection")
+    verification: Optional[VerificationResponse] = Field(default=None, description="Complete verification document and uploaded images if submitted, null if not submitted")
+    message: Optional[str] = Field(default=None, description="Human-readable summary of verification status")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "has_verification": True,
+                "user_id": "64f8a9e102f4a56c7d8e9f01",
+                "is_identity_verified": False,
+                "verification": {
+                    "id": "64f8a9e102f4a56c7d8e9f99",
+                    "user_id": "64f8a9e102f4a56c7d8e9f01",
+                    "id_type": "nid",
+                    "id_front_url": "https://example.com/verifications/front.jpg",
+                    "id_back_url": "https://example.com/verifications/back.jpg",
+                    "is_agree_accurate": True,
+                    "selfie_url": "https://example.com/verifications/selfie.jpg",
+                    "status": "pending_admin_approval",
+                    "rejection_reason": None,
+                    "is_hidden": False,
+                    "hidden_reason": None,
+                    "user_details": {
+                        "user_id": "64f8a9e102f4a56c7d8e9f01",
+                        "email": "angler@example.com",
+                        "full_name": "Emily Carter",
+                        "username": "@emilycarter",
+                        "profile_picture": "https://example.com/profile.jpg",
+                        "city": "Austin",
+                        "state": "TX",
+                        "is_blocked": False,
+                        "blocked_reason": None
+                    },
+                    "created_at": "2026-08-24T10:00:00Z",
+                    "updated_at": "2026-08-24T10:05:00Z"
+                },
+                "message": "User verification data retrieved successfully."
+            }
+        }
+    )
+

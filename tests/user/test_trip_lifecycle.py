@@ -44,15 +44,15 @@ def make_lifecycle_trip(start_time_offset_mins: float, completed_offset_mins: fl
 
 class TestTripLifecycleWorker:
     def test_threshold_constants(self):
-        assert TRIP_AUTO_COMPLETE_MINUTES == 3
-        assert TRIP_REVIEW_PROMPT_MINUTES == 5
+        assert TRIP_AUTO_COMPLETE_MINUTES == 600
+        assert TRIP_REVIEW_PROMPT_MINUTES == 960
 
     @pytest.mark.asyncio
     async def test_auto_complete_threshold(self):
-        # Trip started 3.5 minutes ago -> should auto-complete (threshold is 3m)
-        expired_trip = make_lifecycle_trip(start_time_offset_mins=-3.5)
-        # Trip started 2.0 minutes ago -> should NOT auto-complete
-        pending_trip = make_lifecycle_trip(start_time_offset_mins=-2.0)
+        # Trip started 10.5 hours ago -> should auto-complete (threshold is 10h / 600m)
+        expired_trip = make_lifecycle_trip(start_time_offset_mins=-630)
+        # Trip started 9.0 hours ago -> should NOT auto-complete
+        pending_trip = make_lifecycle_trip(start_time_offset_mins=-540)
 
         db = MagicMock()
         db["trips"].find = MagicMock(return_value=make_mock_cursor([expired_trip, pending_trip]))
@@ -69,10 +69,11 @@ class TestTripLifecycleWorker:
 
     @pytest.mark.asyncio
     async def test_review_prompt_post_completion(self):
-        # Trip completed 2.5 minutes ago -> should dispatch review prompt (post-completion gap is 5-3=2m)
-        ready_trip = make_lifecycle_trip(start_time_offset_mins=-6.0, completed_offset_mins=-2.5)
-        # Trip completed 1.0 minute ago -> should NOT dispatch yet
-        not_ready_trip = make_lifecycle_trip(start_time_offset_mins=-4.0, completed_offset_mins=-1.0)
+        # Post-completion gap is 960 - 600 = 360m (6 hours)
+        # Trip completed 7 hours ago -> should dispatch review prompt
+        ready_trip = make_lifecycle_trip(start_time_offset_mins=-700, completed_offset_mins=-420)
+        # Trip completed 5 hours ago -> should NOT dispatch yet
+        not_ready_trip = make_lifecycle_trip(start_time_offset_mins=-600, completed_offset_mins=-300)
 
         db = MagicMock()
         db["trips"].find = MagicMock(return_value=make_mock_cursor([ready_trip, not_ready_trip]))

@@ -43,6 +43,7 @@ async def init_db():
     await admin_notifs_col.create_index([("is_read", 1), ("created_at", -1)])
     await admin_notifs_col.create_index("user_id")
     await admin_notifs_col.create_index("is_read")
+    await admin_notifs_col.create_index("read_at", expireAfterSeconds=259200)  # 72 hours TTL auto-deletion
 
     # Create community interaction indexes
     await db["post_likes"].create_index([("post_id", 1), ("user_id", 1)], unique=True)
@@ -57,8 +58,14 @@ async def init_db():
     await db["comment_reactions"].create_index("comment_id")
     await db["comment_reactions"].create_index([("comment_id", 1), ("reaction_type", 1)])
     await db["user_follows"].create_index([("follower_id", 1), ("following_id", 1)], unique=True)
+    await db["user_follows"].create_index([("following_id", 1), ("follower_id", 1)])
     await db["user_blocks"].create_index([("blocker_id", 1), ("blocked_id", 1)], unique=True)
     await db["user_blocks"].create_index("blocked_id")
+
+    # User message indexes for ultra-fast chat history and unread counters
+    await db["user_messages"].create_index([("recipient_id", 1), ("status", 1), ("sender_id", 1)])
+    await db["user_messages"].create_index([("sender_id", 1), ("recipient_id", 1), ("created_at", -1)])
+    await db["user_messages"].create_index([("recipient_id", 1), ("deleted_for", 1)])
 
     # Buddy indexes for feed social affinity lookups
     await db["buddies"].create_index("user_id")

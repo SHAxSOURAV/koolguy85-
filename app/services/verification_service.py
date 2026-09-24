@@ -567,5 +567,92 @@ class VerificationService:
 
         return await self.get_admin_verification_by_id(db, verification_id)
 
+    async def get_user_verification(
+        self,
+        db: AsyncIOMotorDatabase,
+        user_id: str,
+    ) -> Dict[str, Any]:
+        """
+        Ultra-fast retrieval of identity verification data for a specific user ID.
+        Runs user account, profile details, and verification document lookups concurrently.
+
+        Returns:
+            Dict containing has_verification (bool), user_id, is_identity_verified,
+            verification (VerificationResponse dict or None), and summary message.
+        """
+        if not user_id or not user_id.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="User ID is required.",
+            )
+
+        clean_user_id = user_id.strip()
+        if not ObjectId.is_valid(clean_user_id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid user ID format.",
+            )
+
+        obj_id = ObjectId(clean_user_id)
+        users_col = db["users"]
+        user_details_col = db["user_details"]
+        verifications_col = db["user_verifications"]
+
+        # Run concurrent lookups with minimal field projections for maximum performance
+        user_task = users_col.find_one(
+            {"_id": obj_id},
+            {"email": 1, "role": 1, "is_identity_verified": 1, "is_blocked": 1, "blocked_reason": 1, "is_verified": 1}
+        )
+        ver_task = verifications_col.find_one({"user_id": clean_user_id}, sort=[("created_at", -1)])
+        details_task = user_details_col.find_one(
+            {"user_id": clean_user_id},
+            {"full_name": 1, "username": 1, "profile_picture": 1, "city": 1, "state": 1}
+        )
+
+        user_doc, ver_doc, details_doc = await asyncio.gather(user_task, ver_task, details_task)
+
+        if not user_doc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found.",
+            )
+
+        # Fallback check on legacy identity_verifications collection if missing from user_verifications
+        if not ver_doc:
+            ver_doc = await db["identity_verifications"].find_one({"user_id": clean_user_id}, sort=[("created_at", -1)])
+
+        is_identity_verified = bool(user_doc.get("is_identity_verified", False))
+
+        if not ver_doc:
+            return {
+                "has_verification": False,
+                "user_id": clean_user_id,
+                "is_identity_verified": is_identity_verified,
+                "verification": None,
+                "message": "No identity verification request submitted by this user.",
+            }
+
+        formatted = format_verification_doc(ver_doc)
+        formatted["user_details"] = {
+            "user_id": clean_user_id,
+            "email": user_doc.get("email"),
+            "full_name": details_doc.get("full_name") if details_doc else None,
+            "username": details_doc.get("username") if details_doc else None,
+            "profile_picture": details_doc.get("profile_picture") if details_doc else None,
+            "city": details_doc.get("city") if details_doc else None,
+            "state": details_doc.get("state") if details_doc else None,
+            "is_blocked": bool(user_doc.get("is_blocked", False)),
+            "blocked_reason": user_doc.get("blocked_reason"),
+        }
+
+        return {
+            "has_verification": True,
+            "user_id": clean_user_id,
+            "is_identity_verified": is_identity_verified,
+            "verification": formatted,
+            "message": "User verification data retrieved successfully.",
+        }
+
 
 verification_service = VerificationService()
+

@@ -90,6 +90,7 @@ class ProximityService:
             {"$set": loc_doc},
             upsert=True,
         )
+        print(f"📍 [PROXIMITY] GPS saved user={user_id} lat={lat_clean:.6f} lng={lng_clean:.6f} speed={loc_doc['speed_mph']} heading={loc_doc['heading_degrees']}")
 
         # Scan for existing active pins within quarter-mile radius that this moving user just approached
         try:
@@ -180,6 +181,7 @@ class ProximityService:
                 continue
 
             _RECENT_USER_PIN_ALERTS[alert_key] = now
+            print(f"⚠️  [PROXIMITY] User {user_id} is {dist_miles:.3f}mi ({dist_meters:.0f}m) from pin '{pin.get('title')}' (pin_id={pin_id}, cat={category})")
 
             category = str(pin.get("category") or "hazard")
             category_label = category.replace("_", " ").title()
@@ -209,6 +211,7 @@ class ProximityService:
                     "pin": formatted_pin,
                 }
                 await ws_manager.send_personal_message(alert_frame, str(user_id))
+                print(f"🚨 [PROXIMITY] Sent 'hazard_proximity_alert' WS → user={user_id} for pin_id={pin_id} ({dist_meters:.0f}m away)")
                 alerts_sent += 1
 
             # 2. Push Notification fallback / companion
@@ -229,6 +232,8 @@ class ProximityService:
             except Exception as notify_err:
                 logger.warning(f"Push notification error for user {user_id}: {notify_err}")
 
+        if alerts_sent > 0:
+            print(f"📊 [PROXIMITY] Total {alerts_sent} alert(s) sent to user={user_id} for nearby pins")
         return alerts_sent
 
     async def get_user_location(self, db: AsyncIOMotorDatabase, user_id: str) -> Optional[Dict[str, Any]]:
@@ -292,7 +297,10 @@ class ProximityService:
         nearby_locations = [doc async for doc in nearby_cursor]
 
         if not nearby_locations:
+            print(f"📡 [PROXIMITY DISPATCH] No users within {radius_meters:.0f}m of new pin '{title}' at ({latitude}, {longitude})")
             return 0
+
+        print(f"📡 [PROXIMITY DISPATCH] Found {len(nearby_locations)} user(s) within {radius_meters:.0f}m of new pin '{title}' (pin_id={pin_id})")
 
         from app.core.websocket import ws_manager
         from app.services.notification_service import notification_service
@@ -340,6 +348,7 @@ class ProximityService:
                     "pin": formatted_pin,
                 }
                 await ws_manager.send_personal_message(alert_frame, target_uid)
+                print(f"🚨 [PROXIMITY DISPATCH] Sent 'hazard_proximity_alert' WS → user={target_uid} ({dist_meters:.0f}m away, online)")
                 alerts_sent += 1
 
             # 2. Push Notification fallback / companion
@@ -360,6 +369,8 @@ class ProximityService:
             except Exception as notify_err:
                 logger.warning(f"Push notification dispatch error for user {target_uid}: {notify_err}")
 
+        if alerts_sent > 0:
+            print(f"📊 [PROXIMITY DISPATCH] Total {alerts_sent} alert(s) dispatched for pin_id={pin_id}")
         return alerts_sent
 
 

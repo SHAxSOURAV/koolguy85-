@@ -11,7 +11,8 @@ class MapPinCreateRequest(BaseModel):
     longitude: float = Field(..., ge=-180.0, le=180.0, description="Longitude coordinate")
     description: Optional[str] = Field(None, description="Optional detail note for map report")
     address: Optional[str] = Field(None, description="Optional street address or location name")
-    expires_in_hours: int = Field(1, ge=1, le=72, description="Expiration time in hours (default 1 hour)")
+    expires_in_minutes: Optional[int] = Field(20, ge=1, le=4320, description="Expiration time in minutes (default 20 minutes)")
+    expires_in_hours: Optional[int] = Field(None, ge=1, le=72, description="Optional legacy expiration time in hours")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -22,7 +23,7 @@ class MapPinCreateRequest(BaseModel):
                 "longitude": -80.1918,
                 "description": "Police vehicle monitoring speed near boat ramp",
                 "address": "100 Ocean Drive, Miami, FL",
-                "expires_in_hours": 1
+                "expires_in_minutes": 20
             }
         }
     )

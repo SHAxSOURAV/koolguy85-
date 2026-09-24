@@ -147,6 +147,10 @@ class UserProfileResponse(BaseModel):
     city: Optional[str] = None
     state: Optional[str] = None
     experience_label: Optional[str] = None
+    favorite_fishing: List[str] = Field(
+        default_factory=list,
+        description="List of user's favorite fishing styles or spots (e.g. land-based, boat, kayak, fly-fishing, deep-sea)"
+    )
     followers_count: int = Field(default=0, ge=0)
     following_count: int = Field(default=0, ge=0)
     total_posts_count: int = Field(default=0, ge=0)
@@ -164,23 +168,26 @@ class UserProfileResponse(BaseModel):
         from_attributes=True,
         json_schema_extra={
             "example": {
-                "user_id": "64f8a9e102f4a56c7d8e9f01",
-                "full_name": "Sadim Hasan",
-                "username": "@Sadim3242",
-                "profile_picture": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/profile_pictures/user123.jpg",
+                "user_id": "6a6edb134db9b6b7b33c274b",
+                "full_name": "Sadim Hasan update",
+                "username": "Check Done",
+                "profile_picture": "https://amzn-s3-reelcircle-bucket.s3.eu-north-1.amazonaws.com/profile_pictures/6a6edb134db9b6b7b33c274b_7429accb_profile-1790061914851.jpg",
                 "city": "Mohakhali",
                 "state": "Dhaka",
-                "experience_label": "intermediate",
-                "followers_count": 150,
-                "following_count": 45,
-                "total_posts_count": 12,
-                "total_reactions_count": 340,
+                "experience_label": "advanced",
+                "favorite_fishing": [
+                    "land-based"
+                ],
+                "followers_count": 3,
+                "following_count": 3,
+                "total_posts_count": 18,
+                "total_reactions_count": 12,
                 "hosted_trips_count": 5,
-                "joined_trip_count": 8,
-                "host_rating": 4.9,
-                "host_reviews_count": 8,
-                "buddy_rating": 5.0,
-                "buddy_reviews_count": 4,
+                "joined_trip_count": 2,
+                "host_rating": 0.0,
+                "host_reviews_count": 0,
+                "buddy_rating": 0.0,
+                "buddy_reviews_count": 0,
                 "is_following": True,
                 "is_blocked": False
             }

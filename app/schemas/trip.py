@@ -12,6 +12,8 @@ class TripOwnerSummary(BaseModel):
     owner_is_verified: bool = Field(False, description="Whether creator is identity verified")
     host_rating: float = Field(default=0.0, description="Host rating received across hosted trips")
     buddy_rating: float = Field(default=0.0, description="Buddy rating received as participant")
+    unread_message_count: int = Field(0, description="Total unread private messages received from the trip owner")
+    has_unread_messages: bool = Field(False, description="Whether there are any unread messages from the trip owner (true if unread_message_count > 0)")
 
 
 class TripMemberSummary(BaseModel):
@@ -25,6 +27,8 @@ class TripMemberSummary(BaseModel):
     host_rating: float = Field(default=0.0, description="Host rating received across hosted trips")
     buddy_rating: float = Field(default=0.0, description="Buddy rating received as participant")
     joined_at: Optional[datetime] = Field(None, description="Timestamp when request was accepted")
+    unread_message_count: int = Field(0, description="Total unread private messages received from this confirmed member")
+    has_unread_messages: bool = Field(False, description="Whether there are any unread messages from this confirmed member (true if unread_message_count > 0)")
 
 
 
@@ -116,7 +120,11 @@ class TripResponse(BaseModel):
                     "owner_name": "John Angler",
                     "owner_username": "@johnangler",
                     "owner_profile_picture": "https://s3.amazonaws.com/profile.jpg",
-                    "owner_is_verified": True
+                    "owner_is_verified": True,
+                    "host_rating": 4.9,
+                    "buddy_rating": 5.0,
+                    "unread_message_count": 0,
+                    "has_unread_messages": False,
                 },
                 "joined_members": [],
                 "total_member_already_join": 0,

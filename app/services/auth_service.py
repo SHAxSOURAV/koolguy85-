@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from bson import ObjectId
@@ -29,6 +30,24 @@ from app.services.email_service import email_service
 from app.services.onesignal_service import onesignal_service
 
 
+def normalize_email(email: str) -> str:
+    """Safely strip whitespace and lower-case email addresses."""
+    return email.strip().lower() if email else ""
+
+
+async def find_user_by_email(users_col, email: str) -> Optional[dict]:
+    """
+    Look up user by email case-insensitively.
+    Checks exact normalized match first (O(1) index-backed), falling back to case-insensitive regex.
+    """
+    norm = normalize_email(email)
+    if not norm:
+        return None
+    return await users_col.find_one(
+        {"$or": [{"email": norm}, {"email": {"$regex": f"^{re.escape(norm)}$", "$options": "i"}}]}
+    )
+
+
 def format_user_doc(user_doc: dict) -> dict:
     if not user_doc:
         return None
@@ -52,6 +71,7 @@ def format_user_doc(user_doc: dict) -> dict:
 class AuthService:
     async def signup(self, db: AsyncIOMotorDatabase, request: SignupRequest) -> Dict[str, Any]:
         users_col = db["users"]
+        email = normalize_email(request.email)
 
         # 1. Validate Terms Agreement
         if not request.is_agree:
@@ -68,11 +88,10 @@ class AuthService:
             )
         validate_password_strength(request.password)
 
-        # 3. Check Existing User
-        existing_user = await users_col.find_one({"email": request.email})
+        # 3. Check Existing User (case-insensitive)
+        existing_user = await find_user_by_email(users_col, email)
 
-        otp_code = email_service.generate_otp()
-        otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
+        now = datetime.now(timezone.utc)
         hashed_pwd = hash_password(request.password)
 
         if existing_user:
@@ -81,27 +100,51 @@ class AuthService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Email is already registered and verified. Please sign in.",
                 )
-            # Re-signup for unverified user
+
+            # Re-signup for unverified user:
+            # Check if active OTP exists and was generated recently (< 60s ago).
+            # If so, reuse it so rapid re-submits or slow SMTP don't invalidate the code in flight.
+            existing_otp = str(existing_user.get("otp_code") or "").strip()
+            existing_expires_at = existing_user.get("otp_expires_at")
+            if existing_expires_at and existing_expires_at.tzinfo is None:
+                existing_expires_at = existing_expires_at.replace(tzinfo=timezone.utc)
+
+            if existing_otp and existing_expires_at and existing_expires_at > now:
+                remaining_secs = (existing_expires_at - now).total_seconds()
+                if remaining_secs > (settings.OTP_EXPIRE_MINUTES * 60 - 60):
+                    otp_code = existing_otp
+                    otp_expires_at = existing_expires_at
+                else:
+                    otp_code = email_service.generate_otp()
+                    otp_expires_at = now + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
+            else:
+                otp_code = email_service.generate_otp()
+                otp_expires_at = now + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
+
             await users_col.update_one(
                 {"_id": existing_user["_id"]},
                 {
                     "$set": {
+                        "email": email,
                         "hashed_password": hashed_pwd,
                         "otp_code": otp_code,
                         "otp_expires_at": otp_expires_at,
-                        "updated_at": datetime.now(timezone.utc),
+                        "updated_at": now,
                     }
                 },
             )
-            await email_service.send_verification_otp(request.email, otp_code)
+            await email_service.send_verification_otp(email, otp_code)
             return {
                 "message": "User re-registered successfully. Please verify your email with the OTP sent.",
                 "otp_debug": otp_code,
             }
 
         # 4. Create New User
+        otp_code = email_service.generate_otp()
+        otp_expires_at = now + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
+
         new_user = UserModel(
-            email=request.email,
+            email=email,
             hashed_password=hashed_pwd,
             role=UserRole.USER,
             is_verified=False,
@@ -112,7 +155,7 @@ class AuthService:
         result = await users_col.insert_one(user_dict)
         user_dict["_id"] = result.inserted_id
 
-        await email_service.send_verification_otp(request.email, otp_code)
+        await email_service.send_verification_otp(email, otp_code)
         return {
             "message": "Signup successful. Please verify your email with the OTP sent to your inbox.",
             "otp_debug": otp_code,
@@ -120,7 +163,8 @@ class AuthService:
 
     async def verify_email(self, db: AsyncIOMotorDatabase, request: VerifyEmailRequest) -> Dict[str, Any]:
         users_col = db["users"]
-        user = await users_col.find_one({"email": request.email})
+        email = normalize_email(request.email)
+        user = await find_user_by_email(users_col, email)
 
         if not user:
             raise HTTPException(
@@ -142,15 +186,11 @@ class AuthService:
                 "user": format_user_doc(user),
             }
 
-        otp_code = user.get("otp_code")
+        otp_code = str(user.get("otp_code") or "").strip()
         otp_expires_at = user.get("otp_expires_at")
+        input_otp = str(request.otp or "").strip()
 
-        if not otp_code or otp_code != request.otp:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid OTP verification code.",
-            )
-
+        # Check expiration first if timestamps exist
         if otp_expires_at:
             if otp_expires_at.tzinfo is None:
                 otp_expires_at = otp_expires_at.replace(tzinfo=timezone.utc)
@@ -160,11 +200,19 @@ class AuthService:
                     detail="OTP code has expired. Please request a new one.",
                 )
 
+        if not otp_code or otp_code != input_otp:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid OTP verification code.",
+            )
+
+        now = datetime.now(timezone.utc)
         update_fields = {
+            "email": email,
             "is_verified": True,
             "otp_code": None,
             "otp_expires_at": None,
-            "updated_at": datetime.now(timezone.utc),
+            "updated_at": now,
         }
         if request.onesignal_id:
             update_fields["onesignal_id"] = request.onesignal_id
@@ -191,7 +239,8 @@ class AuthService:
 
     async def resend_otp(self, db: AsyncIOMotorDatabase, request: ResendOtpRequest) -> Dict[str, Any]:
         users_col = db["users"]
-        user = await users_col.find_one({"email": request.email})
+        email = normalize_email(request.email)
+        user = await find_user_by_email(users_col, email)
 
         if not user:
             raise HTTPException(
@@ -205,15 +254,31 @@ class AuthService:
                 detail="User email is already verified.",
             )
 
-        otp_code = email_service.generate_otp()
-        otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
+        now = datetime.now(timezone.utc)
+        existing_otp = str(user.get("otp_code") or "").strip()
+        existing_expires_at = user.get("otp_expires_at")
+        if existing_expires_at and existing_expires_at.tzinfo is None:
+            existing_expires_at = existing_expires_at.replace(tzinfo=timezone.utc)
+
+        # Reuse recent OTP if generated within the last 60 seconds
+        if existing_otp and existing_expires_at and existing_expires_at > now:
+            remaining_secs = (existing_expires_at - now).total_seconds()
+            if remaining_secs > (settings.OTP_EXPIRE_MINUTES * 60 - 60):
+                otp_code = existing_otp
+                otp_expires_at = existing_expires_at
+            else:
+                otp_code = email_service.generate_otp()
+                otp_expires_at = now + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
+        else:
+            otp_code = email_service.generate_otp()
+            otp_expires_at = now + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
 
         await users_col.update_one(
             {"_id": user["_id"]},
-            {"$set": {"otp_code": otp_code, "otp_expires_at": otp_expires_at, "updated_at": datetime.now(timezone.utc)}},
+            {"$set": {"email": email, "otp_code": otp_code, "otp_expires_at": otp_expires_at, "updated_at": now}},
         )
 
-        await email_service.send_verification_otp(request.email, otp_code)
+        await email_service.send_verification_otp(email, otp_code)
         return {
             "message": "Verification OTP has been resent successfully.",
             "otp_debug": otp_code,
@@ -221,7 +286,8 @@ class AuthService:
 
     async def signin(self, db: AsyncIOMotorDatabase, request: SigninRequest) -> Dict[str, Any]:
         users_col = db["users"]
-        user = await users_col.find_one({"email": request.email})
+        email = normalize_email(request.email)
+        user = await find_user_by_email(users_col, email)
 
         if not user or not verify_password(request.password, user.get("hashed_password", "")):
             raise HTTPException(
@@ -342,7 +408,8 @@ class AuthService:
 
     async def forgot_password(self, db: AsyncIOMotorDatabase, request: ForgotPasswordRequest) -> Dict[str, Any]:
         users_col = db["users"]
-        user = await users_col.find_one({"email": request.email})
+        email = normalize_email(request.email)
+        user = await find_user_by_email(users_col, email)
 
         if not user:
             raise HTTPException(
@@ -350,15 +417,31 @@ class AuthService:
                 detail="Account not found with this email address. Please create an account first.",
             )
 
-        otp_code = email_service.generate_otp()
-        reset_otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
+        now = datetime.now(timezone.utc)
+        existing_otp = str(user.get("reset_otp_code") or "").strip()
+        existing_expires_at = user.get("reset_otp_expires_at")
+        if existing_expires_at and existing_expires_at.tzinfo is None:
+            existing_expires_at = existing_expires_at.replace(tzinfo=timezone.utc)
+
+        # Reuse recent reset OTP if generated within the last 60 seconds
+        if existing_otp and existing_expires_at and existing_expires_at > now:
+            remaining_secs = (existing_expires_at - now).total_seconds()
+            if remaining_secs > (settings.OTP_EXPIRE_MINUTES * 60 - 60):
+                otp_code = existing_otp
+                reset_otp_expires_at = existing_expires_at
+            else:
+                otp_code = email_service.generate_otp()
+                reset_otp_expires_at = now + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
+        else:
+            otp_code = email_service.generate_otp()
+            reset_otp_expires_at = now + timedelta(minutes=settings.OTP_EXPIRE_MINUTES)
 
         await users_col.update_one(
             {"_id": user["_id"]},
-            {"$set": {"reset_otp_code": otp_code, "reset_otp_expires_at": reset_otp_expires_at, "updated_at": datetime.now(timezone.utc)}},
+            {"$set": {"reset_otp_code": otp_code, "reset_otp_expires_at": reset_otp_expires_at, "updated_at": now}},
         )
 
-        await email_service.send_reset_password_otp(request.email, otp_code)
+        await email_service.send_reset_password_otp(email, otp_code)
         return {
             "message": "Password reset OTP has been sent to your email address.",
             "otp_debug": otp_code,
@@ -366,17 +449,20 @@ class AuthService:
 
     async def reset_password(self, db: AsyncIOMotorDatabase, request: ResetPasswordRequest) -> Dict[str, Any]:
         users_col = db["users"]
-        user = await users_col.find_one({"email": request.email})
+        email = normalize_email(request.email)
+        user = await find_user_by_email(users_col, email)
 
-        reset_otp_code = user.get("reset_otp_code") if user else None
-        reset_otp_expires_at = user.get("reset_otp_expires_at") if user else None
-
-        if not user or not reset_otp_code or reset_otp_code != request.otp:
+        if not user:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid password reset OTP code.",
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found.",
             )
 
+        reset_otp_code = str(user.get("reset_otp_code") or "").strip()
+        reset_otp_expires_at = user.get("reset_otp_expires_at")
+        input_otp = str(request.otp or "").strip()
+
+        # Check expiration first if timestamps exist
         if reset_otp_expires_at:
             if reset_otp_expires_at.tzinfo is None:
                 reset_otp_expires_at = reset_otp_expires_at.replace(tzinfo=timezone.utc)
@@ -386,10 +472,17 @@ class AuthService:
                     detail="Password reset OTP has expired. Please request a new one.",
                 )
 
+        if not reset_otp_code or reset_otp_code != input_otp:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid password reset OTP code.",
+            )
+
+        now = datetime.now(timezone.utc)
         update_data = {
             "reset_otp_code": None,
             "reset_otp_expires_at": None,
-            "updated_at": datetime.now(timezone.utc),
+            "updated_at": now,
         }
 
         # If new_password is provided, update password
@@ -450,6 +543,7 @@ class AuthService:
         self, db: AsyncIOMotorDatabase, request: CreateAdminRequest
     ) -> Dict[str, Any]:
         users_col = db["users"]
+        email = normalize_email(request.email)
 
         if request.password != request.confirm_password:
             raise HTTPException(
@@ -458,7 +552,7 @@ class AuthService:
             )
         validate_password_strength(request.password)
 
-        existing = await users_col.find_one({"email": request.email})
+        existing = await find_user_by_email(users_col, email)
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -466,7 +560,7 @@ class AuthService:
             )
 
         admin_model = UserModel(
-            email=request.email,
+            email=email,
             hashed_password=hash_password(request.password),
             role=UserRole.ADMIN,
             is_verified=True,

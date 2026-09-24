@@ -57,6 +57,7 @@ async def create_community_map_pin(
         longitude=body.longitude,
         description=body.description,
         address=body.address,
+        expires_in_minutes=body.expires_in_minutes,
         expires_in_hours=body.expires_in_hours,
     )
     return MapPinResponse(**result)

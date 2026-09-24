@@ -83,6 +83,14 @@ class TestAdminNotifications:
         data = resp.json()
         assert "deleted" in data["message"].lower()
 
+    async def test_cleanup_seen_notifications_after_72h(self, mock_db_with_user):
+        from app.services.admin_notification_service import admin_notification_service
+        mock_db_with_user["admin_notifications"].delete_many = AsyncMock(return_value=MagicMock(deleted_count=5))
+        deleted = await admin_notification_service.cleanup_seen_notifications_after_72h(mock_db_with_user)
+        assert deleted == 5
+        mock_db_with_user["admin_notifications"].delete_many.assert_called_once()
+
     async def test_unauthenticated(self, admin_client):
         resp = await admin_client.get("/api/v1/admin/notifications")
         assert resp.status_code in (401, 403)
+

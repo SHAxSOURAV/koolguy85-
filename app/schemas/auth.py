@@ -20,10 +20,15 @@ class DeleteAccountRequest(BaseModel):
 
 
 class SignupRequest(BaseModel):
-    email: EmailStr = Field(..., description="Valid email address")
-    password: str = Field(..., min_length=8, max_length=32, description="Secure password (8-32 chars)")
+    email: EmailStr = Field(..., description="Valid email address (case-insensitive, auto-trimmed)")
+    password: str = Field(..., min_length=8, max_length=32, description="Secure password (8-32 chars, requires uppercase, lowercase, number, symbol)")
     confirm_password: str = Field(..., min_length=8, max_length=32, description="Password confirmation")
     is_agree: bool = Field(..., description="Must agree to terms and conditions")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
 
     @field_validator("is_agree")
     @classmethod
@@ -45,9 +50,23 @@ class SignupRequest(BaseModel):
 
 
 class VerifyEmailRequest(BaseModel):
-    email: EmailStr = Field(..., description="Registered email address")
-    otp: str = Field(..., min_length=6, max_length=6, description="6-digit verification OTP code")
+    email: EmailStr = Field(..., description="Registered email address (case-insensitive, auto-trimmed)")
+    otp: str = Field(..., description="6-digit verification OTP code")
     onesignal_id: Optional[str] = Field(None, description="Optional OneSignal notification player ID")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
+
+    @field_validator("otp", mode="before")
+    @classmethod
+    def normalize_otp(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            v = v.strip()
+        if isinstance(v, str) and (len(v) != 6 or not v.isdigit()):
+            raise ValueError("OTP verification code must be a 6-digit numeric string.")
+        return v
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -61,7 +80,12 @@ class VerifyEmailRequest(BaseModel):
 
 
 class ResendOtpRequest(BaseModel):
-    email: EmailStr = Field(..., description="Registered email address")
+    email: EmailStr = Field(..., description="Registered email address (case-insensitive, auto-trimmed)")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -73,9 +97,14 @@ class ResendOtpRequest(BaseModel):
 
 
 class SigninRequest(BaseModel):
-    email: EmailStr = Field(..., description="Registered user email")
+    email: EmailStr = Field(..., description="Registered user email (case-insensitive, auto-trimmed)")
     password: str = Field(..., description="Account password")
     onesignal_id: Optional[str] = Field(None, description="Optional OneSignal notification player ID")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -101,7 +130,12 @@ class RefreshTokenRequest(BaseModel):
 
 
 class ForgotPasswordRequest(BaseModel):
-    email: EmailStr = Field(..., description="Registered user email to receive reset OTP")
+    email: EmailStr = Field(..., description="Registered user email to receive reset OTP (case-insensitive, auto-trimmed)")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -113,10 +147,24 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    email: EmailStr = Field(..., description="Registered user email")
-    otp: str = Field(..., min_length=6, max_length=6, description="6-digit reset OTP code")
+    email: EmailStr = Field(..., description="Registered user email (case-insensitive, auto-trimmed)")
+    otp: str = Field(..., description="6-digit reset OTP code")
     new_password: Optional[str] = Field(None, min_length=8, max_length=32, description="Optional new secure password")
     confirm_new_password: Optional[str] = Field(None, min_length=8, max_length=32, description="Optional confirmation of new password")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
+
+    @field_validator("otp", mode="before")
+    @classmethod
+    def normalize_otp(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            v = v.strip()
+        if isinstance(v, str) and (len(v) != 6 or not v.isdigit()):
+            raise ValueError("Reset OTP code must be a 6-digit numeric string.")
+        return v
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -147,13 +195,18 @@ class ChangePasswordRequest(BaseModel):
 
 
 class CreateAdminRequest(BaseModel):
-    email: EmailStr = Field(..., description="Admin email address")
+    email: EmailStr = Field(..., description="Admin email address (case-insensitive, auto-trimmed)")
     password: str = Field(..., min_length=8, max_length=32, description="Secure password for admin")
     confirm_password: str = Field(..., min_length=8, max_length=32, description="Confirm admin password")
     secret_key: Optional[str] = Field(
         None,
         description="Admin creation secret key (configured in .env; can also be passed as query parameter ?secret_key=...)",
     )
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
 
     model_config = ConfigDict(
         json_schema_extra={

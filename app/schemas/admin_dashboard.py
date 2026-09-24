@@ -75,6 +75,7 @@ class AdminUserDetailResponse(BaseModel):
             "total_trips": 0,
             "total_buddies": 0,
             "total_reports_against": 0,
+            "total_verifications": 0,
         }
     )
 

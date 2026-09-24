@@ -213,6 +213,7 @@ async def websocket_map_pins(
     user_id = str(user["_id"])
     room_id = "map_pins"
     await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
+    print(f"[Map Socket] Connected: user={user_id} joined room 'map_pins'")
 
     try:
         await websocket.send_json(encode_ws_payload({
@@ -228,6 +229,7 @@ async def websocket_map_pins(
             raw_msg = await websocket.receive_text()
             if raw_msg == "ping":
                 await websocket.send_text("pong")
+                print(f"[Map Socket] Heartbeat: ping/pong from user={user_id}")
                 continue
 
             try:
@@ -247,6 +249,7 @@ async def websocket_map_pins(
                         speed = float(data.get("speed_mph")) if data.get("speed_mph") is not None else None
                         heading = float(data.get("heading_degrees")) if data.get("heading_degrees") is not None else None
                         accuracy = float(data.get("accuracy_meters")) if data.get("accuracy_meters") is not None else None
+                        print(f"[Map Socket] Received 'location_update' from user={user_id} | lat={lat_f:.6f}, lng={lng_f:.6f}, speed={speed}, heading={heading}")
 
                         res = await proximity_service.update_user_location(
                             db=db,
@@ -263,14 +266,19 @@ async def websocket_map_pins(
                             "longitude": lng_f,
                             "updated_at": res["updated_at"].isoformat() if hasattr(res["updated_at"], "isoformat") else str(res["updated_at"]),
                         }))
+                        print(f"[Map Socket] Emitted 'location_updated' to user={user_id}")
                     except Exception as loc_err:
+                        print(f"[Map Socket] Error: 'location_update' failed for user={user_id} | {loc_err}")
                         await websocket.send_json(encode_ws_payload({"event": "error", "detail": f"Failed to record location: {str(loc_err)}"}))
                 else:
+                    print(f"[Map Socket] Warning: 'location_update' missing coordinates from user={user_id}")
                     await websocket.send_json(encode_ws_payload({"event": "error", "detail": "latitude and longitude required for location_update."}))
 
     except WebSocketDisconnect:
+        print(f"[Map Socket] Disconnected: user={user_id} left room 'map_pins'")
         ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
     except Exception as e:
+        print(f"[Map Socket] Error: unexpected failure for user={user_id} | {e}")
         logger.error(f"Map Pins WS error: {e}")
         ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
 

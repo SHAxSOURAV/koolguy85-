@@ -11,6 +11,7 @@ from app.schemas.verification import (
     BanUserFromVerificationRequest,
     HideVerificationRequest,
     RejectVerificationRequest,
+    UserVerificationDetailResponse,
     VerificationListResponse,
     VerificationResponse,
     VerificationStatusUpdateRequest,
@@ -82,6 +83,33 @@ async def get_hidden_admin_verifications(
         is_hidden=True,
     )
     return VerificationListResponse(**result)
+
+
+@router.get(
+    "/user/{user_id}",
+    response_model=UserVerificationDetailResponse,
+    summary="Get User Identity Verification Details by User ID",
+    description=(
+        "Ultra-fast endpoint to retrieve identity verification data and document photos for a specific user ID.\n\n"
+        "**Supported Status Values**:\n"
+        "- `draft`: Step 1 submitted without selfie\n"
+        "- `pending_admin_approval`: Awaiting admin review\n"
+        "- `approved`: Approved identity verification\n"
+        "- `rejected`: Rejected identity verification with reason\n\n"
+        "**Supported Document ID Types**:\n"
+        "- `nid`: National ID card\n"
+        "- `passport`: Passport\n"
+        "- `driving_license`: Driving License"
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_admin_verification_by_user_id(
+    request: Request,
+    user_id: str,
+    admin_user: dict = Depends(get_current_admin_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    return await verification_service.get_user_verification(db=db, user_id=user_id)
 
 
 @router.get(

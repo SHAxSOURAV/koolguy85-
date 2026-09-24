@@ -1,3 +1,4 @@
+import asyncio
 import math
 import re
 import uuid
@@ -58,7 +59,7 @@ class MapService:
             await saved_col.create_index([("location", "2dsphere")])
             self._indexes_ready = True
         except Exception as e:
-            print(f"[Warning] Map indexes creation notice: {str(e)}")
+            print(f"[Map Pin] Warning: index creation notice | {str(e)}")
 
     # --- Community Map Pins / Reports ---
 
@@ -72,10 +73,11 @@ class MapService:
         longitude: float,
         description: Optional[str] = None,
         address: Optional[str] = None,
-        expires_in_hours: int = 1,
+        expires_in_minutes: Optional[int] = 20,
+        expires_in_hours: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
-        Drops a community map report pin with 1-hour expiration.
+        Drops a community map report pin with 20-minute expiration by default (or custom expires_in_minutes/expires_in_hours).
         Triggers real-time proximity push notification to users within 500m radius.
         """
         await self.ensure_map_indexes(db)
@@ -83,7 +85,15 @@ class MapService:
         user_id_str = str(user["_id"])
         pins_col = db["community_map_pins"]
         now = datetime.now(timezone.utc)
-        expires_at = now + timedelta(hours=max(1, min(72, expires_in_hours)))
+
+        # Priority: expires_in_minutes (defaults to 20 minutes).
+        # Only use expires_in_hours if expires_in_minutes is None and expires_in_hours is provided.
+        if expires_in_minutes is not None:
+            expires_at = now + timedelta(minutes=max(1, expires_in_minutes))
+        elif expires_in_hours is not None:
+            expires_at = now + timedelta(hours=max(1, min(72, expires_in_hours)))
+        else:
+            expires_at = now + timedelta(minutes=20)
 
         new_pin = CommunityMapPinModel(
             user_id=user_id_str,
@@ -104,6 +114,8 @@ class MapService:
 
         res = await pins_col.insert_one(pin_dict)
         pin_id = str(res.inserted_id)
+        cat_label = category.value if isinstance(category, PinCategory) else str(category)
+        print(f"[Map Pin] Created: pin_id={pin_id}, category='{cat_label}', title='{title.strip()}', user={user_id_str}, location=({latitude}, {longitude}), expires_at={expires_at.isoformat()}")
 
         # Real-time Proximity Hazard Alert Dispatch (0.25 mile / 402.3m radius)
         try:
@@ -123,7 +135,7 @@ class MapService:
                 created_at=now,
             )
         except Exception as e:
-            print(f"[Warning] Failed proximity alert dispatch: {str(e)}")
+            print(f"[Map Pin] Warning: proximity alert dispatch failed | {str(e)}")
 
         formatted_pin = {
             "id": pin_id,
@@ -140,6 +152,9 @@ class MapService:
 
         try:
             from app.core.websocket import ws_manager
+            listener_count = ws_manager.get_room_socket_count("map_pins")
+            listener_ids = ws_manager.get_room_user_ids("map_pins")
+            print(f"[Map Pin] Emitting 'new_map_pin': pin_id={pin_id} | room='map_pins' has {listener_count} listener(s) | listener_ids={listener_ids}")
             await ws_manager.broadcast_to_room(
                 {
                     "event": "new_map_pin",
@@ -147,8 +162,13 @@ class MapService:
                 },
                 "map_pins",
             )
+            print(f"[Map Pin] Emitted 'new_map_pin': pin_id={pin_id} | delivered to {listener_count} listener(s)")
         except Exception:
-            pass
+            print(f"[Map Pin] Error: failed to emit 'new_map_pin' for pin_id={pin_id}")
+
+        # Schedule automatic deletion & WebSocket 'pin_deleted' event at expiration
+        delay_seconds = max(0.0, (expires_at - now).total_seconds())
+        asyncio.create_task(self._delayed_pin_expiry(db, pin_id, delay_seconds))
 
 
         return {
@@ -264,6 +284,68 @@ class MapService:
             "has_more": has_more,
         }
 
+    async def _delayed_pin_expiry(self, db: AsyncIOMotorDatabase, pin_id: str, delay_seconds: float) -> None:
+        """
+        Sleeps until pin expiration time, then deletes the pin from database and
+        broadcasts 'pin_deleted' event to 'map_pins' WebSocket room in real-time.
+        """
+        try:
+            await asyncio.sleep(delay_seconds)
+            pins_col = db["community_map_pins"]
+            obj_id = ObjectId(pin_id)
+            res = await pins_col.delete_one({"_id": obj_id})
+            if res.deleted_count > 0:
+                print(f"[Map Pin] Expired: pin_id={pin_id} deleted after {delay_seconds:.0f}s")
+                from app.core.websocket import ws_manager
+                await ws_manager.broadcast_to_room(
+                    {
+                        "event": "pin_deleted",
+                        "pin_id": pin_id,
+                        "reason": "expired",
+                    },
+                    "map_pins",
+                )
+                print(f"[Map Pin] Emitted 'pin_deleted' (reason=expired): pin_id={pin_id}")
+        except Exception as e:
+            print(f"[Map Pin] Warning: delayed expiry broadcast failed | {str(e)}")
+
+    async def cleanup_expired_map_pins(self, db: AsyncIOMotorDatabase) -> int:
+        """
+        Sweeps expired pins from community_map_pins and broadcasts 'pin_deleted'
+        events over WebSocket for each expired pin.
+        """
+        pins_col = db["community_map_pins"]
+        now = datetime.now(timezone.utc)
+        expired_cursor = pins_col.find({"expires_at": {"$lte": now}}).limit(100)
+        expired_pins = await expired_cursor.to_list(length=100)
+        if not expired_pins:
+            return 0
+
+        deleted_count = 0
+        from app.core.websocket import ws_manager
+
+        for pin in expired_pins:
+            pin_id = str(pin["_id"])
+            res = await pins_col.delete_one({"_id": pin["_id"]})
+            if res.deleted_count > 0:
+                deleted_count += 1
+                print(f"[Map Pin] Cleanup: expired pin deleted, pin_id={pin_id}")
+                try:
+                    await ws_manager.broadcast_to_room(
+                        {
+                            "event": "pin_deleted",
+                            "pin_id": pin_id,
+                            "reason": "expired",
+                        },
+                        "map_pins",
+                    )
+                except Exception:
+                    pass
+
+        if deleted_count > 0:
+            print(f"[Map Pin] Cleanup complete: {deleted_count} expired pin(s) removed")
+        return deleted_count
+
     async def get_community_map_pin_by_id(self, db: AsyncIOMotorDatabase, user: dict, pin_id: str) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         pins_col = db["community_map_pins"]
@@ -276,6 +358,28 @@ class MapService:
         pin = await pins_col.find_one({"_id": obj_id})
         if not pin:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Map pin not found.")
+
+        # Check if the pin has expired
+        now = datetime.now(timezone.utc)
+        exp = pin.get("expires_at")
+        if exp:
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp <= now:
+                await pins_col.delete_one({"_id": obj_id})
+                try:
+                    from app.core.websocket import ws_manager
+                    await ws_manager.broadcast_to_room(
+                        {
+                            "event": "pin_deleted",
+                            "pin_id": pin_id,
+                            "reason": "expired",
+                        },
+                        "map_pins",
+                    )
+                except Exception:
+                    pass
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Map pin has expired.")
 
         p_uid = str(pin["user_id"])
         c_votes = pin.get("correct_votes") or []
@@ -321,6 +425,7 @@ class MapService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the creator or admin can delete this pin.")
 
         await pins_col.delete_one({"_id": obj_id})
+        print(f"[Map Pin] Deleted: pin_id={pin_id} manually removed by user={user_id_str}")
 
         # Broadcast pin_deleted event to map_pins WebSocket room
         try:
@@ -383,6 +488,7 @@ class MapService:
             "updated_at": now,
         }
         await comments_col.insert_one(comment_doc)
+        print(f"[Map Pin] Voted: pin_id={pin_id}, user={user_id_str} (@{username}), is_correct={is_correct}, comment='{clean_comment}'")
 
         # Update votes on the pin atomically:
         # If is_correct == True: add to correct_votes, remove from incorrect_votes
@@ -430,6 +536,7 @@ class MapService:
         # Auto-removal trigger: if three distinct users add false, the pin is removed from database
         if false_count >= 3:
             await pins_col.delete_one({"_id": obj_id})
+            print(f"[Map Pin] Auto-removed: pin_id={pin_id} received 3 false reports | correct={true_count}, incorrect={false_count}")
 
             # Broadcast pin_deleted event to map_pins WebSocket room
             try:
@@ -775,3 +882,27 @@ class MapService:
 
 
 map_service = MapService()
+
+
+async def run_map_pins_cleanup_worker(check_interval_seconds: int = 10) -> None:
+    """
+    Continuous background worker checking for expired map pins.
+    Deletes expired pins from database and broadcasts 'pin_deleted' WebSocket events.
+    """
+    from app.core.database import get_db
+
+    while True:
+        try:
+            db = get_db()
+            if db is not None:
+                await map_service.cleanup_expired_map_pins(db)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            print(f"[Map Pin] Warning: cleanup worker encountered an issue | {str(e)}")
+
+        try:
+            await asyncio.sleep(check_interval_seconds)
+        except asyncio.CancelledError:
+            break
+

@@ -94,6 +94,18 @@ class TestMapPins:
         resp = await client.get(f"/api/v1/maps/pins/{str(ObjectId())}", headers=user_auth_header)
         assert resp.status_code == 404
 
+    async def test_get_pin_expired_returns_404(self, client, mock_db_with_user, user_auth_header):
+        from datetime import datetime, timedelta, timezone
+        expired_pdoc = make_pin_doc()
+        expired_pdoc["expires_at"] = datetime.now(timezone.utc) - timedelta(minutes=5)
+        mock_db_with_user["community_map_pins"].find_one = AsyncMock(return_value=expired_pdoc)
+        mock_db_with_user["community_map_pins"].delete_one = AsyncMock(return_value=MagicMock(deleted_count=1))
+
+        resp = await client.get(f"/api/v1/maps/pins/{FAKE_PIN_ID}", headers=user_auth_header)
+        assert resp.status_code == 404
+        assert "expired" in resp.json()["detail"].lower()
+        mock_db_with_user["community_map_pins"].delete_one.assert_called_once()
+
     async def test_delete_pin(self, client, mock_db_with_user, user_auth_header):
         pdoc = make_pin_doc()
         mock_db_with_user["community_map_pins"].find_one = AsyncMock(return_value=pdoc)

@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from bson import ObjectId
 from fastapi import HTTPException, status
@@ -20,10 +20,48 @@ def format_notification_doc(doc: dict) -> dict:
         doc["created_at"] = now
     if not doc.get("updated_at"):
         doc["updated_at"] = now
+
+    # Compute deep_link if not explicitly stored
+    if not doc.get("deep_link"):
+        ntype = doc.get("type")
+        uid = doc.get("user_id")
+        if ntype == "USER_ONBOARDED" and uid:
+            doc["deep_link"] = f"/users/{uid}"
+        elif ntype == "VERIFICATION_SUBMITTED":
+            data = doc.get("data") or {}
+            verif_id = data.get("verification_id")
+            doc["deep_link"] = f"/verification/{verif_id}" if verif_id else (f"/users/{uid}?tab=verification" if uid else "/verification")
+        elif ntype == "POST_REPORTED":
+            data = doc.get("data") or {}
+            rep_id = data.get("report_id")
+            doc["deep_link"] = f"/reported-posts/{rep_id}" if rep_id else "/reported-posts"
+        elif uid:
+            doc["deep_link"] = f"/users/{uid}"
+
     return doc
 
 
 class AdminNotificationService:
+    async def cleanup_seen_notifications_after_72h(self, db: AsyncIOMotorDatabase) -> int:
+        """
+        Deletes seen (read) admin notifications that were read over 72 hours ago.
+        Ensures notifications marked read more than 72 hours ago are cleaned up if not manually deleted.
+        """
+        try:
+            notifications_col = db["admin_notifications"]
+            cutoff = datetime.now(timezone.utc) - timedelta(hours=72)
+            result = await notifications_col.delete_many({
+                "is_read": True,
+                "$or": [
+                    {"read_at": {"$lte": cutoff}},
+                    {"read_at": {"$in": [None, False]}, "updated_at": {"$lte": cutoff}},
+                ],
+            })
+            return result.deleted_count
+        except Exception as e:
+            print(f"[Warning] Failed to cleanup 72h seen admin notifications: {str(e)}")
+            return 0
+
     async def create_user_onboarded_notification(
         self,
         db: AsyncIOMotorDatabase,
@@ -35,13 +73,22 @@ class AdminNotificationService:
 
         title = "New User Onboarded"
         message = f"User '{full_name}' ({username}) has successfully completed onboarding."
+        deep_link = f"/users/{user_id_str}"
+        data = {
+            "user_id": user_id_str,
+            "full_name": full_name,
+            "username": username,
+        }
 
         new_notification = AdminNotificationModel(
             type="USER_ONBOARDED",
             title=title,
             message=message,
             user_id=user_id_str,
+            data=data,
+            deep_link=deep_link,
             is_read=False,
+            read_at=None,
         )
 
         notif_dict = new_notification.model_dump(exclude={"id"})
@@ -74,6 +121,7 @@ class AdminNotificationService:
                         "title": formatted.get("title"),
                         "message": formatted.get("message"),
                         "user_id": formatted.get("user_id"),
+                        "deep_link": formatted.get("deep_link"),
                         "is_read": formatted.get("is_read", False),
                         "created_at": formatted.get("created_at").isoformat() if formatted.get("created_at") else None,
                     }
@@ -91,19 +139,30 @@ class AdminNotificationService:
         user_id_str: str,
         full_name: Optional[str] = None,
         username: Optional[str] = None,
+        verification_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         notifications_col = db["admin_notifications"]
 
         display_name = full_name or username or user_id_str[:6]
         title = "New Verification Request"
         message = f"User '{display_name}' has submitted an identity verification request for review."
+        deep_link = f"/verification/{verification_id}" if verification_id else f"/users/{user_id_str}?tab=verification"
+        data = {
+            "user_id": user_id_str,
+            "verification_id": verification_id,
+            "full_name": full_name,
+            "username": username,
+        }
 
         new_notification = AdminNotificationModel(
             type="VERIFICATION_SUBMITTED",
             title=title,
             message=message,
             user_id=user_id_str,
+            data=data,
+            deep_link=deep_link,
             is_read=False,
+            read_at=None,
         )
 
         notif_dict = new_notification.model_dump(exclude={"id"})
@@ -135,6 +194,67 @@ class AdminNotificationService:
                         "title": formatted.get("title"),
                         "message": formatted.get("message"),
                         "user_id": formatted.get("user_id"),
+                        "deep_link": formatted.get("deep_link"),
+                        "is_read": formatted.get("is_read", False),
+                        "created_at": formatted.get("created_at").isoformat() if formatted.get("created_at") else None,
+                    }
+                },
+                "admin_notifications",
+            )
+        except Exception:
+            pass
+
+        return formatted
+
+    async def create_user_reported_notification(
+        self,
+        db: AsyncIOMotorDatabase,
+        reporter_name: str,
+        reported_user_id: str,
+        reason: str,
+        report_id: Optional[str] = None,
+        post_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        notifications_col = db["admin_notifications"]
+        title = "Post Reported"
+        message = f"User '{reporter_name}' reported a post. Reason: {reason}"
+        deep_link = f"/reported-posts/{report_id}" if report_id else "/reported-posts"
+        data = {
+            "reported_user_id": reported_user_id,
+            "report_id": report_id,
+            "post_id": post_id,
+            "reporter_name": reporter_name,
+            "reason": reason,
+        }
+
+        new_notification = AdminNotificationModel(
+            type="POST_REPORTED",
+            title=title,
+            message=message,
+            user_id=reported_user_id,
+            data=data,
+            deep_link=deep_link,
+            is_read=False,
+            read_at=None,
+        )
+
+        notif_dict = new_notification.model_dump(exclude={"id"})
+        result = await notifications_col.insert_one(notif_dict)
+        notif_dict["_id"] = result.inserted_id
+
+        formatted = format_notification_doc(notif_dict)
+        try:
+            from app.core.websocket import ws_manager
+            await ws_manager.broadcast_to_room(
+                {
+                    "event": "new_admin_notification",
+                    "notification": {
+                        "id": formatted["id"],
+                        "type": formatted.get("type"),
+                        "title": formatted.get("title"),
+                        "message": formatted.get("message"),
+                        "user_id": formatted.get("user_id"),
+                        "deep_link": formatted.get("deep_link"),
                         "is_read": formatted.get("is_read", False),
                         "created_at": formatted.get("created_at").isoformat() if formatted.get("created_at") else None,
                     }
@@ -157,8 +277,32 @@ class AdminNotificationService:
         notifications_col = db["admin_notifications"]
         query: Dict[str, Any] = {}
 
+        # Cutoff timestamp for 72 hours ago
+        cutoff_72h = datetime.now(timezone.utc) - timedelta(hours=72)
+
+        # Exclude read notifications that are older than 72 hours
+        expired_seen_clause = {
+            "$and": [
+                {"is_read": True},
+                {
+                    "$or": [
+                        {"read_at": {"$lte": cutoff_72h}},
+                        {"read_at": {"$in": [None, False]}, "updated_at": {"$lte": cutoff_72h}},
+                    ]
+                },
+            ]
+        }
+
         if is_read is not None:
             query["is_read"] = is_read
+            if is_read is True:
+                # Only return read notifications that are NOT older than 72 hours
+                query["$or"] = [
+                    {"read_at": {"$gt": cutoff_72h}},
+                    {"read_at": {"$in": [None, False]}, "updated_at": {"$gt": cutoff_72h}},
+                ]
+        else:
+            query["$nor"] = [expired_seen_clause]
 
         if offset is not None:
             skip = max(0, offset)
@@ -186,10 +330,21 @@ class AdminNotificationService:
                 user_id_str = formatted.get("user_id")
                 details = details_map.get(user_id_str) if user_id_str else None
                 if details:
-                    formatted["user_details"] = {"profile_picture": details.get("profile_picture")}
+                    formatted["user_details"] = {
+                        "user_id": user_id_str,
+                        "full_name": details.get("full_name"),
+                        "username": details.get("username"),
+                        "profile_picture": details.get("profile_picture"),
+                        "city": details.get("city"),
+                        "state": details.get("state"),
+                        "experience_label": details.get("experience_label"),
+                    }
                 else:
                     formatted["user_details"] = None
                 items.append(formatted)
+
+        # Trigger non-blocking background cleanup of expired seen notifications
+        asyncio.create_task(self.cleanup_seen_notifications_after_72h(db))
 
         has_more = (skip + len(items)) < total
         return {
@@ -224,8 +379,12 @@ class AdminNotificationService:
         # Mark notification as read when clicked/viewed
         if not notification.get("is_read"):
             now = datetime.now(timezone.utc)
-            await notifications_col.update_one({"_id": obj_id}, {"$set": {"is_read": True, "updated_at": now}})
+            await notifications_col.update_one(
+                {"_id": obj_id},
+                {"$set": {"is_read": True, "read_at": now, "updated_at": now}}
+            )
             notification["is_read"] = True
+            notification["read_at"] = now
             notification["updated_at"] = now
 
         # Fetch associated user details
@@ -234,7 +393,15 @@ class AdminNotificationService:
         if user_details:
             if "_id" in user_details and isinstance(user_details["_id"], ObjectId):
                 user_details["_id"] = str(user_details["_id"])
-            notification["user_details"] = user_details
+            notification["user_details"] = {
+                "user_id": user_id_str,
+                "full_name": user_details.get("full_name"),
+                "username": user_details.get("username"),
+                "profile_picture": user_details.get("profile_picture"),
+                "city": user_details.get("city"),
+                "state": user_details.get("state"),
+                "experience_label": user_details.get("experience_label"),
+            }
         else:
             notification["user_details"] = None
 
@@ -258,8 +425,12 @@ class AdminNotificationService:
             )
 
         now = datetime.now(timezone.utc)
-        await notifications_col.update_one({"_id": obj_id}, {"$set": {"is_read": True, "updated_at": now}})
+        await notifications_col.update_one(
+            {"_id": obj_id},
+            {"$set": {"is_read": True, "read_at": now, "updated_at": now}}
+        )
         notification["is_read"] = True
+        notification["read_at"] = now
         notification["updated_at"] = now
 
         return format_notification_doc(notification)
@@ -267,7 +438,10 @@ class AdminNotificationService:
     async def mark_all_as_read(self, db: AsyncIOMotorDatabase) -> Dict[str, str]:
         notifications_col = db["admin_notifications"]
         now = datetime.now(timezone.utc)
-        result = await notifications_col.update_many({"is_read": False}, {"$set": {"is_read": True, "updated_at": now}})
+        result = await notifications_col.update_many(
+            {"is_read": False},
+            {"$set": {"is_read": True, "read_at": now, "updated_at": now}}
+        )
         return {"message": f"Successfully marked {result.modified_count} notifications as read."}
 
     async def delete_notification(self, db: AsyncIOMotorDatabase, notification_id: str) -> Dict[str, str]:
@@ -289,6 +463,24 @@ class AdminNotificationService:
 
         await notifications_col.delete_one({"_id": obj_id})
         return {"message": "Admin notification deleted successfully."}
+
+
+async def run_seen_notifications_cleanup_worker(check_interval_seconds: int = 3600) -> None:
+    """
+    Background worker loop that runs every hour to purge read notifications
+    older than 72 hours from the database.
+    """
+    while True:
+        try:
+            await asyncio.sleep(check_interval_seconds)
+            from app.core.database import db_manager
+            db = db_manager.db
+            if db is not None:
+                await admin_notification_service.cleanup_seen_notifications_after_72h(db)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            print(f"[Warning] Seen notifications cleanup worker error: {str(e)}")
 
 
 admin_notification_service = AdminNotificationService()

@@ -29,6 +29,7 @@ from app.services.trip_datetime_service import (
     evaluate_trip_rsvp_status,
     format_trip_datetime_for_viewer,
 )
+from app.services.trip_unread_service import trip_unread_service
 
 
 
@@ -104,43 +105,84 @@ class TripService:
         users_col = db["users"]
         user_details_col = db["user_details"]
 
-        # Fetch Owner info
-        owner_user = await users_col.find_one({"_id": ObjectId(owner_id)}) if owner_id else None
-        owner_details = await user_details_col.find_one({"user_id": owner_id}) if owner_id else None
+        # 1. Process join requests to filter accepted members and detect user's join status
+        join_requests_raw: List[dict] = trip_doc.get("join_requests", []) or []
+        accepted_reqs: List[dict] = []
+        my_join_status = "none"
 
+        for req in join_requests_raw:
+            req_user_id = str(req.get("user_id", "") or "").strip()
+            req_status = req.get("status")
+
+            if current_user_id and req_user_id == current_user_id:
+                my_join_status = req_status
+
+            if req_status in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted"):
+                accepted_reqs.append(req)
+
+        # 2. Batch fetch all needed users, user_details, and unread message counts in single parallel queries
+        needed_uids = set()
+        if owner_id:
+            needed_uids.add(owner_id)
+        for req in accepted_reqs:
+            uid = str(req.get("user_id", "") or "").strip()
+            if uid:
+                needed_uids.add(uid)
+
+        needed_obj_ids = []
+        for uid in needed_uids:
+            try:
+                needed_obj_ids.append(ObjectId(uid))
+            except Exception:
+                pass
+
+        users_task = users_col.find({"_id": {"$in": needed_obj_ids}}).to_list(length=len(needed_obj_ids)) if needed_obj_ids else asyncio.sleep(0, result=[])
+        details_task = user_details_col.find({"user_id": {"$in": list(needed_uids)}}).to_list(length=len(needed_uids)) if needed_uids else asyncio.sleep(0, result=[])
+        unread_task = trip_unread_service.get_user_unread_counts_map(db, needed_uids, current_user_id=current_user_id)
+
+        users_docs, details_docs, unread_map = await asyncio.gather(
+            users_task, details_task, unread_task
+        )
+
+        users_map = {str(u["_id"]): u for u in users_docs}
+        details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
+
+        owner_user = users_map.get(owner_id, {})
+        owner_details = details_map.get(owner_id, {})
+
+        owner_unread_cnt, owner_has_unread = unread_map.get(owner_id, (0, False)) if current_user_id != owner_id else (0, False)
         owner_summary = {
             "owner_id": owner_id,
             "owner_name": owner_details.get("full_name") if owner_details else None,
             "owner_username": owner_details.get("username") if owner_details else None,
             "owner_profile_picture": owner_details.get("profile_picture") if owner_details else None,
             "owner_is_verified": owner_user.get("is_identity_verified", False) if owner_user else False,
+            "host_rating": 0.0,
+            "buddy_rating": 0.0,
+            "unread_message_count": owner_unread_cnt,
+            "has_unread_messages": owner_has_unread,
         }
 
-        # Process join requests to filter accepted members and detect current user's join status
-        join_requests_raw: List[dict] = trip_doc.get("join_requests", [])
         joined_members: List[dict] = []
-        my_join_status = "none"
-
-        for req in join_requests_raw:
-            req_user_id = str(req.get("user_id"))
-            req_status = req.get("status")
-
-            if current_user_id and req_user_id == current_user_id:
-                my_join_status = req_status
-
-            if req_status == JoinRequestStatus.ACCEPTED.value or req_status == JoinRequestStatus.ACCEPTED:
-                m_user = await users_col.find_one({"_id": ObjectId(req_user_id)})
-                m_details = await user_details_col.find_one({"user_id": req_user_id})
-                joined_members.append({
-                    "user_id": req_user_id,
-                    "email": m_user.get("email") if m_user else None,
-                    "full_name": m_details.get("full_name") if m_details else None,
-                    "username": m_details.get("username") if m_details else None,
-                    "profile_picture": m_details.get("profile_picture") if m_details else None,
-                    "city": m_details.get("city") if m_details else None,
-                    "state": m_details.get("state") if m_details else None,
-                    "joined_at": req.get("responded_at") or req.get("requested_at"),
-                })
+        for req in accepted_reqs:
+            req_user_id = str(req.get("user_id", "") or "").strip()
+            m_user = users_map.get(req_user_id, {})
+            m_details = details_map.get(req_user_id, {})
+            m_unread_cnt, m_has_unread = unread_map.get(req_user_id, (0, False)) if current_user_id != req_user_id else (0, False)
+            joined_members.append({
+                "user_id": req_user_id,
+                "email": m_user.get("email") if m_user else None,
+                "full_name": m_details.get("full_name") if m_details else None,
+                "username": m_details.get("username") if m_details else None,
+                "profile_picture": m_details.get("profile_picture") if m_details else None,
+                "city": m_details.get("city") if m_details else None,
+                "state": m_details.get("state") if m_details else None,
+                "host_rating": 0.0,
+                "buddy_rating": 0.0,
+                "joined_at": req.get("responded_at") or req.get("requested_at"),
+                "unread_message_count": m_unread_cnt,
+                "has_unread_messages": m_has_unread,
+            })
 
         is_owner = (current_user_id == owner_id) if current_user_id else False
         is_member_accepted = my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted")
@@ -471,7 +513,12 @@ class TripService:
 
             users_task = users_col.find({"_id": {"$in": all_obj_ids}}).to_list(length=len(all_obj_ids))
             details_task = user_details_col.find({"user_id": {"$in": all_uids}}).to_list(length=len(all_uids))
-            users_docs, details_docs = await asyncio.gather(users_task, details_task)
+            unread_task = trip_unread_service.get_user_unread_counts_map(
+                db, set(all_uids), current_user_id=user_id_str
+            )
+            users_docs, details_docs, unread_map = await asyncio.gather(
+                users_task, details_task, unread_task
+            )
 
             users_map = {str(u["_id"]): u for u in users_docs}
             details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
@@ -482,12 +529,17 @@ class TripService:
                 owner_user = users_map.get(owner_id, {})
                 owner_details = details_map.get(owner_id, {})
 
+                owner_unread_cnt, owner_has_unread = unread_map.get(owner_id, (0, False)) if user_id_str != owner_id else (0, False)
                 owner_summary = {
                     "owner_id": owner_id,
                     "owner_name": owner_details.get("full_name") if owner_details else None,
                     "owner_username": owner_details.get("username") if owner_details else None,
                     "owner_profile_picture": owner_details.get("profile_picture") if owner_details else None,
                     "owner_is_verified": owner_user.get("is_identity_verified", False) if owner_user else False,
+                    "host_rating": 0.0,
+                    "buddy_rating": 0.0,
+                    "unread_message_count": owner_unread_cnt,
+                    "has_unread_messages": owner_has_unread,
                 }
 
                 join_requests_raw = trip_doc.get("join_requests", []) or []
@@ -504,6 +556,7 @@ class TripService:
                     if req_status in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED):
                         m_user = users_map.get(req_user_id, {})
                         m_details = details_map.get(req_user_id, {})
+                        m_unread_cnt, m_has_unread = unread_map.get(req_user_id, (0, False)) if user_id_str != req_user_id else (0, False)
                         joined_members.append({
                             "user_id": req_user_id,
                             "email": m_user.get("email") if m_user else None,
@@ -512,7 +565,11 @@ class TripService:
                             "profile_picture": m_details.get("profile_picture") if m_details else None,
                             "city": m_details.get("city") if m_details else None,
                             "state": m_details.get("state") if m_details else None,
+                            "host_rating": 0.0,
+                            "buddy_rating": 0.0,
                             "joined_at": req.get("responded_at") or req.get("requested_at"),
+                            "unread_message_count": m_unread_cnt,
+                            "has_unread_messages": m_has_unread,
                         })
 
                 is_owner = (user_id_str == owner_id) if user_id_str else False

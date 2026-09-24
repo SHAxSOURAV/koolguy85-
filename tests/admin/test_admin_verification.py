@@ -3,7 +3,8 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 from bson import ObjectId
 
-from tests.conftest import NOW, FAKE_USER_ID, make_mock_cursor
+from tests.conftest import NOW, FAKE_USER_ID, FAKE_ADMIN_ID, FAKE_ADMIN_EMAIL, make_user_doc, make_mock_cursor
+from app.models.user import UserRole
 from app.models.verification import IDType, VerificationStatus
 
 FAKE_VERIFICATION_ID = str(ObjectId())
@@ -171,6 +172,86 @@ class TestAdminVerification:
         data = resp.json()
         assert data["status"] == VerificationStatus.APPROVED.value
 
+    async def test_get_user_verification_found(self, admin_client, mock_db_with_user, admin_auth_header):
+        admin_doc = make_user_doc(user_id=FAKE_ADMIN_ID, email=FAKE_ADMIN_EMAIL, role=UserRole.ADMIN)
+        user_doc = make_user_doc(user_id=FAKE_USER_ID, email="user@test.com", is_identity_verified=False)
+        vdoc = make_verification_doc()
+
+        async def find_one_user(query, *args, **kwargs):
+            if isinstance(query, dict):
+                qid = query.get("_id")
+                if qid == ObjectId(FAKE_ADMIN_ID):
+                    return admin_doc
+                if qid == ObjectId(FAKE_USER_ID):
+                    return user_doc
+            return None
+
+        mock_db_with_user["users"].find_one = AsyncMock(side_effect=find_one_user)
+        mock_db_with_user["user_verifications"].find_one = AsyncMock(return_value=vdoc)
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value={"user_id": FAKE_USER_ID, "full_name": "Test User", "username": "testuser"})
+
+        resp = await admin_client.get(f"/api/v1/admin/users/{FAKE_USER_ID}/verification", headers=admin_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["has_verification"] is True
+        assert data["user_id"] == FAKE_USER_ID
+        assert data["verification"]["id"] == FAKE_VERIFICATION_ID
+        assert data["verification"]["id_type"] == "driving_license"
+
+        # Also test alias route /api/v1/admin/verifications/user/{user_id}
+        resp2 = await admin_client.get(f"/api/v1/admin/verifications/user/{FAKE_USER_ID}", headers=admin_auth_header)
+        assert resp2.status_code == 200
+        assert resp2.json()["has_verification"] is True
+
+    async def test_get_user_verification_not_submitted(self, admin_client, mock_db_with_user, admin_auth_header):
+        admin_doc = make_user_doc(user_id=FAKE_ADMIN_ID, email=FAKE_ADMIN_EMAIL, role=UserRole.ADMIN)
+        user_doc = make_user_doc(user_id=FAKE_USER_ID, email="user@test.com", is_identity_verified=False)
+
+        async def find_one_user(query, *args, **kwargs):
+            if isinstance(query, dict):
+                qid = query.get("_id")
+                if qid == ObjectId(FAKE_ADMIN_ID):
+                    return admin_doc
+                if qid == ObjectId(FAKE_USER_ID):
+                    return user_doc
+            return None
+
+        mock_db_with_user["users"].find_one = AsyncMock(side_effect=find_one_user)
+        mock_db_with_user["user_verifications"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["identity_verifications"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value={"user_id": FAKE_USER_ID, "full_name": "Test User"})
+
+        resp = await admin_client.get(f"/api/v1/admin/users/{FAKE_USER_ID}/verification", headers=admin_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["has_verification"] is False
+        assert data["verification"] is None
+        assert data["is_identity_verified"] is False
+
+    async def test_get_user_verification_invalid_user_id(self, admin_client, mock_db_with_user, admin_auth_header):
+        resp = await admin_client.get("/api/v1/admin/users/invalid-id-123/verification", headers=admin_auth_header)
+        assert resp.status_code == 400
+        assert "Invalid user ID format" in resp.json()["detail"]
+
+    async def test_get_user_verification_user_not_found(self, admin_client, mock_db_with_user, admin_auth_header):
+        admin_doc = make_user_doc(user_id=FAKE_ADMIN_ID, email=FAKE_ADMIN_EMAIL, role=UserRole.ADMIN)
+
+        async def find_one_user(query, *args, **kwargs):
+            if isinstance(query, dict):
+                qid = query.get("_id")
+                if qid == ObjectId(FAKE_ADMIN_ID):
+                    return admin_doc
+            return None
+
+        mock_db_with_user["users"].find_one = AsyncMock(side_effect=find_one_user)
+        mock_db_with_user["user_verifications"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value=None)
+
+        resp = await admin_client.get(f"/api/v1/admin/users/{FAKE_USER_ID}/verification", headers=admin_auth_header)
+        assert resp.status_code == 404
+        assert "User not found" in resp.json()["detail"]
+
     async def test_unauthenticated_forbidden(self, admin_client):
         resp = await admin_client.get("/api/v1/admin/verifications")
         assert resp.status_code in (401, 403)
+

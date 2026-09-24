@@ -10,12 +10,12 @@ from app.services.notification_service import notification_service
 
 logger = logging.getLogger("trip_lifecycle_service")
 
-# Auto-completion threshold: 1 minute after scheduled start time (temporary for testing)
-TRIP_AUTO_COMPLETE_MINUTES = 3
+# Auto-completion threshold: trip auto-ends 10 hours after scheduled start time
+TRIP_AUTO_COMPLETE_MINUTES = 600
 TRIP_AUTO_COMPLETE_HOURS = TRIP_AUTO_COMPLETE_MINUTES / 60
 
-# Review prompt notification threshold: 1 minute after completion / 2 minutes after start time (temporary for testing)
-TRIP_REVIEW_PROMPT_MINUTES = 5
+# Review prompt notification threshold: 16 hours after scheduled start time
+TRIP_REVIEW_PROMPT_MINUTES = 960
 TRIP_REVIEW_PROMPT_HOURS = TRIP_REVIEW_PROMPT_MINUTES / 60
 
 

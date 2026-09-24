@@ -428,6 +428,7 @@ class AdminDashboardService:
                 "total_trips": total_trips,
                 "total_buddies": total_buddies,
                 "total_reports_against": total_reports,
+                "total_verifications": 1 if ver_doc else 0,
             },
         }
 

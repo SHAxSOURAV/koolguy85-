@@ -12,7 +12,7 @@
 !.env.example
 !.env.template
 
-# Certificates, Keys & Cloud Secrets
+# Certificates, Keys, Keystores & Cloud Secrets
 *.pem
 *.key
 *.cert
@@ -60,6 +60,8 @@ __pycache__/
 *$py.class
 *.so
 *.pyd
+*.dylib
+*.dll
 .Python
 build/
 develop-eggs/
@@ -176,12 +178,15 @@ tmp/
 temp/
 scratch/
 uploads/
+media/
+public/uploads/
 *.manifest
 *.spec
 pip-log.txt
 pip-delete-this-directory.txt
 *.bak
 *.tmp
+*.orig
 
 # ------------------------------------------------------------------------------
 # 8. Local Databases, Dumps & Persistent Volume Mounts
@@ -207,7 +212,7 @@ docker-compose.override.yml
 .docker/
 
 # ------------------------------------------------------------------------------
-# 10. AI Agents & Local Assistants
+# 10. AI Agents & Local Scratch Assistants
 # ------------------------------------------------------------------------------
 .gemini/
 .claude/
@@ -215,13 +220,13 @@ docker-compose.override.yml
 .aider*
 
 # ------------------------------------------------------------------------------
-# 11. Jupyter Notebooks & Local Helper Scripts
+# 11. Jupyter Notebooks & Local Temporary Scripts
 # ------------------------------------------------------------------------------
 .ipynb_checkpoints/
 profile_default/
 ipython_config.py
 branch_structure.json
+temp_*.py
 temp_*.bat
 temp_*.sh
 temp_*.ps1
-TRIP_RSVP_AND_LIFECYCLE_API_GUIDE.md

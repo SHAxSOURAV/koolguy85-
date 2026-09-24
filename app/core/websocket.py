@@ -16,12 +16,47 @@ def encode_ws_payload(payload: Any) -> Any:
     return jsonable_encoder(payload, custom_encoder={ObjectId: str})
 
 
+def safe_print(msg: str) -> None:
+    """Prints message safely to stdout, replacing characters if console codec does not support UTF-8/emojis."""
+    try:
+        print(msg, flush=True)
+    except (UnicodeEncodeError, Exception):
+        try:
+            print(msg.encode("ascii", errors="replace").decode("ascii"), flush=True)
+        except Exception:
+            pass
+
+
 class ConnectionManager:
     def __init__(self):
         # Maps user_id -> List[WebSocket]
         self.user_connections: Dict[str, List[WebSocket]] = {}
         # Maps room_id -> List[WebSocket]
         self.room_connections: Dict[str, List[WebSocket]] = {}
+
+    @property
+    def total_connected_users(self) -> int:
+        """Returns the number of unique users currently connected."""
+        return len(self.user_connections)
+
+    @property
+    def total_active_sockets(self) -> int:
+        """Returns total active WebSocket connections across all users."""
+        return sum(len(sockets) for sockets in self.user_connections.values())
+
+    def get_room_socket_count(self, room_id: str) -> int:
+        """Returns the number of active sockets listening in a room."""
+        return len(self.room_connections.get(room_id, []))
+
+    def get_room_user_ids(self, room_id: str) -> List[str]:
+        """Returns list of user IDs that have at least one socket in the given room."""
+        room_sockets = set(self.room_connections.get(room_id, []))
+        if not room_sockets:
+            return []
+        return [
+            uid for uid, sockets in self.user_connections.items()
+            if room_sockets.intersection(sockets)
+        ]
 
     async def connect(self, websocket: WebSocket, user_id: str, room_id: Optional[str] = None):
         await websocket.accept()
@@ -34,7 +69,9 @@ class ConnectionManager:
                 self.room_connections[room_id] = []
             self.room_connections[room_id].append(websocket)
 
-        logger.info(f"WebSocket connected: user_id={user_id}, room_id={room_id}")
+        room_str = f" | Room: '{room_id}' (in room: {self.get_room_socket_count(room_id)})" if room_id else ""
+        safe_print(f"[WS CONNECT] User: {user_id}{room_str} | Connected Users: {self.total_connected_users} | Total Active Sockets: {self.total_active_sockets}")
+        logger.info(f"WebSocket connected: user_id={user_id}, room_id={room_id}, total_users={self.total_connected_users}")
 
     def disconnect(self, websocket: WebSocket, user_id: str, room_id: Optional[str] = None):
         if user_id in self.user_connections:
@@ -49,7 +86,9 @@ class ConnectionManager:
             if not self.room_connections[room_id]:
                 del self.room_connections[room_id]
 
-        logger.info(f"WebSocket disconnected: user_id={user_id}, room_id={room_id}")
+        room_str = f" | Room: '{room_id}' (left in room: {self.get_room_socket_count(room_id)})" if room_id else ""
+        safe_print(f"[WS DISCONNECT] User: {user_id}{room_str} | Connected Users: {self.total_connected_users} | Total Active Sockets: {self.total_active_sockets}")
+        logger.info(f"WebSocket disconnected: user_id={user_id}, room_id={room_id}, total_users={self.total_connected_users}")
 
     def is_user_connected(self, user_id: str) -> bool:
         """Checks if a user currently has at least one active WebSocket connection."""
@@ -61,7 +100,10 @@ class ConnectionManager:
 
     async def send_personal_message(self, message: Dict[str, Any], user_id: str):
         """Sends a JSON message to all active sockets belonging to a user_id."""
+        event_name = message.get("event", "unknown")
         if user_id in self.user_connections:
+            socket_count = len(self.user_connections[user_id])
+            safe_print(f"[WS EMIT] event='{event_name}' -> user={user_id} ({socket_count} socket(s))")
             encoded_payload = encode_ws_payload(message)
             dead_sockets = []
             for connection in self.user_connections[user_id]:
@@ -72,10 +114,15 @@ class ConnectionManager:
                     dead_sockets.append(connection)
             for dead in dead_sockets:
                 self.disconnect(dead, user_id)
+        else:
+            safe_print(f"[WS EMIT SKIP] event='{event_name}' -> user={user_id} (not connected)")
 
     async def broadcast_to_room(self, message: Dict[str, Any], room_id: str, exclude_socket: Optional[WebSocket] = None):
         """Broadcasts a JSON message to all connected sockets in a specific room."""
+        event_name = message.get("event", "unknown")
         if room_id in self.room_connections:
+            socket_count = len(self.room_connections[room_id])
+            safe_print(f"[WS BROADCAST] event='{event_name}' -> room='{room_id}' ({socket_count} socket(s))")
             encoded_payload = encode_ws_payload(message)
             dead_sockets = []
             for connection in self.room_connections[room_id]:
@@ -89,6 +136,8 @@ class ConnectionManager:
             for dead in dead_sockets:
                 if room_id in self.room_connections and dead in self.room_connections[room_id]:
                     self.room_connections[room_id].remove(dead)
+        else:
+            print(f"📢 [WS BROADCAST SKIP] event='{event_name}' → room='{room_id}' (no listeners)")
 
     async def broadcast_global(self, message: Dict[str, Any], exclude_socket: Optional[WebSocket] = None):
         """Broadcasts a JSON message to all connected sockets across all rooms."""

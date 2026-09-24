@@ -16,6 +16,8 @@ from app.core.config import settings
 from app.core.database import close_mongo_connection, connect_to_mongo
 from app.core.rate_limiter import limiter
 from app.db.init_db import init_db
+from app.services.admin_notification_service import run_seen_notifications_cleanup_worker
+from app.services.map_service import run_map_pins_cleanup_worker
 from app.services.trip_lifecycle_service import run_trip_lifecycle_worker
 
 
@@ -25,16 +27,23 @@ async def lifespan(app: FastAPI):
     await connect_to_mongo()
     await init_db()
 
-    # Start automated trip lifecycle background worker (1m auto-completion & 1m post-completion review notifications)
+    # Start automated background workers:
+    # 1) Trip lifecycle (1m auto-completion & review prompt)
+    # 2) Map pins expiry cleanup & WebSocket broadcast (every 10s)
+    # 3) Purge seen notifications older than 72 hours (hourly)
     worker_task = asyncio.create_task(run_trip_lifecycle_worker(check_interval_seconds=10))
+    pin_worker_task = asyncio.create_task(run_map_pins_cleanup_worker(check_interval_seconds=10))
+    notif_worker_task = asyncio.create_task(run_seen_notifications_cleanup_worker(check_interval_seconds=3600))
 
     yield
 
-    # Clean shutdown of background worker
+    # Clean shutdown of background workers
     worker_task.cancel()
+    pin_worker_task.cancel()
+    notif_worker_task.cancel()
     try:
-        await worker_task
-    except asyncio.CancelledError:
+        await asyncio.gather(worker_task, pin_worker_task, notif_worker_task, return_exceptions=True)
+    except Exception:
         pass
 
     await close_mongo_connection()

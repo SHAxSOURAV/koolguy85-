@@ -36,7 +36,11 @@ async def emit(user_id: str, frame: Dict[str, Any]) -> None:
         from app.core.websocket import ws_manager
         if ws_manager.is_user_connected(user_id):
             await ws_manager.send_personal_message(frame, user_id)
+            print(f"🧭 [NAV EVENT] '{frame.get('event', 'unknown')}' → user={user_id}")
+        else:
+            print(f"🧭 [NAV EVENT SKIP] '{frame.get('event', 'unknown')}' → user={user_id} (not connected)")
     except Exception as exc:
+        print(f"❌ [NAV EVENT] Failed '{frame.get('event', 'unknown')}' for user={user_id}: {exc}")
         logger.warning("Navigation WebSocket emit failed for user %s: %s", user_id, exc)
 
 
@@ -58,6 +62,7 @@ async def emit_progress_events(
     with a warning every three seconds.
     """
     base = {"session_id": session_id, "timestamp": datetime.now(timezone.utc).isoformat()}
+    print(f"🧭 [NAV PROGRESS] user={user_id} session={session_id} off_route={is_off_route} arrived={arrived} waypoints_reached={len(reached)} hazards={len(hazards)}")
 
     for waypoint in reached:
         await emit(user_id, {"event": EVENT_WAYPOINT_REACHED, **base, "waypoint": waypoint})
