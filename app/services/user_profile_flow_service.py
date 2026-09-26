@@ -263,5 +263,55 @@ class UserProfileFlowService:
     async def delete_user_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str) -> Dict[str, str]:
         return await post_service.delete_post(db=db, user=user, post_id=post_id)
 
+    async def get_unread_messages_count(
+        self, db: AsyncIOMotorDatabase, user: dict
+    ) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        messages_col = db["user_messages"]
+
+        unread_msg_task = messages_col.count_documents({
+            "recipient_id": user_id_str,
+            "status": {"$ne": "seen"},
+            "deleted_for": {"$ne": user_id_str},
+        })
+
+        unread_conv_pipeline = [
+            {
+                "$match": {
+                    "recipient_id": user_id_str,
+                    "status": {"$ne": "seen"},
+                    "deleted_for": {"$ne": user_id_str},
+                }
+            },
+            {"$group": {"_id": "$sender_id"}},
+            {"$count": "total_unread"},
+        ]
+        unread_conv_task = messages_col.aggregate(unread_conv_pipeline).to_list(length=1)
+
+        unread_msg_count, unread_conv_res = await asyncio.gather(unread_msg_task, unread_conv_task)
+        unread_conversations_count = unread_conv_res[0]["total_unread"] if unread_conv_res else 0
+
+        return {
+            "have_unread_messages": unread_msg_count > 0,
+            "unread_message_count": max(0, unread_msg_count),
+            "unread_conversations_count": max(0, unread_conversations_count),
+        }
+
+    async def get_unread_notifications_count(
+        self, db: AsyncIOMotorDatabase, user: dict
+    ) -> Dict[str, Any]:
+        user_id_str = str(user["_id"])
+        notifications_col = db["notifications"]
+
+        unread_count = await notifications_col.count_documents({
+            "user_id": user_id_str,
+            "is_read": False,
+        })
+
+        return {
+            "have_unread_notifications": unread_count > 0,
+            "unread_notification_count": max(0, unread_count),
+        }
+
 
 user_profile_flow_service = UserProfileFlowService()

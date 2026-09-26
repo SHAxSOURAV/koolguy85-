@@ -33,6 +33,63 @@ class TestProfileViewCount:
         assert resp.status_code == 200
 
 
+class TestProfileUnreadMessages:
+    async def test_get_unread_messages_count_with_messages(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_messages"].count_documents = AsyncMock(return_value=7)
+        agg_cursor = MagicMock()
+        agg_cursor.to_list = AsyncMock(return_value=[{"total_unread": 3}])
+        mock_db_with_user["user_messages"].aggregate = MagicMock(return_value=agg_cursor)
+
+        resp = await client.get("/api/v1/profile/unread-messages-count", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["have_unread_messages"] is True
+        assert data["unread_message_count"] == 7
+        assert data["unread_conversations_count"] == 3
+
+        resp_alias = await client.get("/api/v1/profile/unread-messages", headers=user_auth_header)
+        assert resp_alias.status_code == 200
+        assert resp_alias.json() == data
+
+    async def test_get_unread_messages_count_zero(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["user_messages"].count_documents = AsyncMock(return_value=0)
+        agg_cursor = MagicMock()
+        agg_cursor.to_list = AsyncMock(return_value=[])
+        mock_db_with_user["user_messages"].aggregate = MagicMock(return_value=agg_cursor)
+
+        resp = await client.get("/api/v1/profile/unread-messages-count", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["have_unread_messages"] is False
+        assert data["unread_message_count"] == 0
+        assert data["unread_conversations_count"] == 0
+
+
+class TestProfileUnreadNotifications:
+    async def test_get_unread_notifications_count_with_notifications(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["notifications"].count_documents = AsyncMock(return_value=5)
+
+        resp = await client.get("/api/v1/profile/unread-notifications-count", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["have_unread_notifications"] is True
+        assert data["unread_notification_count"] == 5
+
+        resp_alias = await client.get("/api/v1/profile/unread-notifications", headers=user_auth_header)
+        assert resp_alias.status_code == 200
+        assert resp_alias.json() == data
+
+    async def test_get_unread_notifications_count_zero(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["notifications"].count_documents = AsyncMock(return_value=0)
+
+        resp = await client.get("/api/v1/profile/unread-notifications-count", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["have_unread_notifications"] is False
+        assert data["unread_notification_count"] == 0
+
+
+
 class TestHelpAndSupport:
     async def test_get_faqs(self, client, mock_db_with_user, user_auth_header):
         from app.services.cms_service import cms_service

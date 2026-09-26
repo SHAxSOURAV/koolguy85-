@@ -28,6 +28,7 @@ class UserPublicProfileService:
         blocks_col = db["user_blocks"]
         reviews_col = db["trip_reviews"]
         trips_col = db["trips"]
+        messages_col = db["user_messages"]
 
         # 1. Validate ID format
         try:
@@ -51,6 +52,7 @@ class UserPublicProfileService:
         # 3. Check mutual block status
         is_blocked = False
         follow_task = None
+        unread_task = None
 
         if current_user_id and current_user_id != target_user_id:
             block_exists = await blocks_col.find_one({
@@ -67,6 +69,12 @@ class UserPublicProfileService:
             follow_task = follows_col.find_one({
                 "follower_id": current_user_id,
                 "following_id": target_user_id,
+            })
+            unread_task = messages_col.count_documents({
+                "sender_id": target_user_id,
+                "recipient_id": current_user_id,
+                "status": {"$ne": "seen"},
+                "deleted_for": {"$ne": current_user_id},
             })
 
         # 4. Prepare parallel queries for statistics and details
@@ -130,6 +138,8 @@ class UserPublicProfileService:
         ]
         if follow_task is not None:
             gather_tasks.append(follow_task)
+        if unread_task is not None:
+            gather_tasks.append(unread_task)
 
         results = await asyncio.gather(*gather_tasks)
 
@@ -142,7 +152,18 @@ class UserPublicProfileService:
         buddy_agg = results[6]
         hosted_trips_count = results[7]
         joined_trips_count = results[8]
-        is_following = bool(results[9]) if follow_task is not None else False
+
+        idx = 9
+        is_following = False
+        if follow_task is not None:
+            is_following = bool(results[idx])
+            idx += 1
+
+        unread_message_count = 0
+        if unread_task is not None:
+            unread_message_count = max(0, int(results[idx] or 0))
+            idx += 1
+        have_unread_messages = unread_message_count > 0
 
         total_reactions_count = (
             max(0, int(agg_res[0]["total_likes"]))
@@ -189,6 +210,8 @@ class UserPublicProfileService:
             "buddy_reviews_count": buddy_reviews_count,
             "is_following": is_following,
             "is_blocked": is_blocked,
+            "have_unread_messages": have_unread_messages,
+            "unread_message_count": unread_message_count,
         }
 
 

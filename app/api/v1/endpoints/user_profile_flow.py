@@ -18,11 +18,55 @@ from app.schemas.cms import (
 from app.schemas.user_profile_flow import (
     UserPostListResponse,
     UserProfileViewCountResponse,
+    UserUnreadMessagesResponse,
+    UserUnreadNotificationsResponse,
 )
 from app.services.cms_service import cms_service
 from app.services.user_profile_flow_service import user_profile_flow_service
 
 router = APIRouter(prefix="/profile", tags=["User Profile Flow"])
+
+
+@router.get(
+    "/unread-messages-count",
+    response_model=UserUnreadMessagesResponse,
+    summary="Get Current User Unread Messages Count",
+    description="Retrieve the total count of unread incoming messages and unread conversations for the currently authenticated user.",
+)
+@router.get(
+    "/unread-messages",
+    response_model=UserUnreadMessagesResponse,
+    include_in_schema=False,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_my_unread_messages_count(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await user_profile_flow_service.get_unread_messages_count(db=db, user=current_user)
+    return UserUnreadMessagesResponse(**result)
+
+
+@router.get(
+    "/unread-notifications-count",
+    response_model=UserUnreadNotificationsResponse,
+    summary="Get Current User Unread Notifications Count",
+    description="Retrieve the total count of unread notifications for the currently authenticated user.",
+)
+@router.get(
+    "/unread-notifications",
+    response_model=UserUnreadNotificationsResponse,
+    include_in_schema=False,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_my_unread_notifications_count(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await user_profile_flow_service.get_unread_notifications_count(db=db, user=current_user)
+    return UserUnreadNotificationsResponse(**result)
 
 
 @router.get(

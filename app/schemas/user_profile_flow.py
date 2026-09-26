@@ -107,3 +107,52 @@ class UserPostListResponse(BaseModel):
     size: int
     offset: int = 0
     has_more: bool
+
+
+class UserUnreadMessagesResponse(BaseModel):
+    have_unread_messages: bool = Field(
+        default=False,
+        description="Whether current user has any unread incoming messages"
+    )
+    unread_message_count: int = Field(
+        default=0,
+        ge=0,
+        description="Total unread private messages received by the current user"
+    )
+    unread_conversations_count: int = Field(
+        default=0,
+        ge=0,
+        description="Total distinct conversations/senders with unread incoming messages"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "have_unread_messages": True,
+                "unread_message_count": 5,
+                "unread_conversations_count": 2,
+            }
+        }
+    )
+
+
+class UserUnreadNotificationsResponse(BaseModel):
+    have_unread_notifications: bool = Field(
+        default=False,
+        description="Whether current user has any unread notifications"
+    )
+    unread_notification_count: int = Field(
+        default=0,
+        ge=0,
+        description="Total unread notifications for the current user"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "have_unread_notifications": True,
+                "unread_notification_count": 3,
+            }
+        }
+    )
+

@@ -163,6 +163,15 @@ class UserProfileResponse(BaseModel):
     buddy_reviews_count: int = Field(default=0, ge=0)
     is_following: bool = False
     is_blocked: bool = False
+    have_unread_messages: bool = Field(
+        default=False,
+        description="Whether there are unread messages sent by this user to the viewing user"
+    )
+    unread_message_count: int = Field(
+        default=0,
+        ge=0,
+        description="Total unread private messages sent by this user to the viewing user"
+    )
 
     model_config = ConfigDict(
         from_attributes=True,
@@ -189,7 +198,9 @@ class UserProfileResponse(BaseModel):
                 "buddy_rating": 0.0,
                 "buddy_reviews_count": 0,
                 "is_following": True,
-                "is_blocked": False
+                "is_blocked": False,
+                "have_unread_messages": False,
+                "unread_message_count": 0
             }
         }
     )

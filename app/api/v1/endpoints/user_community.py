@@ -137,7 +137,8 @@ async def get_my_following(
         "Fetch public profile of any user. Returns full_name, username, profile_picture, "
         "city, state, experience_label, favorite_fishing (array of fishing styles), followers_count, "
         "following_count, total_posts_count, total_reactions_count, hosted_trips_count, joined_trip_count, "
-        "host_rating, buddy_rating, and is_following status. Fails with 403 if user is blocked."
+        "host_rating, buddy_rating, is_following status, have_unread_messages flag, and unread_message_count. "
+        "Fails with 403 if user is blocked."
     ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)

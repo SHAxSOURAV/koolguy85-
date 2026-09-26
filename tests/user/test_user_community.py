@@ -170,6 +170,67 @@ class TestGetUserProfile:
         data = resp.json()
         assert data["favorite_fishing"] == []
 
+    async def test_get_profile_unread_messages_present(self, client, mock_db_with_user, user_auth_header):
+        details = make_user_details_doc(TARGET_USER_ID)
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value=details)
+        mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["posts"].count_documents = AsyncMock(return_value=0)
+        agg_cursor = MagicMock()
+        agg_cursor.to_list = AsyncMock(return_value=[])
+        mock_db_with_user["posts"].aggregate = MagicMock(return_value=agg_cursor)
+        mock_db_with_user["trip_reviews"].aggregate = MagicMock(return_value=agg_cursor)
+        mock_db_with_user["trips"].count_documents = AsyncMock(side_effect=[0, 0])
+        mock_db_with_user["user_messages"].count_documents = AsyncMock(return_value=4)
+
+        resp = await client.get(f"/api/v1/users/{TARGET_USER_ID}/profile", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["have_unread_messages"] is True
+        assert data["unread_message_count"] == 4
+
+    async def test_get_profile_unread_messages_zero(self, client, mock_db_with_user, user_auth_header):
+        details = make_user_details_doc(TARGET_USER_ID)
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value=details)
+        mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["posts"].count_documents = AsyncMock(return_value=0)
+        agg_cursor = MagicMock()
+        agg_cursor.to_list = AsyncMock(return_value=[])
+        mock_db_with_user["posts"].aggregate = MagicMock(return_value=agg_cursor)
+        mock_db_with_user["trip_reviews"].aggregate = MagicMock(return_value=agg_cursor)
+        mock_db_with_user["trips"].count_documents = AsyncMock(side_effect=[0, 0])
+        mock_db_with_user["user_messages"].count_documents = AsyncMock(return_value=0)
+
+        resp = await client.get(f"/api/v1/users/{TARGET_USER_ID}/profile", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["have_unread_messages"] is False
+        assert data["unread_message_count"] == 0
+
+    async def test_get_profile_own_profile_unread_messages_zero(self, client, mock_db_with_user, user_auth_header):
+        from tests.conftest import FAKE_USER_ID
+        details = make_user_details_doc(FAKE_USER_ID)
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value=details)
+        mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].find_one = AsyncMock(return_value=None)
+        mock_db_with_user["user_follows"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["posts"].count_documents = AsyncMock(return_value=0)
+        agg_cursor = MagicMock()
+        agg_cursor.to_list = AsyncMock(return_value=[])
+        mock_db_with_user["posts"].aggregate = MagicMock(return_value=agg_cursor)
+        mock_db_with_user["trip_reviews"].aggregate = MagicMock(return_value=agg_cursor)
+        mock_db_with_user["trips"].count_documents = AsyncMock(side_effect=[0, 0])
+
+        resp = await client.get(f"/api/v1/users/{FAKE_USER_ID}/profile", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["user_id"] == FAKE_USER_ID
+        assert data["have_unread_messages"] is False
+        assert data["unread_message_count"] == 0
+
     async def test_get_user_posts(self, client, mock_db_with_user, user_auth_header):
         mock_db_with_user["user_blocks"].find_one = AsyncMock(return_value=None)
         mock_db_with_user["posts"].count_documents = AsyncMock(return_value=0)
