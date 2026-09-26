@@ -110,6 +110,7 @@ export const baseApi = createApi({
     "Support",
     "Legal",
     "Dashboard",
+    "Subscription",
   ],
   endpoints: () => ({}),
 });

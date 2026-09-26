@@ -1,8 +1,10 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
+import Image from "next/image";
 import { Tooltip } from "antd";
+import { useRouter } from "next/navigation";
+import UserAvatar from "@/components/common/UserAvatar";
 import type { AdminNotification } from "@/types/notification";
 import { formatDateTime, timeAgo } from "@/utils/datetime";
 import {
@@ -26,149 +28,108 @@ export default function NotificationItem({
   onMarkRead,
   disabled = false,
 }: NotificationItemProps) {
+  const router = useRouter();
   const isUnread = !notification.is_read;
   const actor = getNotificationActor(notification);
   const badge = getNotificationTypeBadge(notification.type);
   const deepLink = resolveNotificationDeepLink(notification);
 
-  const handleDeepLinkClick = (e: React.MouseEvent) => {
-    // Prevent opening modal when clicking direct deep link
-    e.stopPropagation();
+  const handleClick = () => {
+    // If unread, mark it as read immediately
     if (isUnread && onMarkRead) {
       onMarkRead(notification.id);
+    }
+
+    // Full deep link support: Navigate directly to relevant page if available
+    if (deepLink?.url) {
+      router.push(deepLink.url);
+    } else if (onOpen) {
+      // Fallback: open detail modal if no explicit destination link
+      onOpen(notification);
     }
   };
 
   return (
     <div
-      role={onOpen ? "button" : undefined}
-      tabIndex={onOpen ? 0 : undefined}
-      onClick={() => onOpen?.(notification)}
+      role="button"
+      tabIndex={0}
+      onClick={handleClick}
       onKeyDown={(event) => {
-        if (!onOpen) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onOpen(notification);
+          handleClick();
         }
       }}
-      className={`rounded-lg p-4 shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 border ${
-        onOpen ? "cursor-pointer" : ""
-      } ${
+      title={deepLink?.url ? `Go to ${deepLink.label}` : "View notification details"}
+      className={`group relative rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-none flex items-center justify-between gap-3.5 transition-all duration-200 border cursor-pointer ${
         isUnread
-          ? "bg-[#03182b] border-[#7ac925]/40 hover:border-[#7ac925]/70 shadow-[0_0_12px_rgba(122,201,37,0.06)]"
-          : "bg-[#021322]/80 border-dark-borderLight/60 hover:border-dark-borderLight hover:bg-[#031627]"
+          ? "bg-[#031d33]/90 border-primary-lime/40 hover:border-primary-lime/90 hover:bg-[#04243e] shadow-[0_0_15px_rgba(122,201,37,0.06)]"
+          : "bg-[#021424]/60 border-[#0a3452]/70 hover:border-[#0d456f] hover:bg-[#02182c]"
       }`}
     >
-      <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
-        {/* User Profile Picture or Initials Avatar with small border radius */}
+      {/* Left side: Avatar + Compact details */}
+      <div className="flex items-center gap-3 min-w-0 flex-1">
+        {/* User Profile Avatar with glowing unread dot */}
         <div className="relative shrink-0">
-          {actor.userId ? (
-            <Link
-              href={`/users/${actor.userId}`}
-              onClick={handleDeepLinkClick}
-              title={`View ${actor.name}'s profile`}
-              className="block group"
-            >
-              <div
-                className={`w-11 h-11 rounded-md overflow-hidden border flex items-center justify-center transition-transform group-hover:scale-105 ${
-                  actor.profilePicture
-                    ? "border-dark-borderLight group-hover:border-primary-lime bg-[#041d33]"
-                    : "border-primary-lime/40 bg-gradient-to-tr from-[#082e4a] to-[#0d416b] text-primary-lime font-bold text-sm"
-                }`}
-              >
-                {actor.profilePicture ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={actor.profilePicture}
-                    alt={actor.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span>{actor.initials}</span>
-                )}
-              </div>
-            </Link>
-          ) : (
-            <div
-              className={`w-11 h-11 rounded-md overflow-hidden border flex items-center justify-center ${
-                actor.profilePicture
-                  ? "border-dark-borderLight bg-[#041d33]"
-                  : "border-[#7ac925]/30 bg-gradient-to-tr from-[#082e4a] to-[#0d416b] text-primary-lime font-bold text-sm"
-              }`}
-            >
-              {actor.profilePicture ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={actor.profilePicture}
-                  alt={actor.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span>{actor.initials}</span>
-              )}
-            </div>
-          )}
+          <UserAvatar
+            name={actor.name}
+            src={actor.profilePicture || undefined}
+            size="sm"
+            className="!w-9 !h-9 sm:!w-10 sm:!h-10 !rounded-xl border border-dark-borderLight group-hover:border-primary-lime/60 transition-colors"
+          />
 
-          {/* Unread indicator dot */}
           {isUnread && (
             <span
-              className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-primary-lime ring-2 ring-[#021322]"
+              className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-primary-lime shadow-[0_0_8px_#7ac925] ring-2 ring-[#021424]"
               aria-label="Unread notification"
             />
           )}
         </div>
 
-        {/* Notification details */}
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-bold text-white tracking-wide truncate">
+        {/* Compact notification details: 2 lines max (no separate button line) */}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <h4 className="text-xs sm:text-sm font-bold text-white tracking-wide truncate group-hover:text-primary-lime transition-colors">
               {notification.title}
             </h4>
 
-            {/* Category tag with small border radius */}
+            {/* Category tag */}
             <span
-              className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${badge.bgClass} ${badge.textClass} ${badge.borderClass}`}
+              className={`text-[9px] sm:text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badge.bgClass} ${badge.textClass} ${badge.borderClass}`}
             >
               {badge.label}
             </span>
 
             {isUnread && (
-              <span className="text-[10px] font-bold text-primary-lime uppercase tracking-wider">
+              <span className="text-[9px] font-extrabold text-primary-lime uppercase tracking-wider px-1.5 py-0.2 rounded bg-primary-lime/15 border border-primary-lime/30">
                 New
               </span>
             )}
           </div>
 
-          <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">
+          <p className="text-xs text-slate-300 leading-snug line-clamp-1 mt-0.5">
             {notification.message}
           </p>
-
-          {/* Deep link CTA Button if target data exists */}
-          {deepLink && (
-            <div className="pt-1">
-              <Link
-                href={deepLink.url}
-                onClick={handleDeepLinkClick}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#041c2e] hover:bg-[#072d4c] border border-primary-lime/40 hover:border-primary-lime text-primary-lime text-xs font-semibold transition-all group"
-              >
-                <span>{deepLink.label}</span>
-                <span className="text-[11px] group-hover:translate-x-0.5 transition-transform">
-                  →
-                </span>
-              </Link>
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Right side: Timestamp & Delete action */}
-      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-dark-borderLight/40">
+      {/* Right side: Timestamp, Deep link chevron & Delete button */}
+      <div className="flex items-center gap-2.5 shrink-0">
         <Tooltip title={formatDateTime(notification.created_at)}>
-          <span className="text-[11px] font-medium text-slate-400 whitespace-nowrap">
+          <span className="text-[11px] sm:text-xs text-[#94a3b8] whitespace-nowrap">
             {timeAgo(notification.created_at)}
           </span>
         </Tooltip>
 
+        {/* Subtle arrow indicator hinting deep link destination */}
+        <span
+          className="hidden sm:inline-flex text-slate-400 group-hover:text-primary-lime group-hover:translate-x-0.5 transition-all text-sm font-bold opacity-60 group-hover:opacity-100"
+          aria-hidden="true"
+        >
+          →
+        </span>
+
+        {/* Delete action button - stopPropagation ensures it won't navigate */}
         {onDelete && (
           <Tooltip title="Delete notification">
             <button
@@ -179,21 +140,9 @@ export default function NotificationItem({
                 onDelete(notification);
               }}
               aria-label="Delete notification"
-              className="p-1.5 rounded-md text-slate-400 hover:text-[#ff5252] hover:bg-[#3d161a]/60 border border-transparent hover:border-[#ff5252]/40 transition-colors disabled:opacity-40"
+              className="p-1.5 sm:p-2 rounded-lg text-[#ff5252] border border-[#8a2424]/80 bg-[#571818]/40 hover:bg-[#571818] transition-colors disabled:opacity-40 flex items-center justify-center"
             >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polyline points="3 6 5 6 21 6" />
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-              </svg>
+              <Image src="/delete.svg" alt="Delete" width={14} height={14} className="w-3.5 h-3.5" />
             </button>
           </Tooltip>
         )}

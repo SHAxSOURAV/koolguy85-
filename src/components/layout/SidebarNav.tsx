@@ -24,6 +24,7 @@ export default function SidebarNav({ onItemClick, isCollapsed = false }: { onIte
     switch (iconName) {
       case "dashboard": src = "/dashboard.svg"; break;
       case "users": src = "/user.svg"; break;
+      case "subscriptions": src = "/subscription.svg"; break;
       case "verification": src = "/verfication.svg"; break;
       case "reported-posts": src = "/reported-post.svg"; break;
       case "advertisement": src = "/advertisement.svg"; break;

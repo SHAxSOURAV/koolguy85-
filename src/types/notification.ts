@@ -37,4 +37,5 @@ export interface NotificationListQuery {
   size?: number;
   offset?: number;
   is_read?: boolean;
+  type?: string;
 }

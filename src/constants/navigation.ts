@@ -14,6 +14,12 @@ export const NAV_ITEMS: NavItem[] = [
     icon: "users",
   },
   {
+    key: "subscriptions",
+    label: "Subscriptions",
+    href: "/subscriptions",
+    icon: "subscriptions",
+  },
+  {
     key: "verification",
     label: "Verification",
     href: "/verification",
