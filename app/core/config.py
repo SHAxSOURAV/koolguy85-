@@ -96,6 +96,20 @@ class Settings(BaseSettings):
     # from the distance-travelled total.
     MARINE_MAX_PLAUSIBLE_SPEED_KNOTS: float = 200.0
 
+    # -----------------------------------------------------------------
+    # RevenueCat In-App Purchases & Subscriptions
+    # -----------------------------------------------------------------
+    REVENUECAT_PROJECT_ID: str = ""
+    REVENUECAT_V2_API_KEY: str = ""
+    REVENUECAT_WEBHOOK_AUTH_TOKEN: str = ""
+    RC_ENTITLEMENT_ID: str = "gi_premium"
+    REVENUECAT_API_TIMEOUT_SECONDS: float = 10.0
+    REVENUECAT_MONTHLY_PRODUCT_ID: str = "com.reelcircle.monthly"
+    REVENUECAT_ANNUAL_PRODUCT_ID: str = "com.reelcircle.annual"
+    REVENUECAT_MONTHLY_PRICE: float = 3.99
+    REVENUECAT_ANNUAL_PRICE: float = 34.95
+    REVENUECAT_TRIAL_DAYS: int = 14
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

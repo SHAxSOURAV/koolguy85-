@@ -232,6 +232,16 @@ class UserResponse(BaseModel):
     is_blocked: bool = False
     onesignal_id: Optional[str] = None
     timezone: Optional[str] = "UTC"
+
+    # Subscription State
+    is_subscription_active: bool = Field(default=False, description="Whether user currently has active paid access or trial")
+    subscription_status: str = Field(default="none", description="Supported values: none, trial, active, cancelled, expired, billing_issue, lifetime")
+    subscription_tier: Optional[str] = Field(default=None, description="Subscribed tier: monthly, yearly, manual, lifetime")
+    subscription_period_type: Optional[str] = Field(default=None, description="Period type: trial, normal, intro, manual")
+    subscription_expires_at: Optional[datetime] = Field(default=None, description="Expiration datetime")
+    subscription_cancel_at_period_end: bool = Field(default=False, description="Whether auto-renewal is cancelled but period unexpired")
+    subscription_product_id: Optional[str] = Field(default=None, description="RevenueCat product ID")
+
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -247,6 +257,13 @@ class UserResponse(BaseModel):
                 "is_onboarding_complete": False,
                 "is_blocked": False,
                 "onesignal_id": "b3a4f890-1234-5678-9abc-def123456789",
+                "is_subscription_active": True,
+                "subscription_status": "trial",
+                "subscription_tier": "monthly",
+                "subscription_period_type": "trial",
+                "subscription_expires_at": "2026-10-10T12:00:00Z",
+                "subscription_cancel_at_period_end": False,
+                "subscription_product_id": "com.reelcircle.monthly",
                 "created_at": "2026-08-01T10:00:00Z",
                 "updated_at": "2026-08-01T10:05:00Z"
             }

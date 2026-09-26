@@ -273,9 +273,13 @@ class AdminNotificationService:
         size: int = 10,
         offset: Optional[int] = None,
         is_read: Optional[bool] = None,
+        type: Optional[str] = None,
     ) -> Dict[str, Any]:
         notifications_col = db["admin_notifications"]
         query: Dict[str, Any] = {}
+
+        if type and type != "all":
+            query["type"] = type
 
         # Cutoff timestamp for 72 hours ago
         cutoff_72h = datetime.now(timezone.utc) - timedelta(hours=72)

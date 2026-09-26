@@ -26,6 +26,7 @@ async def get_admin_notifications(
     size: int = Query(10, ge=1, le=100, description="Items per page"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
     is_read: Optional[bool] = Query(None, description="Optional filter by read status (true/false)"),
+    type: Optional[str] = Query(None, description="Optional filter by notification type"),
     current_admin: dict = Depends(get_current_admin_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -35,6 +36,7 @@ async def get_admin_notifications(
         size=size,
         offset=offset,
         is_read=is_read,
+        type=type,
     )
     return AdminNotificationListResponse(**result)
 

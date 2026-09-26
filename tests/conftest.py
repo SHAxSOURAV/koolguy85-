@@ -40,6 +40,8 @@ def make_user_doc(
     is_identity_verified: bool = True,
     is_blocked: bool = False,
     is_active: bool = True,
+    is_subscription_active: bool = True,
+    subscription_status: str = "active",
 ) -> dict:
     """Return a dict that looks like a MongoDB user document."""
     return {
@@ -56,6 +58,12 @@ def make_user_doc(
         "blocked_days": None,
         "is_hidden": False,
         "is_active": is_active,
+        "is_subscription_active": is_subscription_active,
+        "subscription_status": subscription_status,
+        "subscription_tier": "monthly",
+        "subscription_period_type": "normal",
+        "subscription_expires_at": None,
+        "subscription_cancel_at_period_end": False,
         "onesignal_id": None,
         "otp_code": None,
         "otp_expires_at": None,
@@ -311,6 +319,13 @@ def mock_db_with_user(mock_db):
         if isinstance(query, dict):
             qid = query.get("_id")
             qemail = query.get("email")
+            if not qemail and "$or" in query and isinstance(query["$or"], list):
+                for clause in query["$or"]:
+                    if isinstance(clause, dict) and "email" in clause:
+                        val = clause["email"]
+                        if isinstance(val, str):
+                            qemail = val
+                            break
             if qid == ObjectId(FAKE_USER_ID):
                 return user_doc
             if qid == ObjectId(FAKE_ADMIN_ID):

@@ -65,6 +65,12 @@ def format_user_doc(user_doc: dict) -> dict:
         user_doc["is_onboarding_complete"] = False
     if "is_blocked" not in user_doc:
         user_doc["is_blocked"] = False
+    if "is_subscription_active" not in user_doc:
+        user_doc["is_subscription_active"] = False
+    if "subscription_status" not in user_doc:
+        user_doc["subscription_status"] = "none"
+    if "subscription_cancel_at_period_end" not in user_doc:
+        user_doc["subscription_cancel_at_period_end"] = False
     return user_doc
 
 
