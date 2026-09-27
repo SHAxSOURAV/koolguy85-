@@ -11,6 +11,7 @@ from PIL import Image
 from app.models.user_message import UserMessageModel
 from app.services.s3_service import s3_service
 from app.services.notification_service import notification_service
+from app.services.trip_datetime_service import localize_datetime
 
 logger = logging.getLogger("user_message_service")
 
@@ -43,7 +44,12 @@ class MessageService:
         })
         return count > 0
 
-    async def get_user_summary(self, db: AsyncIOMotorDatabase, target_user_id: str) -> Dict[str, Any]:
+    async def get_user_summary(
+        self,
+        db: AsyncIOMotorDatabase,
+        target_user_id: str,
+        viewer_tz: Optional[str] = None,
+    ) -> Dict[str, Any]:
         users_col = db["users"]
         user_details_col = db["user_details"]
 
@@ -74,7 +80,7 @@ class MessageService:
             "city": details.get("city") if details else None,
             "state": details.get("state") if details else None,
             "is_online": is_online,
-            "last_seen": last_active,
+            "last_seen": localize_datetime(last_active, viewer_tz),
         }
 
     async def ping_presence(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, Any]:
@@ -91,6 +97,7 @@ class MessageService:
         page: int = 1,
         size: int = 20,
         offset: Optional[int] = None,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         current_user_id = str(current_user["_id"])
         user_details_col = db["user_details"]
@@ -153,7 +160,7 @@ class MessageService:
         items = []
         for uid in page_uids:
             try:
-                summary = await self.get_user_summary(db, uid)
+                summary = await self.get_user_summary(db, uid, viewer_tz=viewer_tz)
                 items.append(summary)
             except Exception:
                 pass
@@ -168,6 +175,7 @@ class MessageService:
         recipient_id: str,
         content: Optional[str] = None,
         file: Optional[UploadFile] = None,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         sender_id = str(sender["_id"])
 
@@ -245,8 +253,8 @@ class MessageService:
             sender_avatar=sender_avatar,
         )
 
-        created_at_iso = msg_dict["created_at"].isoformat() if hasattr(msg_dict.get("created_at"), "isoformat") else str(msg_dict.get("created_at"))
-        updated_at_iso = msg_dict["updated_at"].isoformat() if hasattr(msg_dict.get("updated_at"), "isoformat") else str(msg_dict.get("updated_at"))
+        created_at_dt = localize_datetime(msg_dict.get("created_at"), viewer_tz)
+        updated_at_dt = localize_datetime(msg_dict.get("updated_at"), viewer_tz)
 
         # Real-time WebSocket delivery to recipient
         msg_response = {
@@ -257,8 +265,8 @@ class MessageService:
             "image_url": image_url,
             "status": "sent",
             "is_unread": True,
-            "created_at": created_at_iso,
-            "updated_at": updated_at_iso,
+            "created_at": created_at_dt,
+            "updated_at": updated_at_dt,
         }
 
         try:
@@ -294,6 +302,7 @@ class MessageService:
         page: int = 1,
         size: int = 20,
         offset: Optional[int] = None,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         user_id = str(user["_id"])
         messages_col = db["user_messages"]
@@ -411,7 +420,7 @@ class MessageService:
                     "city": d_doc.get("city") if d_doc else None,
                     "state": d_doc.get("state") if d_doc else None,
                     "is_online": is_online,
-                    "last_seen": last_active,
+                    "last_seen": localize_datetime(last_active, viewer_tz),
                 }
 
                 last_m_doc = last_msg_docs[i]
@@ -426,8 +435,8 @@ class MessageService:
                         "image_url": last_m_doc.get("image_url"),
                         "status": last_status,
                         "is_unread": last_status != "seen",
-                        "created_at": last_m_doc.get("created_at"),
-                        "updated_at": last_m_doc.get("updated_at"),
+                        "created_at": localize_datetime(last_m_doc.get("created_at"), viewer_tz),
+                        "updated_at": localize_datetime(last_m_doc.get("updated_at"), viewer_tz),
                     }
 
                 items.append({
@@ -435,7 +444,7 @@ class MessageService:
                     "last_message": last_msg,
                     "unread_count": unread_cnt,
                     "is_unread": unread_cnt > 0,
-                    "updated_at": c["last_message_time"],
+                    "updated_at": localize_datetime(c.get("last_message_time"), viewer_tz),
                 })
 
         has_more = (skip + len(items)) < total
@@ -457,6 +466,7 @@ class MessageService:
         page: int = 1,
         size: int = 20,
         offset: Optional[int] = None,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         user_id = str(user["_id"])
         messages_col = db["user_messages"]
@@ -499,8 +509,8 @@ class MessageService:
                 "image_url": doc.get("image_url"),
                 "status": msg_st,
                 "is_unread": msg_st != "seen",
-                "created_at": doc.get("created_at"),
-                "updated_at": doc.get("updated_at"),
+                "created_at": localize_datetime(doc.get("created_at"), viewer_tz),
+                "updated_at": localize_datetime(doc.get("updated_at"), viewer_tz),
             })
 
         items.reverse()
@@ -512,7 +522,7 @@ class MessageService:
             "deleted_for": {"$ne": user_id},
         })
 
-        other_user_summary = await self.get_user_summary(db, other_user_id)
+        other_user_summary = await self.get_user_summary(db, other_user_id, viewer_tz=viewer_tz)
         has_more = (skip + len(items)) < total
 
         return {

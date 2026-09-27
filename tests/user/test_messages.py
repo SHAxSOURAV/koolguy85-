@@ -117,6 +117,52 @@ class TestGetConversations:
         resp = await client.get("/api/v1/messages/conversations")
         assert resp.status_code in (401, 403)
 
+    async def test_get_conversations_with_timezone(self, client, mock_db_with_user, user_auth_header):
+        from datetime import datetime, timezone
+        conv_cursor = MagicMock()
+        conv_cursor.to_list = AsyncMock(return_value=[
+            {"_id": FAKE_RECIPIENT_ID, "last_message_time": datetime(2026, 9, 27, 9, 57, 51, 224000, tzinfo=timezone.utc)}
+        ])
+        unread_cursor = MagicMock()
+        unread_cursor.to_list = AsyncMock(return_value=[
+            {"_id": FAKE_RECIPIENT_ID, "unread": 1}
+        ])
+        mock_db_with_user["user_messages"].aggregate = MagicMock(side_effect=[conv_cursor, unread_cursor])
+
+        users_cursor = MagicMock()
+        users_cursor.to_list = AsyncMock(return_value=[
+            make_user_doc(user_id=FAKE_RECIPIENT_ID, email="fatema@example.com")
+        ])
+        mock_db_with_user["users"].find = MagicMock(return_value=users_cursor)
+
+        details_cursor = MagicMock()
+        d_doc = make_user_details_doc(user_id=FAKE_RECIPIENT_ID)
+        d_doc["username"] = "fatema"
+        details_cursor.to_list = AsyncMock(return_value=[d_doc])
+        mock_db_with_user["user_details"].find = MagicMock(return_value=details_cursor)
+
+        mock_db_with_user["user_messages"].find_one = AsyncMock(return_value={
+            "_id": ObjectId(FAKE_MSG_ID),
+            "sender_id": FAKE_RECIPIENT_ID,
+            "recipient_id": FAKE_USER_ID,
+            "content": "Hello from Fatema!",
+            "image_url": None,
+            "status": "sent",
+            "created_at": datetime(2026, 9, 27, 9, 57, 51, 224000, tzinfo=timezone.utc),
+            "updated_at": datetime(2026, 9, 27, 9, 57, 51, 224000, tzinfo=timezone.utc),
+        })
+
+        resp = await client.get("/api/v1/messages/conversations?timezone=Asia/Dhaka", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["items"]) == 1
+        item = data["items"][0]
+        # In UTC: 09:57:51 -> In Asia/Dhaka (+06:00): 15:57:51+06:00
+        assert "+06:00" in item["updated_at"]
+        assert "15:57:51" in item["updated_at"]
+        assert "+06:00" in item["last_message"]["created_at"]
+        assert "15:57:51" in item["last_message"]["created_at"]
+
 
 class TestGetMessages:
     async def test_get_messages(self, client, mock_db_with_user, user_auth_header):

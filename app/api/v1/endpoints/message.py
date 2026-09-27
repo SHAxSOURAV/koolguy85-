@@ -14,8 +14,20 @@ from app.schemas.message import (
     UserSearchListResponse,
 )
 from app.services.message_service import message_service
+from app.services.trip_datetime_service import resolve_timezone_name
 
 router = APIRouter(prefix="/messages", tags=["User Messaging Flow"])
+
+
+def _extract_viewer_timezone(request: Request, timezone_param: Optional[str], user: dict) -> str:
+    raw_tz = (
+        timezone_param
+        or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+        or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+        or getattr(request.state, "timezone", None)
+        or user.get("timezone", "UTC")
+    )
+    return resolve_timezone_name(raw_tz)
 
 
 @router.get(
@@ -31,9 +43,11 @@ async def search_users(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    timezone: Optional[str] = Query(None, description="Client IANA timezone (e.g. 'Asia/Dhaka', 'America/New_York', 'UTC')"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    viewer_tz = _extract_viewer_timezone(request, timezone, current_user)
     result = await message_service.search_users(
         db=db,
         current_user=current_user,
@@ -41,6 +55,7 @@ async def search_users(
         page=page,
         size=size,
         offset=offset,
+        viewer_tz=viewer_tz,
     )
     return UserSearchListResponse(**result)
 
@@ -58,15 +73,18 @@ async def send_message(
     recipient_id: str = Form(..., description="Target user ID to receive the message"),
     content: Optional[str] = Form(None, description="Optional message text content"),
     file: Optional[UploadFile] = File(None, description="Optional image file (auto resized to max 1080px)"),
+    timezone: Optional[str] = Query(None, description="Client IANA timezone (e.g. 'Asia/Dhaka', 'America/New_York', 'UTC')"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    viewer_tz = _extract_viewer_timezone(request, timezone, current_user)
     result = await message_service.send_message(
         db=db,
         sender=current_user,
         recipient_id=recipient_id,
         content=content,
         file=file,
+        viewer_tz=viewer_tz,
     )
     return MessageResponse(**result)
 
@@ -83,15 +101,18 @@ async def get_conversations(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    timezone: Optional[str] = Query(None, description="Client IANA timezone (e.g. 'Asia/Dhaka', 'America/New_York', 'UTC')"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    viewer_tz = _extract_viewer_timezone(request, timezone, current_user)
     result = await message_service.get_conversations(
         db=db,
         user=current_user,
         page=page,
         size=size,
         offset=offset,
+        viewer_tz=viewer_tz,
     )
     return ConversationListResponse(**result)
 
@@ -109,9 +130,11 @@ async def get_messages(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    timezone: Optional[str] = Query(None, description="Client IANA timezone (e.g. 'Asia/Dhaka', 'America/New_York', 'UTC')"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    viewer_tz = _extract_viewer_timezone(request, timezone, current_user)
     result = await message_service.get_messages(
         db=db,
         user=current_user,
@@ -119,8 +142,10 @@ async def get_messages(
         page=page,
         size=size,
         offset=offset,
+        viewer_tz=viewer_tz,
     )
     return MessageListResponse(**result)
+
 
 
 @router.put(

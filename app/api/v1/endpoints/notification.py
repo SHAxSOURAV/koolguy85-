@@ -9,6 +9,7 @@ from app.api.v1.endpoints.auth import get_current_user
 from app.schemas.auth import MessageResponse
 from app.schemas.notification import NotificationListResponse, UserNotificationResponse
 from app.services.notification_service import notification_service
+from app.services.trip_datetime_service import resolve_timezone_name
 
 router = APIRouter(prefix="/notifications", tags=["User In-App Notifications"])
 
@@ -25,17 +26,29 @@ async def get_my_notifications(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(20, ge=1, le=100, description="Items per page"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
+    timezone: Optional[str] = Query(None, description="Client IANA timezone (e.g. 'Asia/Dhaka', 'America/New_York', 'UTC')"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
+    raw_tz = (
+        timezone
+        or (request.headers.get("X-Timezone") if hasattr(request, "headers") else None)
+        or (request.headers.get("Timezone") if hasattr(request, "headers") else None)
+        or getattr(request.state, "timezone", None)
+        or current_user.get("timezone", "UTC")
+    )
+    viewer_tz = resolve_timezone_name(raw_tz)
+
     result = await notification_service.get_user_notifications(
         db=db,
         user=current_user,
         page=page,
         size=size,
         offset=offset,
+        viewer_tz=viewer_tz,
     )
     return NotificationListResponse(**result)
+
 
 
 @router.put(

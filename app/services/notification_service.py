@@ -8,6 +8,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.models.user_notification import UserNotificationModel
 from app.services.onesignal_service import onesignal_service
+from app.services.trip_datetime_service import localize_datetime
 
 logger = logging.getLogger("user_notification_service")
 
@@ -112,6 +113,7 @@ class NotificationService:
         page: int = 1,
         size: int = 20,
         offset: Optional[int] = None,
+        viewer_tz: Optional[str] = None,
     ) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         notifications_col = db["user_notifications"]
@@ -143,7 +145,7 @@ class NotificationService:
                 "sender_name": doc.get("sender_name"),
                 "sender_avatar": doc.get("sender_avatar"),
                 "is_read": doc.get("is_read", False),
-                "created_at": doc.get("created_at"),
+                "created_at": localize_datetime(doc.get("created_at"), viewer_tz),
             })
 
         has_more = (skip + len(items)) < total

@@ -70,6 +70,35 @@ def resolve_timezone_name(tz_input: Optional[str]) -> str:
     return "UTC"
 
 
+def localize_datetime(
+    dt: Optional[datetime],
+    tz_input: Optional[str] = None,
+) -> Optional[datetime]:
+    """
+    Localizes a datetime object (naive or aware) to the target timezone.
+    - If dt is naive, assumes it is UTC.
+    - Converts to tz_input timezone (e.g. 'Asia/Dhaka', '+06:00').
+    - Returns timezone-aware datetime. If tz_input is UTC or empty/None, returns UTC datetime.
+    """
+    if not dt:
+        return None
+    if not isinstance(dt, datetime):
+        return dt
+
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+
+    if not tz_input:
+        return dt
+
+    clean_tz = tz_input.strip() if isinstance(tz_input, str) else None
+    if not clean_tz or clean_tz.upper() in ("UTC", "Z", "GMT"):
+        return dt
+
+    target_tz = parse_timezone_to_tzinfo(clean_tz)
+    return dt.astimezone(target_tz)
+
+
 def compute_trip_start_datetime(
     date_str: str,
     time_str: str,
