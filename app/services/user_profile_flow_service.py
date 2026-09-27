@@ -268,75 +268,20 @@ class UserProfileFlowService:
     ) -> Dict[str, Any]:
         """
         Calculates total count of unread incoming private messages and distinct unread conversations.
-        Queries 'user_messages' collection where recipient_id matches, status != 'seen', and message is not deleted.
         """
+        from app.services.unread_realtime_service import unread_realtime_service
         user_id_str = str(user.get("_id") or user.get("id") or "").strip()
-        if not user_id_str:
-            return {
-                "have_unread_messages": False,
-                "unread_message_count": 0,
-                "unread_conversations_count": 0,
-            }
-
-        messages_col = db["user_messages"]
-
-        unread_msg_task = messages_col.count_documents({
-            "recipient_id": user_id_str,
-            "status": {"$ne": "seen"},
-            "deleted_for": {"$ne": user_id_str},
-        })
-
-        unread_conv_pipeline = [
-            {
-                "$match": {
-                    "recipient_id": user_id_str,
-                    "status": {"$ne": "seen"},
-                    "deleted_for": {"$ne": user_id_str},
-                }
-            },
-            {"$group": {"_id": "$sender_id"}},
-            {"$count": "total_unread"},
-        ]
-        unread_conv_task = messages_col.aggregate(unread_conv_pipeline).to_list(length=1)
-
-        unread_msg_count, unread_conv_res = await asyncio.gather(unread_msg_task, unread_conv_task)
-        unread_conversations_count = unread_conv_res[0]["total_unread"] if unread_conv_res else 0
-
-        msg_count = max(0, int(unread_msg_count))
-        conv_count = max(0, int(unread_conversations_count))
-
-        return {
-            "have_unread_messages": msg_count > 0,
-            "unread_message_count": msg_count,
-            "unread_conversations_count": conv_count,
-        }
+        return await unread_realtime_service.calculate_unread_messages(db, user_id_str)
 
     async def get_unread_notifications_count(
         self, db: AsyncIOMotorDatabase, user: dict
     ) -> Dict[str, Any]:
         """
         Calculates total count of unread in-app bell notifications for the authenticated user.
-        Queries 'user_notifications' collection where user_id matches and is_read is False.
         """
+        from app.services.unread_realtime_service import unread_realtime_service
         user_id_str = str(user.get("_id") or user.get("id") or "").strip()
-        if not user_id_str:
-            return {
-                "have_unread_notifications": False,
-                "unread_notification_count": 0,
-            }
-
-        notifications_col = db["user_notifications"]
-
-        unread_count = await notifications_col.count_documents({
-            "user_id": user_id_str,
-            "is_read": False,
-        })
-
-        count = max(0, int(unread_count))
-        return {
-            "have_unread_notifications": count > 0,
-            "unread_notification_count": count,
-        }
+        return await unread_realtime_service.calculate_unread_notifications(db, user_id_str)
 
 
 user_profile_flow_service = UserProfileFlowService()

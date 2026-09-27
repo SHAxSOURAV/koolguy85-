@@ -38,12 +38,18 @@ async def websocket_chat(
     await ws_manager.connect(websocket, user_id=user_id)
 
     try:
+        from app.services.unread_realtime_service import unread_realtime_service
+
         # Notify user connected
         await websocket.send_json(encode_ws_payload({
             "event": "connected",
             "user_id": user_id,
             "message": "Connected to chat real-time WebSocket.",
         }))
+
+        # Stream current unread counts immediately on connect
+        await unread_realtime_service.push_unread_messages_count(db, user_id)
+        await unread_realtime_service.push_unread_notifications_count(db, user_id)
 
         while True:
             raw_msg = await websocket.receive_text()
@@ -57,7 +63,7 @@ async def websocket_chat(
                 await websocket.send_json(encode_ws_payload({"event": "error", "detail": "Invalid JSON format."}))
                 continue
 
-            event_type = data.get("type")
+            event_type = str(data.get("type") or data.get("event") or "").strip().lower()
 
             if event_type == "chat_message":
                 recipient_id = data.get("recipient_id")
@@ -68,7 +74,7 @@ async def websocket_chat(
                     continue
 
                 try:
-                    # Save message to DB via service
+                    # Save message to DB via service (which automatically notifies recipient and updates unread counts)
                     res = await message_service.send_message(
                         db=db,
                         sender=user,
@@ -97,13 +103,16 @@ async def websocket_chat(
             elif event_type == "read":
                 other_user_id = data.get("other_user_id")
                 if other_user_id:
-                    await ws_manager.send_personal_message(
-                        {
-                            "event": "conversation_read",
-                            "read_by_user_id": user_id,
-                        },
-                        other_user_id,
-                    )
+                    await message_service.mark_conversation_seen(db=db, user=user, other_user_id=other_user_id)
+
+            elif event_type in ["get_unread_messages_count", "get_messages_count"]:
+                await unread_realtime_service.push_unread_messages_count(db, user_id)
+
+            elif event_type in ["get_unread_notifications_count", "get_notifications_count"]:
+                await unread_realtime_service.push_unread_notifications_count(db, user_id)
+
+            elif event_type in ["get_unread_counts", "sync_counts"]:
+                await unread_realtime_service.push_all_unread_counts(db, user_id)
 
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket, user_id=user_id)
@@ -120,7 +129,7 @@ async def websocket_notifications(
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     """
-    WebSocket endpoint for real-time in-app notification streaming.
+    WebSocket endpoint for real-time in-app notification streaming and live badge counters.
     
     Connect:
         ws://<host>:<port>/api/v1/ws/notifications?token=YOUR_JWT_ACCESS_TOKEN
@@ -133,16 +142,37 @@ async def websocket_notifications(
     await ws_manager.connect(websocket, user_id=user_id)
 
     try:
+        from app.services.unread_realtime_service import unread_realtime_service
+
         await websocket.send_json(encode_ws_payload({
             "event": "connected",
             "user_id": user_id,
             "message": "Connected to notifications real-time WebSocket.",
         }))
 
+        # Stream current unread counters immediately upon connection
+        await unread_realtime_service.push_unread_notifications_count(db, user_id)
+        await unread_realtime_service.push_unread_messages_count(db, user_id)
+
         while True:
-            data = await websocket.receive_text()
-            if data == "ping":
+            raw_msg = await websocket.receive_text()
+            if raw_msg.strip() == "ping":
                 await websocket.send_text("pong")
+                continue
+
+            try:
+                data = json.loads(raw_msg)
+            except Exception:
+                continue
+
+            event_type = str(data.get("type") or data.get("event") or "").strip().lower()
+
+            if event_type in ["get_unread_notifications_count", "get_notifications_count"]:
+                await unread_realtime_service.push_unread_notifications_count(db, user_id)
+            elif event_type in ["get_unread_messages_count", "get_messages_count"]:
+                await unread_realtime_service.push_unread_messages_count(db, user_id)
+            elif event_type in ["get_unread_counts", "sync_counts"]:
+                await unread_realtime_service.push_all_unread_counts(db, user_id)
 
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket, user_id=user_id)

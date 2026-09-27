@@ -78,6 +78,8 @@ class NotificationService:
 
         # Broadcast real-time notification over WebSocket if user is connected
         from app.core.websocket import ws_manager
+        from app.services.unread_realtime_service import unread_realtime_service
+
         formatted_notif = {
             "id": doc["id"],
             "type": doc.get("type"),
@@ -98,6 +100,7 @@ class NotificationService:
             },
             recipient_user_id,
         )
+        await unread_realtime_service.push_unread_notifications_count(db, recipient_user_id)
 
         return doc
 
@@ -174,6 +177,7 @@ class NotificationService:
 
         try:
             from app.core.websocket import ws_manager
+            from app.services.unread_realtime_service import unread_realtime_service
             await ws_manager.send_personal_message(
                 {
                     "event": "notification_read",
@@ -181,6 +185,7 @@ class NotificationService:
                 },
                 user_id_str,
             )
+            await unread_realtime_service.push_unread_notifications_count(db, user_id_str)
         except Exception:
             pass
 
@@ -197,12 +202,14 @@ class NotificationService:
 
         try:
             from app.core.websocket import ws_manager
+            from app.services.unread_realtime_service import unread_realtime_service
             await ws_manager.send_personal_message(
                 {
                     "event": "all_notifications_read",
                 },
                 user_id_str,
             )
+            await unread_realtime_service.push_unread_notifications_count(db, user_id_str)
         except Exception:
             pass
 
@@ -222,6 +229,21 @@ class NotificationService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found.")
 
         await notifications_col.delete_one({"_id": obj_id})
+
+        try:
+            from app.core.websocket import ws_manager
+            from app.services.unread_realtime_service import unread_realtime_service
+            await ws_manager.send_personal_message(
+                {
+                    "event": "notification_deleted",
+                    "notification_id": notification_id,
+                },
+                user_id_str,
+            )
+            await unread_realtime_service.push_unread_notifications_count(db, user_id_str)
+        except Exception:
+            pass
+
         return {"message": "Notification deleted successfully."}
 
 

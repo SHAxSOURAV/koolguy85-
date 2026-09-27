@@ -258,6 +258,7 @@ class MessageService:
 
         try:
             from app.core.websocket import ws_manager
+            from app.services.unread_realtime_service import unread_realtime_service
             await ws_manager.send_personal_message(
                 {
                     "event": "new_message",
@@ -274,6 +275,7 @@ class MessageService:
                 },
                 recipient_id,
             )
+            await unread_realtime_service.push_unread_messages_count(db, recipient_id)
         except Exception:
             pass
 
@@ -524,6 +526,7 @@ class MessageService:
 
         try:
             from app.core.websocket import ws_manager
+            from app.services.unread_realtime_service import unread_realtime_service
             await ws_manager.send_personal_message(
                 {
                     "event": "conversation_read",
@@ -531,6 +534,7 @@ class MessageService:
                 },
                 other_user_id,
             )
+            await unread_realtime_service.push_unread_messages_count(db, user_id)
         except Exception:
             pass
 
@@ -547,6 +551,11 @@ class MessageService:
             ]
         }
         await messages_col.update_many(query, {"$addToSet": {"deleted_for": user_id}})
+        try:
+            from app.services.unread_realtime_service import unread_realtime_service
+            await unread_realtime_service.push_unread_messages_count(db, user_id)
+        except Exception:
+            pass
         return {"message": "Conversation deleted successfully."}
 
     async def delete_message(self, db: AsyncIOMotorDatabase, user: dict, message_id: str) -> Dict[str, str]:
@@ -566,6 +575,11 @@ class MessageService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not authorized to delete this message.")
 
         await messages_col.update_one({"_id": obj_id}, {"$addToSet": {"deleted_for": user_id}})
+        try:
+            from app.services.unread_realtime_service import unread_realtime_service
+            await unread_realtime_service.push_unread_messages_count(db, user_id)
+        except Exception:
+            pass
         return {"message": "Message deleted successfully."}
 
     async def get_blocked_users(
