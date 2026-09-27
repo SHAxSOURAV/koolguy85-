@@ -1,8 +1,10 @@
 # 🚀 GPS Track Recording & Breadcrumb Path History — API Documentation
 
-> **Base URL:** `http://<YOUR_SERVER>:7777/api/v1`  
-> **Auth:** All endpoints require `Authorization: Bearer <access_token>` header.  
-> **WebSocket:** `ws://<YOUR_SERVER>:7777/api/v1/ws/tracks/{track_id}?token=<access_token>`
+> **Production Base URL:** `https://api.reelcirclefishing.com/api/v1`  
+> **Production WebSocket:** `wss://api.reelcirclefishing.com/api/v1/ws/tracks/{track_id}?token=<access_token>`  
+> **Local Base URL:** `http://localhost:7777/api/v1`  
+> **Local WebSocket:** `ws://localhost:7777/api/v1/ws/tracks/{track_id}?token=<access_token>`  
+> **Auth:** All endpoints require `Authorization: Bearer <access_token>` header.
 
 ---
 
