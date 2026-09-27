@@ -34,6 +34,7 @@ class MessageResponse(BaseModel):
     content: Optional[str] = None
     image_url: Optional[str] = None
     status: str = "sent"  # "sent", "delivered", "seen"
+    is_unread: bool = Field(default=True, description="Whether this message is unread (true if status != 'seen', false if seen)")
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -46,7 +47,9 @@ class MessageResponse(BaseModel):
                 "content": "Hey bro, nice catch on your last post!",
                 "image_url": "https://amzn-s3-bol-automation.s3.eu-north-1.amazonaws.com/chat/img.jpg",
                 "status": "seen",
-                "created_at": "2026-08-02T10:00:00Z"
+                "is_unread": False,
+                "created_at": "2026-08-02T10:00:00Z",
+                "updated_at": "2026-08-02T10:00:00Z"
             }
         }
     )
@@ -67,6 +70,7 @@ class ConversationItemResponse(BaseModel):
     other_user: UserSearchItemResponse
     last_message: Optional[MessageResponse] = None
     unread_count: int = 0
+    is_unread: bool = Field(default=False, description="Whether this conversation has unread incoming messages (true if unread_count > 0)")
     updated_at: Optional[datetime] = None
 
 

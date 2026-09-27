@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json
 import logging
 from typing import Optional
@@ -40,7 +41,8 @@ async def websocket_chat(
     try:
         from app.services.unread_realtime_service import unread_realtime_service
 
-        # Notify user connected
+        # Notify user connected and update presence
+        await db["users"].update_one({"_id": user["_id"]}, {"$set": {"last_active_at": datetime.now(timezone.utc)}})
         await websocket.send_json(encode_ws_payload({
             "event": "connected",
             "user_id": user_id,
@@ -54,6 +56,7 @@ async def websocket_chat(
         while True:
             raw_msg = await websocket.receive_text()
             if raw_msg.strip() == "ping":
+                await db["users"].update_one({"_id": user["_id"]}, {"$set": {"last_active_at": datetime.now(timezone.utc)}})
                 await websocket.send_text("pong")
                 continue
 

@@ -220,6 +220,10 @@ class MessageService:
         res = await messages_col.insert_one(msg_dict)
         msg_id = str(res.inserted_id)
 
+        # Update sender presence (online and last_active_at)
+        now_utc = datetime.now(timezone.utc)
+        await db["users"].update_one({"_id": sender["_id"]}, {"$set": {"last_active_at": now_utc}})
+
         # Trigger notification to recipient
         sender_details = await db["user_details"].find_one({"user_id": sender_id})
         sender_name = sender_details.get("full_name") or sender_details.get("username") if sender_details else sender.get("email", "").split("@")[0]
@@ -252,6 +256,7 @@ class MessageService:
             "content": content.strip() if content else None,
             "image_url": image_url,
             "status": "sent",
+            "is_unread": True,
             "created_at": created_at_iso,
             "updated_at": updated_at_iso,
         }
@@ -269,6 +274,7 @@ class MessageService:
                         "content": content.strip() if content else None,
                         "image_url": image_url,
                         "status": "sent",
+                        "is_unread": True,
                         "created_at": msg_dict["created_at"].isoformat() if msg_dict.get("created_at") else None,
                         "updated_at": msg_dict["updated_at"].isoformat() if msg_dict.get("updated_at") else None,
                     }
@@ -411,13 +417,15 @@ class MessageService:
                 last_m_doc = last_msg_docs[i]
                 last_msg = None
                 if last_m_doc:
+                    last_status = last_m_doc.get("status", "sent")
                     last_msg = {
                         "id": str(last_m_doc["_id"]),
                         "sender_id": last_m_doc["sender_id"],
                         "recipient_id": last_m_doc["recipient_id"],
                         "content": last_m_doc.get("content"),
                         "image_url": last_m_doc.get("image_url"),
-                        "status": last_m_doc.get("status", "sent"),
+                        "status": last_status,
+                        "is_unread": last_status != "seen",
                         "created_at": last_m_doc.get("created_at"),
                         "updated_at": last_m_doc.get("updated_at"),
                     }
@@ -426,6 +434,7 @@ class MessageService:
                     "other_user": other_summary,
                     "last_message": last_msg,
                     "unread_count": unread_cnt,
+                    "is_unread": unread_cnt > 0,
                     "updated_at": c["last_message_time"],
                 })
 
@@ -481,13 +490,15 @@ class MessageService:
         cursor = messages_col.find(query).sort("created_at", -1).skip(skip).limit(size)
         items = []
         async for doc in cursor:
+            msg_st = doc.get("status", "sent")
             items.append({
                 "id": str(doc["_id"]),
                 "sender_id": doc["sender_id"],
                 "recipient_id": doc["recipient_id"],
                 "content": doc.get("content"),
                 "image_url": doc.get("image_url"),
-                "status": doc.get("status", "sent"),
+                "status": msg_st,
+                "is_unread": msg_st != "seen",
                 "created_at": doc.get("created_at"),
                 "updated_at": doc.get("updated_at"),
             })
@@ -519,10 +530,12 @@ class MessageService:
         user_id = str(user["_id"])
         messages_col = db["user_messages"]
 
+        now_utc = datetime.now(timezone.utc)
         await messages_col.update_many(
             {"sender_id": other_user_id, "recipient_id": user_id, "status": {"$ne": "seen"}},
-            {"$set": {"status": "seen", "updated_at": datetime.now(timezone.utc)}},
+            {"$set": {"status": "seen", "updated_at": now_utc}},
         )
+        await db["users"].update_one({"_id": user["_id"]}, {"$set": {"last_active_at": now_utc}})
 
         try:
             from app.core.websocket import ws_manager
