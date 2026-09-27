@@ -67,26 +67,34 @@ class TestProfileUnreadMessages:
 
 class TestProfileUnreadNotifications:
     async def test_get_unread_notifications_count_with_notifications(self, client, mock_db_with_user, user_auth_header):
-        mock_db_with_user["notifications"].count_documents = AsyncMock(return_value=5)
+        mock_db_with_user["user_notifications"].count_documents = AsyncMock(return_value=14)
 
         resp = await client.get("/api/v1/profile/unread-notifications-count", headers=user_auth_header)
         assert resp.status_code == 200
         data = resp.json()
         assert data["have_unread_notifications"] is True
-        assert data["unread_notification_count"] == 5
+        assert data["unread_notification_count"] == 14
 
         resp_alias = await client.get("/api/v1/profile/unread-notifications", headers=user_auth_header)
         assert resp_alias.status_code == 200
         assert resp_alias.json() == data
 
     async def test_get_unread_notifications_count_zero(self, client, mock_db_with_user, user_auth_header):
-        mock_db_with_user["notifications"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["user_notifications"].count_documents = AsyncMock(return_value=0)
 
         resp = await client.get("/api/v1/profile/unread-notifications-count", headers=user_auth_header)
         assert resp.status_code == 200
         data = resp.json()
         assert data["have_unread_notifications"] is False
         assert data["unread_notification_count"] == 0
+
+    async def test_get_unread_notifications_count_unauthenticated(self, client):
+        resp = await client.get("/api/v1/profile/unread-notifications-count")
+        assert resp.status_code == 401
+
+    async def test_get_unread_messages_count_unauthenticated(self, client):
+        resp = await client.get("/api/v1/profile/unread-messages-count")
+        assert resp.status_code == 401
 
 
 

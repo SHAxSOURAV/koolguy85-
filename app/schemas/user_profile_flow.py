@@ -112,17 +112,17 @@ class UserPostListResponse(BaseModel):
 class UserUnreadMessagesResponse(BaseModel):
     have_unread_messages: bool = Field(
         default=False,
-        description="Whether current user has any unread incoming messages"
+        description="Flag indicating if the authenticated user has pending unread direct messages (True when unread_message_count > 0, False otherwise)."
     )
     unread_message_count: int = Field(
         default=0,
         ge=0,
-        description="Total unread private messages received by the current user"
+        description="Total cumulative count of unread private messages received where status != 'seen' and message is not deleted."
     )
     unread_conversations_count: int = Field(
         default=0,
         ge=0,
-        description="Total distinct conversations/senders with unread incoming messages"
+        description="Total count of distinct active chats/senders who have sent at least one unread message to the user."
     )
 
     model_config = ConfigDict(
@@ -139,19 +139,19 @@ class UserUnreadMessagesResponse(BaseModel):
 class UserUnreadNotificationsResponse(BaseModel):
     have_unread_notifications: bool = Field(
         default=False,
-        description="Whether current user has any unread notifications"
+        description="Flag indicating if the authenticated user has pending unread in-app bell notifications (True when unread_notification_count > 0, False otherwise)."
     )
     unread_notification_count: int = Field(
         default=0,
         ge=0,
-        description="Total unread notifications for the current user"
+        description="Total count of unread in-app bell notifications in user_notifications where user_id matches and is_read == false."
     )
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "have_unread_notifications": True,
-                "unread_notification_count": 3,
+                "unread_notification_count": 14,
             }
         }
     )

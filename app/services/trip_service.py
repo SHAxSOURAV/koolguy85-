@@ -1064,7 +1064,7 @@ class TripService:
         trips_col = db["trips"]
         users_col = db["users"]
         user_details_col = db["user_details"]
-        reviews_col = db["reviews"]
+        reviews_col = db["trip_reviews"]
 
         try:
             obj_id = ObjectId(trip_id)
@@ -1168,7 +1168,7 @@ class TripService:
         trips_col = db["trips"]
         users_col = db["users"]
         user_details_col = db["user_details"]
-        reviews_col = db["reviews"]
+        reviews_col = db["trip_reviews"]
 
         try:
             obj_id = ObjectId(trip_id)

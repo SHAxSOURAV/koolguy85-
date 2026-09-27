@@ -31,7 +31,14 @@ router = APIRouter(prefix="/profile", tags=["User Profile Flow"])
     "/unread-messages-count",
     response_model=UserUnreadMessagesResponse,
     summary="Get Current User Unread Messages Count",
-    description="Retrieve the total count of unread incoming messages and unread conversations for the currently authenticated user.",
+    description=(
+        "Retrieve the total count of unread incoming private messages and distinct unread conversations "
+        "for the currently authenticated user.\n\n"
+        "### Notes & Field Specifications:\n"
+        "- **`have_unread_messages`** (`bool`): `true` if there are one or more unread messages (`unread_message_count > 0`), otherwise `false`.\n"
+        "- **`unread_message_count`** (`int`): Total count of unread incoming private messages received by the user where `status != 'seen'` and not deleted.\n"
+        "- **`unread_conversations_count`** (`int`): Total number of distinct active chats/senders with pending unread messages.\n"
+    ),
 )
 @router.get(
     "/unread-messages",
@@ -52,7 +59,20 @@ async def get_my_unread_messages_count(
     "/unread-notifications-count",
     response_model=UserUnreadNotificationsResponse,
     summary="Get Current User Unread Notifications Count",
-    description="Retrieve the total count of unread notifications for the currently authenticated user.",
+    description=(
+        "Retrieve the total count of unread in-app bell notifications for the currently authenticated user.\n\n"
+        "### Notes & Field Specifications:\n"
+        "- **`have_unread_notifications`** (`bool`): `true` if there are one or more unread notifications (`unread_notification_count > 0`), otherwise `false`.\n"
+        "- **`unread_notification_count`** (`int`): Total count of unread notifications in the user's notification bell (`is_read == false` in `user_notifications`). Non-negative integer (minimum 0).\n\n"
+        "### Supported Notification Types Counted:\n"
+        "- `FOLLOW`: New follower alerts\n"
+        "- `MESSAGE`: New direct message alerts\n"
+        "- `TRIP_REVIEW_PROMPT`: Review prompt for completed fishing trips\n"
+        "- `SYSTEM`: System alerts, trip join requests, proximity marine warnings\n"
+        "- `REACTION`: Post/comment reaction alerts\n"
+        "- `COMMENT`: Post comment/reply alerts\n"
+        "- `SUPPORT_TICKET`: Help & support ticket reply alerts\n"
+    ),
 )
 @router.get(
     "/unread-notifications",
