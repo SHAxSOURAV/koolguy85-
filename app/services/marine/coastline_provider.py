@@ -384,7 +384,7 @@ class CoastlineProvider:
         timeout = httpx.Timeout(float(settings.OVERPASS_TIMEOUT_SECONDS), connect=15.0)
         headers = {
             "User-Agent": settings.OVERPASS_USER_AGENT,
-            "Accept": "application/json",
+            "Accept": "*/*",
         }
 
         last_error: Optional[str] = None
@@ -398,14 +398,12 @@ class CoastlineProvider:
                     if response.status_code == 200:
                         return self._parse_overpass_response(response.json())
 
-                    # 429 (rate limited) and 504 (overloaded) are the documented
-                    # Overpass back-pressure codes; rotating mirrors clears them.
                     last_error = f"HTTP {response.status_code} from {url}"
-                    if response.status_code in (429, 503, 504):
-                        await asyncio.sleep(min(2.0 * (attempt + 1), 5.0))
+                    if response.status_code in (403, 406, 429, 502, 503, 504):
+                        await asyncio.sleep(min(1.0 * (attempt + 1), 3.0))
                         continue
-                    if 400 <= response.status_code < 500:
-                        # A malformed query will fail identically everywhere.
+                    if response.status_code == 400:
+                        # Malformed QL syntax fails identically everywhere.
                         break
                 except (httpx.HTTPError, ValueError) as exc:
                     last_error = f"{type(exc).__name__} from {url}: {exc}"

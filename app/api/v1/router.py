@@ -21,6 +21,7 @@ from app.api.v1.endpoints import (
     post,
     post_report,
     subscription,
+    track,
     trip,
     user_community,
     user_details,
@@ -62,6 +63,7 @@ def get_api_router(server_mode: str = "all") -> APIRouter:
         api_router.include_router(user_community.router, dependencies=[Depends(require_active_subscription)])
         api_router.include_router(buddy.router, dependencies=[Depends(require_active_subscription)])
         api_router.include_router(message.router, dependencies=[Depends(require_active_subscription)])
+        api_router.include_router(track.router, dependencies=[Depends(require_active_subscription)])
 
     elif mode == "admin":
         api_router.include_router(auth.admin_router)
@@ -109,6 +111,7 @@ def get_api_router(server_mode: str = "all") -> APIRouter:
         api_router.include_router(user_community.router, dependencies=[Depends(require_active_subscription)])
         api_router.include_router(buddy.router, dependencies=[Depends(require_active_subscription)])
         api_router.include_router(message.router, dependencies=[Depends(require_active_subscription)])
+        api_router.include_router(track.router, dependencies=[Depends(require_active_subscription)])
 
     return api_router
 

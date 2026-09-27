@@ -1,6 +1,6 @@
 from datetime import datetime
-from typing import List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Any, List, Optional
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.models.map import PinCategory, TravelMode
 
 
@@ -153,6 +153,11 @@ class SavedLocationListResponse(BaseModel):
     has_more: bool = Field(False, description="Whether more saved locations exist")
 
 
+class RouteWaypointCoord(BaseModel):
+    latitude: float = Field(..., description="Latitude")
+    longitude: float = Field(..., description="Longitude")
+
+
 class RouteCalculationResponse(BaseModel):
     """
     Response of `GET /api/v1/maps/route`.
@@ -171,14 +176,25 @@ class RouteCalculationResponse(BaseModel):
     distance_miles: float = Field(..., description="Distance in statute miles")
     distance_km: float = Field(..., description="Distance in kilometers")
     estimated_duration_seconds: int = Field(..., description="Estimated travel duration in seconds")
-    formatted_eta: str = Field(..., description="Human readable ETA string (e.g. `11 Min Away`, `1 Hour 24 Mins`)")
-    waypoints: List[List[float]] = Field(
+    formatted_eta: str = Field(..., description="Human readable ETA string (e.g. `9 min`, `11 Min Away`)")
+
+    # --- Marine router status & geometry source ---
+    is_fallback: bool = Field(False, description="Whether the route is a straight-line fallback.")
+    route_status: str = Field("ok", description="Status of the route calculation ('ok', 'fallback', etc.).")
+    geometry_source: str = Field("marine_router", description="Source of the route geometry.")
+
+    waypoints: List[RouteWaypointCoord] = Field(
         default_factory=list,
         description=(
-            "Ordered `[lat, lng]` pairs forming the route, origin first and destination last. "
-            "More than two entries means the route was redrawn to go around land."
+            "Ordered `{latitude, longitude}` objects forming the route, origin first and destination last."
         ),
     )
+
+    # --- Optional Marine & Nautical Fields ---
+    min_depth_feet: Optional[float] = Field(None, description="Minimum water depth encountered along route in feet.")
+    depth_warnings: List[str] = Field(default_factory=list, description="Depth warnings along route.")
+    restricted_area_warnings: List[str] = Field(default_factory=list, description="Restricted navigation area warnings.")
+    hazards_near_route: List[dict] = Field(default_factory=list, description="Community hazard pins near the route.")
 
     # --- Marine navigation fields ---
     distance_nautical_miles: float = Field(
@@ -223,20 +239,60 @@ class RouteCalculationResponse(BaseModel):
     hazards_along_route: List[dict] = Field(default_factory=list, description="Community hazard pins near the track, in encounter order.")
     hazards_detected_along_route: int = Field(0, description="Count of hazards found near the track.")
 
+    @field_validator("waypoints", mode="before")
+    @classmethod
+    def normalize_waypoints(cls, v: Any) -> Any:
+        if not isinstance(v, list):
+            return v
+        normalized = []
+        for item in v:
+            if isinstance(item, (list, tuple)) and len(item) >= 2:
+                normalized.append({"latitude": float(item[0]), "longitude": float(item[1])})
+            elif isinstance(item, dict):
+                lat = item.get("latitude") if "latitude" in item else item.get("lat")
+                lng = item.get("longitude") if "longitude" in item else item.get("lng")
+                if lat is not None and lng is not None:
+                    normalized.append({"latitude": float(lat), "longitude": float(lng)})
+            elif hasattr(item, "latitude") and hasattr(item, "longitude"):
+                normalized.append({"latitude": float(item.latitude), "longitude": float(item.longitude)})
+            else:
+                normalized.append(item)
+        return normalized
+
+    @field_validator("hazards_near_route", mode="before")
+    @classmethod
+    def populate_hazards_near_route(cls, v: Any, info: Any) -> Any:
+        if v:
+            return v
+        data = getattr(info, "data", {}) if hasattr(info, "data") else {}
+        return data.get("hazards_along_route") or []
+
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "origin_latitude": 25.7617,
-                "origin_longitude": -80.1918,
-                "dest_latitude": 25.7950,
-                "dest_longitude": -80.1450,
+                "origin_latitude": 26.252633,
+                "origin_longitude": -80.07066,
+                "dest_latitude": 26.2601,
+                "dest_longitude": -80.0822,
                 "travel_mode": "boat",
-                "distance_miles": 3.71,
-                "distance_km": 5.97,
-                "estimated_duration_seconds": 645,
-                "formatted_eta": "10 Min Away",
-                "waypoints": [[25.7617, -80.1918], [25.795, -80.145]],
-                "distance_nautical_miles": 3.225,
+                "distance_miles": 3.6,
+                "distance_km": 5.79,
+                "estimated_duration_seconds": 540,
+                "formatted_eta": "9 min",
+                "is_fallback": False,
+                "route_status": "ok",
+                "geometry_source": "marine_router",
+                "waypoints": [
+                    {"latitude": 26.252633, "longitude": -80.07066},
+                    {"latitude": 26.2539, "longitude": -80.0718},
+                    {"latitude": 26.2564, "longitude": -80.0752},
+                    {"latitude": 26.2601, "longitude": -80.0822}
+                ],
+                "min_depth_feet": 10.0,
+                "depth_warnings": [],
+                "restricted_area_warnings": [],
+                "hazards_near_route": [],
+                "distance_nautical_miles": 3.128,
                 "distance_meters": 5972.4,
                 "direct_distance_nautical_miles": 3.225,
                 "detour_nautical_miles": 0.0,

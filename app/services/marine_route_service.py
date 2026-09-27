@@ -34,6 +34,8 @@ from app.models.map import PinCategory, TravelMode
 from app.models.marine import LandAvoidanceStatus, RoutingStrategy
 from app.services.marine.coastline_provider import coastline_provider
 from app.services.marine.route_planner import route_planner
+from app.services.marine.waterway_provider import waterway_provider
+from app.services.marine.waterway_router import waterway_router
 
 logger = logging.getLogger("marine.route")
 
@@ -136,6 +138,8 @@ class MarineRouteService:
             destination=destination,
             avoid_land=avoid_land,
             margin=margin,
+            speed_knots=speed_knots,
+            vessel_profile=vessel_profile,
         )
 
         legs = self._build_legs(waypoints, speed_knots, routing_strategy)
@@ -180,8 +184,16 @@ class MarineRouteService:
             "cruise_speed_mph": round(gm.knots_to_mph(speed_knots), 2),
 
             "estimated_duration_seconds": int(total_seconds),
-            "formatted_eta": gm.format_duration(total_seconds),
+            "formatted_eta": f"{int(total_seconds // 60)} min" if 0 < total_seconds < 3600 else gm.format_duration(total_seconds),
             "eta_utc": now + timedelta(seconds=int(total_seconds)),
+
+            "is_fallback": land_avoidance.get("is_fallback", False),
+            "route_status": land_avoidance.get("route_status", "ok"),
+            "geometry_source": land_avoidance.get("geometry_source", "marine_router"),
+            "min_depth_feet": land_avoidance.get("min_depth_feet"),
+            "depth_warnings": land_avoidance.get("depth_warnings") or [],
+            "restricted_area_warnings": land_avoidance.get("restricted_area_warnings") or [],
+            "hazards_near_route": hazards,
 
             "fuel": self._estimate_fuel(total_seconds, vessel_profile),
 
@@ -287,18 +299,32 @@ class MarineRouteService:
         destination: LatLon,
         avoid_land: bool,
         margin: float,
+        speed_knots: float = 15.0,
+        vessel_profile: Optional[Dict[str, Any]] = None,
     ) -> Tuple[List[LatLon], Dict[str, Any]]:
         """Runs the land-avoidance pass and returns the track plus its report."""
         direct = [origin, destination]
 
         if not avoid_land:
-            return direct, self._avoidance_report(LandAvoidanceStatus.SKIPPED_DISABLED)
+            rep = self._avoidance_report(LandAvoidanceStatus.SKIPPED_DISABLED)
+            rep["is_fallback"] = False
+            rep["route_status"] = "ok"
+            rep["geometry_source"] = "direct"
+            return direct, rep
 
         if db is None:
-            return direct, self._avoidance_report(LandAvoidanceStatus.NO_DATA)
+            rep = self._avoidance_report(LandAvoidanceStatus.NO_DATA)
+            rep["is_fallback"] = True
+            rep["route_status"] = "fallback"
+            rep["geometry_source"] = "fallback"
+            return direct, rep
 
         if gm.is_polar(origin[0], destination[0]):
-            return direct, self._avoidance_report(LandAvoidanceStatus.SKIPPED_POLAR)
+            rep = self._avoidance_report(LandAvoidanceStatus.SKIPPED_POLAR)
+            rep["is_fallback"] = True
+            rep["route_status"] = "fallback"
+            rep["geometry_source"] = "fallback"
+            return direct, rep
 
         direct_nm = gm.haversine_nautical_miles(origin[0], origin[1], destination[0], destination[1])
         if direct_nm > float(settings.MARINE_MAX_ROUTE_NM_FOR_LAND_AVOIDANCE):
@@ -307,22 +333,46 @@ class MarineRouteService:
                 f"Passage is {direct_nm:.1f} NM, above the "
                 f"{settings.MARINE_MAX_ROUTE_NM_FOR_LAND_AVOIDANCE:.0f} NM land-avoidance limit."
             )
+            report["is_fallback"] = True
+            report["route_status"] = "fallback"
+            report["geometry_source"] = "fallback"
             return direct, report
 
         if direct_nm <= 0.0:
-            return direct, self._avoidance_report(LandAvoidanceStatus.CLEAR)
+            rep = self._avoidance_report(LandAvoidanceStatus.CLEAR)
+            rep["is_fallback"] = False
+            rep["route_status"] = "ok"
+            rep["geometry_source"] = "marine_router"
+            return direct, rep
 
-        # The corridor has to be wide enough for a detour to fit, but every
-        # extra metre is more coastline to fetch and more graph to search.
-        #
-        # Two passes. The narrow corridor answers the overwhelming majority of
-        # routes quickly. Only when it comes back BLOCKED do we widen and try
-        # again - the case where the way round is a real dogleg, like leaving a
-        # bay through an inlet several miles off the direct line. Paying for
-        # that search on every request would make the common case slow for
-        # nothing.
-        budget = float(settings.MARINE_PLANNER_TIMEOUT_SECONDS) * 0.6
+        # 1. Attempt channel / waterway network routing first
         base_half_width = self._corridor_half_width_meters(direct_nm)
+        search_box = gm.expand_bounding_box(gm.bounding_box(direct), base_half_width)
+
+        try:
+            waterways = await waterway_provider.get_waterways_for_bbox(db, search_box)
+            if waterways:
+                channel_result = waterway_router.plan_channel_route(
+                    origin=origin,
+                    destination=destination,
+                    waterways=waterways,
+                    cruise_speed_knots=speed_knots,
+                    vessel_profile=vessel_profile,
+                )
+                if channel_result and len(channel_result.get("waypoints", [])) >= 2:
+                    report = self._avoidance_report(LandAvoidanceStatus.REROUTED)
+                    report["is_fallback"] = False
+                    report["route_status"] = "ok"
+                    report["geometry_source"] = channel_result.get("geometry_source", "marine_router")
+                    report["min_depth_feet"] = channel_result.get("min_depth_feet")
+                    report["depth_warnings"] = channel_result.get("depth_warnings") or []
+                    report["status_message"] = "Navigable waterway channel route calculated successfully."
+                    return list(channel_result["waypoints"]), report
+        except Exception as exc:
+            logger.warning("Channel router attempt failed: %s", exc)
+
+        # 2. Proceed with open-water coastline raster planning
+        budget = float(settings.MARINE_PLANNER_TIMEOUT_SECONDS) * 0.6
         widths = [base_half_width]
         widened = min(base_half_width * 4.0, 60000.0)
         if widened > base_half_width * 1.5:
@@ -341,6 +391,9 @@ class MarineRouteService:
                 logger.warning("Coastline lookup failed for %s -> %s: %s", origin, destination, exc)
                 report = self._avoidance_report(LandAvoidanceStatus.NO_DATA)
                 report["warnings"].append(f"Coastline lookup failed: {exc}")
+                report["is_fallback"] = True
+                report["route_status"] = "fallback"
+                report["geometry_source"] = "fallback"
                 return direct, report
 
             try:
@@ -358,10 +411,11 @@ class MarineRouteService:
                 logger.exception("Route planner crashed for %s -> %s", origin, destination)
                 report = self._avoidance_report(LandAvoidanceStatus.NO_DATA)
                 report["warnings"].append(f"Route planner error: {exc}")
+                report["is_fallback"] = True
+                report["route_status"] = "fallback"
+                report["geometry_source"] = "fallback"
                 return direct, report
 
-            # Only a blocked result is worth a wider retry. No data means there
-            # is nothing to search, and a timeout would only time out again.
             if result.status != LandAvoidanceStatus.BLOCKED:
                 break
 
@@ -377,6 +431,15 @@ class MarineRouteService:
         report["planner_seconds"] = round(result.elapsed_seconds, 3)
         if meta.get("fetch_error"):
             report["warnings"].append(meta["fetch_error"])
+
+        if result.status in (LandAvoidanceStatus.REROUTED, LandAvoidanceStatus.CLEAR):
+            report["is_fallback"] = False
+            report["route_status"] = "ok"
+            report["geometry_source"] = "marine_router"
+        else:
+            report["is_fallback"] = True
+            report["route_status"] = "fallback"
+            report["geometry_source"] = "fallback"
 
         return list(result.waypoints), report
 
@@ -398,12 +461,17 @@ class MarineRouteService:
         return max(6000.0, min(1.5 * direct_meters, 60000.0))
 
     def _avoidance_report(self, land_status: LandAvoidanceStatus) -> Dict[str, Any]:
+        is_ok = land_status in (LandAvoidanceStatus.CLEAR, LandAvoidanceStatus.REROUTED)
         return {
             "status": land_status,
             "status_message": LAND_AVOIDANCE_MESSAGES.get(land_status, ""),
-            # The single field a client should branch on before telling a
-            # skipper the route is safe to run.
-            "verified": land_status in (LandAvoidanceStatus.CLEAR, LandAvoidanceStatus.REROUTED),
+            "verified": is_ok,
+            "is_fallback": not is_ok,
+            "route_status": "ok" if is_ok else "fallback",
+            "geometry_source": "marine_router" if is_ok else "fallback",
+            "min_depth_feet": None,
+            "depth_warnings": [],
+            "restricted_area_warnings": [],
             "warnings": [],
             "safety_margin_meters": None,
             "achieved_safety_margin_meters": None,

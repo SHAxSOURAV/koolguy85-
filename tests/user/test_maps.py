@@ -1,7 +1,7 @@
 """Tests for Maps & Saved Locations endpoints (User API)."""
 from datetime import timedelta
 import pytest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from bson import ObjectId
 
 from tests.conftest import FAKE_USER_ID, NOW, make_mock_cursor
@@ -205,3 +205,172 @@ class TestMyLocation:
         resp = await client.get("/api/v1/maps/locations/me", headers=user_auth_header)
         assert resp.status_code == 200
         assert resp.json()["latitude"] == 25.76
+
+
+class TestMapsRoute:
+    async def test_get_route_boat_mode_success(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["vessel_profiles"].find_one = AsyncMock(return_value=None)
+        mock_route_result = {
+            "origin_latitude": 26.252633,
+            "origin_longitude": -80.07066,
+            "dest_latitude": 26.2601,
+            "dest_longitude": -80.0822,
+            "travel_mode": "boat",
+            "distance_miles": 3.6,
+            "distance_km": 5.79,
+            "estimated_duration_seconds": 540,
+            "formatted_eta": "9 min",
+            "is_fallback": False,
+            "route_status": "ok",
+            "geometry_source": "marine_router",
+            "min_depth_feet": 10.0,
+            "depth_warnings": [],
+            "restricted_area_warnings": [],
+            "hazards_near_route": [],
+            "waypoints": [
+                [26.252633, -80.07066],
+                [26.2539, -80.0718],
+                [26.2564, -80.0752],
+                [26.2601, -80.0822],
+            ],
+            "distance_nautical_miles": 3.128,
+            "distance_meters": 5790.0,
+            "direct_distance_nautical_miles": 0.88,
+            "detour_nautical_miles": 2.248,
+            "bearing_degrees": 51.7,
+            "bearing_cardinal": "NE",
+            "bearing_formatted": "052 deg NE",
+            "cruise_speed_knots": 22.0,
+            "cruise_speed_mph": 25.32,
+            "eta_utc": NOW,
+            "land_avoidance": {
+                "status": "rerouted",
+                "status_message": "Navigable waterway channel route calculated successfully.",
+                "verified": True,
+                "warnings": [],
+            },
+            "legs": [],
+            "polyline": [[26.252633, -80.07066], [26.2601, -80.0822]],
+            "hazards_along_route": [],
+            "hazards_detected_along_route": 0,
+        }
+
+        with patch("app.services.map_service.map_service.calculate_navigation_route", new_callable=AsyncMock, return_value=mock_route_result):
+            resp = await client.get(
+                "/api/v1/maps/route?origin_lat=26.252633&origin_lng=-80.07066&dest_lat=26.2601&dest_lng=-80.0822&travel_mode=boat",
+                headers=user_auth_header,
+            )
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["is_fallback"] is False
+            assert data["route_status"] == "ok"
+            assert data["geometry_source"] == "marine_router"
+            assert data["formatted_eta"] == "9 min"
+            assert data["distance_miles"] == 3.6
+            assert data["distance_km"] == 5.79
+            assert data["min_depth_feet"] == 10.0
+            # Waypoints must be in object format {latitude, longitude}
+            assert len(data["waypoints"]) == 4
+            assert data["waypoints"][0] == {"latitude": 26.252633, "longitude": -80.07066}
+            assert data["waypoints"][-1] == {"latitude": 26.2601, "longitude": -80.0822}
+
+    async def test_get_route_fallback(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["vessel_profiles"].find_one = AsyncMock(return_value=None)
+        mock_fallback_result = {
+            "origin_latitude": 25.0,
+            "origin_longitude": -80.0,
+            "dest_latitude": 25.1,
+            "dest_longitude": -80.1,
+            "travel_mode": "boat",
+            "distance_miles": 10.0,
+            "distance_km": 16.09,
+            "estimated_duration_seconds": 1200,
+            "formatted_eta": "20 min",
+            "is_fallback": True,
+            "route_status": "fallback",
+            "geometry_source": "fallback",
+            "waypoints": [
+                {"latitude": 25.0, "longitude": -80.0},
+                {"latitude": 25.1, "longitude": -80.1},
+            ],
+            "distance_nautical_miles": 8.68,
+            "distance_meters": 16090.0,
+            "direct_distance_nautical_miles": 8.68,
+            "detour_nautical_miles": 0.0,
+            "bearing_degrees": 45.0,
+            "bearing_cardinal": "NE",
+            "bearing_formatted": "045 deg NE",
+            "cruise_speed_knots": 15.0,
+            "cruise_speed_mph": 17.26,
+            "eta_utc": NOW,
+            "land_avoidance": {
+                "status": "blocked",
+                "status_message": "Land blocks the direct track.",
+                "verified": False,
+                "warnings": [],
+            },
+            "legs": [],
+            "polyline": [],
+            "hazards_along_route": [],
+            "hazards_detected_along_route": 0,
+        }
+
+        with patch("app.services.map_service.map_service.calculate_navigation_route", new_callable=AsyncMock, return_value=mock_fallback_result):
+            resp = await client.get(
+                "/api/v1/maps/route?origin_lat=25.0&origin_lng=-80.0&dest_lat=25.1&dest_lng=-80.1&travel_mode=boat",
+                headers=user_auth_header,
+            )
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["is_fallback"] is True
+            assert data["route_status"] == "fallback"
+            assert len(data["waypoints"]) == 2
+
+    async def test_get_route_strict_marine_422_on_fallback(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["vessel_profiles"].find_one = AsyncMock(return_value=None)
+        mock_fallback_result = {
+            "origin_latitude": 25.0,
+            "origin_longitude": -80.0,
+            "dest_latitude": 25.1,
+            "dest_longitude": -80.1,
+            "travel_mode": "boat",
+            "distance_miles": 10.0,
+            "distance_km": 16.09,
+            "estimated_duration_seconds": 1200,
+            "formatted_eta": "20 min",
+            "is_fallback": True,
+            "route_status": "fallback",
+            "geometry_source": "fallback",
+            "waypoints": [
+                {"latitude": 25.0, "longitude": -80.0},
+                {"latitude": 25.1, "longitude": -80.1},
+            ],
+            "distance_nautical_miles": 8.68,
+            "distance_meters": 16090.0,
+            "direct_distance_nautical_miles": 8.68,
+            "detour_nautical_miles": 0.0,
+            "bearing_degrees": 45.0,
+            "bearing_cardinal": "NE",
+            "bearing_formatted": "045 deg NE",
+            "cruise_speed_knots": 15.0,
+            "cruise_speed_mph": 17.26,
+            "eta_utc": NOW,
+            "land_avoidance": {
+                "status": "blocked",
+                "status_message": "Land blocks the direct track.",
+                "verified": False,
+                "warnings": [],
+            },
+            "legs": [],
+            "polyline": [],
+            "hazards_along_route": [],
+            "hazards_detected_along_route": 0,
+        }
+
+        with patch("app.services.map_service.map_service.calculate_navigation_route", new_callable=AsyncMock, return_value=mock_fallback_result):
+            resp = await client.get(
+                "/api/v1/maps/route?origin_lat=25.0&origin_lng=-80.0&dest_lat=25.1&dest_lng=-80.1&travel_mode=boat&strict_marine=true",
+                headers=user_auth_header,
+            )
+            assert resp.status_code == 422
+            assert "Marine route unavailable." in resp.json()["detail"]

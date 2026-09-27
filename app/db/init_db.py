@@ -130,6 +130,13 @@ async def init_db():
     await db["marine_coastline_tiles"].create_index([("tile_key", 1), ("source", 1)], unique=True)
     await db["marine_coastline_tiles"].create_index([("fetched_at", 1)])
 
+    # GPS Track recording and breadcrumb trail indexes
+    await db["user_tracks"].create_index([("user_id", 1), ("created_at", -1)])
+    await db["user_tracks"].create_index([("user_id", 1), ("status", 1)])
+    await db["track_points"].create_index([("track_id", 1), ("sequence", 1)], unique=True)
+    await db["track_points"].create_index([("track_id", 1), ("recorded_at", 1)])
+    await db["track_points"].create_index([("user_id", 1), ("recorded_at", -1)])
+
     # Pre-seed top fish regulations cache from built-in high accuracy library
     from app.services.fish_id_service import US_FISH_REGULATIONS_LIBRARY
     from datetime import datetime, timezone

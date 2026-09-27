@@ -59,15 +59,15 @@ class Settings(BaseSettings):
     # Comma-separated mirrors, tried in order. Rotating off a rate-limited or
     # overloaded mirror is what keeps routing available on a free service.
     OVERPASS_API_URLS: str = (
-        "https://overpass-api.de/api/interpreter,"
-        "https://overpass.kumi.systems/api/interpreter,"
-        "https://overpass.private.coffee/api/interpreter"
+        "https://overpass.openstreetmap.fr/api/interpreter,"
+        "https://overpass.osm.ch/api/interpreter,"
+        "https://overpass-api.de/api/interpreter"
     )
-    OVERPASS_TIMEOUT_SECONDS: float = 45.0
+    OVERPASS_TIMEOUT_SECONDS: float = 15.0
     OVERPASS_MAX_ATTEMPTS: int = 3
     OVERPASS_MAX_CONCURRENCY: int = 2
     # Contact string sent in User-Agent, as the Overpass usage policy asks for.
-    OVERPASS_USER_AGENT: str = "ReelCircle-Marine-Routing/1.0"
+    OVERPASS_USER_AGENT: str = "ReelCircle-Marine-Routing/1.0 (admin@reelcircle.com)"
 
     # Coastline cache grid. 0.5 deg is roughly 55 km of latitude per cell.
     MARINE_COASTLINE_TILE_DEGREES: float = 0.5

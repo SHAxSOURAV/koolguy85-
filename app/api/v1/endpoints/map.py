@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.config import settings
@@ -370,6 +370,9 @@ async def calculate_navigation_route(
         None, description="Route around land. Defaults to true for boat mode, false otherwise.",
     ),
     include_hazards: bool = Query(True, description="Include community hazard pins near the route"),
+    strict_marine: bool = Query(
+        False, description="If true and a real marine route cannot be calculated, return 422 error.",
+    ),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -388,6 +391,11 @@ async def calculate_navigation_route(
         avoid_land=avoid_land,
         include_hazards=include_hazards,
     )
+    if strict_marine and result.get("is_fallback") and travel_mode == TravelMode.BOAT:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Marine route unavailable.",
+        )
     return RouteCalculationResponse(**result)
 
 

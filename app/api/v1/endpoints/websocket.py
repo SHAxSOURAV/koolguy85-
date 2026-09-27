@@ -313,6 +313,217 @@ async def websocket_map_pins(
         ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
 
 
+@user_router.websocket("/tracks/{track_id}")
+@router.websocket("/tracks/{track_id}")
+async def websocket_track_stream(
+    websocket: WebSocket,
+    track_id: str,
+    token: Optional[str] = Query(None, description="JWT Access Token"),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    """
+    WebSocket endpoint for real-time GPS track recording and breadcrumb streaming.
+    
+    Connect:
+        ws://<host>:<port>/api/v1/ws/tracks/{track_id}?token=YOUR_JWT_ACCESS_TOKEN
+        
+    Client messages:
+        1. Heartbeat:
+           "ping" -> responds "pong"
+           
+        2. Stream GPS Fix:
+           {
+               "type": "point",
+               "latitude": 26.252633,
+               "longitude": -80.070660,
+               "speed_mph": 18.5,            // optional
+               "heading_degrees": 45.0,      // optional
+               "accuracy_meters": 3.5,       // optional
+               "altitude_meters": 1.2        // optional
+           }
+           
+           Responds with:
+           {
+               "event": "point_recorded",
+               "track_id": track_id,
+               "sequence": 1,
+               "latitude": 26.252633,
+               "longitude": -80.070660,
+               "total_distance_miles": 0.0,
+               "point_count": 1,
+               "duration_seconds": 15,
+               "formatted_duration": "15 sec"
+           }
+           
+        3. Conclude Track:
+           {
+               "type": "stop",
+               "title": "Finished trip",     // optional
+               "notes": "Good run",          // optional
+               "discard": false              // optional
+           }
+    """
+    user = await get_ws_user(websocket, token=token, db=db)
+    if not user:
+        return
+
+    user_id = str(user["_id"])
+    from bson import ObjectId
+    from app.services.track_service import TRACK_COLLECTION, track_service
+    from app.models.track import TrackStatus
+
+    try:
+        track_obj_id = ObjectId(str(track_id))
+    except Exception:
+        await websocket.accept()
+        await websocket.send_json(encode_ws_payload({"event": "error", "detail": f"Invalid track_id: '{track_id}'"}))
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    track = await db[TRACK_COLLECTION].find_one({"_id": track_obj_id, "user_id": user_id})
+    if not track:
+        await websocket.accept()
+        await websocket.send_json(encode_ws_payload({"event": "error", "detail": f"Track '{track_id}' not found for this user."}))
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    room_id = f"track_{track_id}"
+    await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
+
+    try:
+        await websocket.send_json(encode_ws_payload({
+            "event": "connected",
+            "room_id": room_id,
+            "track_id": track_id,
+            "title": track.get("title"),
+            "status": track.get("status"),
+            "point_count": track.get("point_count", 0),
+            "message": "Connected to GPS track recording stream. Send {'type': 'point', 'latitude': float, 'longitude': float}",
+        }))
+
+        import json
+
+        while True:
+            raw_msg = await websocket.receive_text()
+            if raw_msg == "ping":
+                await websocket.send_text("pong")
+                continue
+
+            try:
+                data = json.loads(raw_msg)
+            except Exception:
+                await websocket.send_json(encode_ws_payload({"event": "error", "detail": "Invalid JSON format."}))
+                continue
+
+            msg_type = str(data.get("type") or data.get("event") or "").strip().lower()
+
+            if msg_type in ("point", "location_update", "track_point"):
+                lat = data.get("latitude")
+                lng = data.get("longitude")
+                if lat is None or lng is None:
+                    await websocket.send_json(encode_ws_payload({"event": "error", "detail": "latitude and longitude required for point."}))
+                    continue
+
+                try:
+                    lat_f = float(lat)
+                    lng_f = float(lng)
+                    speed = float(data.get("speed_mph")) if data.get("speed_mph") is not None else None
+                    heading = float(data.get("heading_degrees")) if data.get("heading_degrees") is not None else None
+                    accuracy = float(data.get("accuracy_meters")) if data.get("accuracy_meters") is not None else None
+                    altitude = float(data.get("altitude_meters")) if data.get("altitude_meters") is not None else None
+
+                    rec_result = await track_service.record_point(
+                        db=db,
+                        user_id=user_id,
+                        track_id=track_id,
+                        latitude=lat_f,
+                        longitude=lng_f,
+                        speed_mph=speed,
+                        heading_degrees=heading,
+                        accuracy_meters=accuracy,
+                        altitude_meters=altitude,
+                    )
+
+                    await websocket.send_json(encode_ws_payload({
+                        "event": "point_recorded",
+                        "track_id": track_id,
+                        "sequence": rec_result["sequence"],
+                        "latitude": lat_f,
+                        "longitude": lng_f,
+                        "total_distance_miles": rec_result["total_distance_miles"],
+                        "total_distance_nautical_miles": rec_result["total_distance_nautical_miles"],
+                        "total_distance_km": rec_result["total_distance_km"],
+                        "point_count": rec_result["point_count"],
+                        "duration_seconds": rec_result["duration_seconds"],
+                        "formatted_duration": rec_result["formatted_duration"],
+                        "max_speed_mph": rec_result["max_speed_mph"],
+                        "avg_speed_mph": rec_result["avg_speed_mph"],
+                    }))
+                except Exception as point_err:
+                    logger.warning("Error recording track point via WS for user %s: %s", user_id, point_err)
+                    await websocket.send_json(encode_ws_payload({"event": "error", "detail": str(point_err)}))
+
+            elif msg_type == "pause":
+                try:
+                    res = await track_service.pause_track(db=db, user=user, track_id=track_id)
+                    await websocket.send_json(encode_ws_payload({
+                        "event": "track_paused",
+                        "track_id": track_id,
+                        "status": "paused",
+                    }))
+                except Exception as pause_err:
+                    await websocket.send_json(encode_ws_payload({"event": "error", "detail": str(pause_err)}))
+
+            elif msg_type == "resume":
+                try:
+                    res = await track_service.resume_track(db=db, user=user, track_id=track_id)
+                    await websocket.send_json(encode_ws_payload({
+                        "event": "track_resumed",
+                        "track_id": track_id,
+                        "status": "recording",
+                    }))
+                except Exception as resume_err:
+                    await websocket.send_json(encode_ws_payload({"event": "error", "detail": str(resume_err)}))
+
+            elif msg_type in ("stop", "finish"):
+                title_upd = data.get("title")
+                notes_upd = data.get("notes")
+                discard_flag = bool(data.get("discard", False))
+                try:
+                    res = await track_service.stop_track(
+                        db=db,
+                        user=user,
+                        track_id=track_id,
+                        title=title_upd,
+                        notes=notes_upd,
+                        discard=discard_flag,
+                    )
+                    await websocket.send_json(encode_ws_payload({
+                        "event": "track_stopped",
+                        "track_id": track_id,
+                        "status": res["status"],
+                        "total_distance_miles": res["distance_miles"],
+                        "duration_seconds": res["duration_seconds"],
+                        "formatted_duration": res["formatted_duration"],
+                        "point_count": res["point_count"],
+                        "avg_speed_mph": res["avg_speed_mph"],
+                    }))
+                except Exception as stop_err:
+                    await websocket.send_json(encode_ws_payload({"event": "error", "detail": str(stop_err)}))
+                break
+
+            else:
+                await websocket.send_json(encode_ws_payload({
+                    "event": "error",
+                    "detail": f"Unknown event type '{msg_type}'. Expected 'point', 'pause', 'resume', or 'stop'.",
+                }))
+
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
+    except Exception as e:
+        logger.error(f"Track WS error for user {user_id}: {e}")
+        ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
+
 
 # --- Admin WebSocket Endpoints ---
 
