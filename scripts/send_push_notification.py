@@ -38,13 +38,24 @@ if sys.platform == "win32":
     except Exception:
         pass
 
+# Ensure project root is in sys.path
+script_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(script_dir)
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
 # Auto-detect and switch to .venv python if running from global python
 try:
     from motor.motor_asyncio import AsyncIOMotorClient
     import httpx
 except ImportError:
-    venv_python = os.path.join(os.path.dirname(__file__), ".venv", "Scripts", "python.exe")
-    if os.path.exists(venv_python) and sys.executable != venv_python:
+    venv_candidates = [
+        os.path.join(project_root, ".venv", "Scripts", "python.exe"),
+        os.path.join(project_root, ".venv", "bin", "python"),
+        os.path.join(os.getcwd(), ".venv", "Scripts", "python.exe"),
+    ]
+    venv_python = next((p for p in venv_candidates if os.path.exists(p)), None)
+    if venv_python and sys.executable != venv_python:
         result = subprocess.run([venv_python] + sys.argv)
         sys.exit(result.returncode)
     else:
