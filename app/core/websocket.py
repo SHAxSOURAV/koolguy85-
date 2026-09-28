@@ -4,6 +4,7 @@ from bson import ObjectId
 from fastapi import Depends, Query, WebSocket, WebSocketDisconnect, status
 from fastapi.encoders import jsonable_encoder
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from starlette.websockets import WebSocketState
 
 from app.core.database import get_db
 from app.core.security import decode_jwt_token
@@ -58,37 +59,56 @@ class ConnectionManager:
             if room_sockets.intersection(sockets)
         ]
 
-    async def connect(self, websocket: WebSocket, user_id: str, room_id: Optional[str] = None):
-        await websocket.accept()
+    async def connect(self, websocket: WebSocket, user_id: str, room_id: Optional[str] = None) -> bool:
+        client_state = getattr(websocket, "client_state", None)
+        app_state = getattr(websocket, "application_state", None)
+
+        if client_state == WebSocketState.DISCONNECTED or app_state == WebSocketState.DISCONNECTED:
+            return False
+
+        if app_state != WebSocketState.CONNECTED:
+            try:
+                await websocket.accept()
+            except (RuntimeError, WebSocketDisconnect, Exception) as exc:
+                logger.info(f"WebSocket client {user_id} disconnected before handshake completed: {exc}")
+                return False
+
         if user_id not in self.user_connections:
             self.user_connections[user_id] = []
-        self.user_connections[user_id].append(websocket)
+        if websocket not in self.user_connections[user_id]:
+            self.user_connections[user_id].append(websocket)
 
         if room_id:
             if room_id not in self.room_connections:
                 self.room_connections[room_id] = []
-            self.room_connections[room_id].append(websocket)
+            if websocket not in self.room_connections[room_id]:
+                self.room_connections[room_id].append(websocket)
 
         room_str = f" | Room: '{room_id}' (in room: {self.get_room_socket_count(room_id)})" if room_id else ""
         safe_print(f"[WS CONNECT] User: {user_id}{room_str} | Connected Users: {self.total_connected_users} | Total Active Sockets: {self.total_active_sockets}")
         logger.info(f"WebSocket connected: user_id={user_id}, room_id={room_id}, total_users={self.total_connected_users}")
+        return True
 
     def disconnect(self, websocket: WebSocket, user_id: str, room_id: Optional[str] = None):
+        removed = False
         if user_id in self.user_connections:
             if websocket in self.user_connections[user_id]:
                 self.user_connections[user_id].remove(websocket)
+                removed = True
             if not self.user_connections[user_id]:
                 del self.user_connections[user_id]
 
         if room_id and room_id in self.room_connections:
             if websocket in self.room_connections[room_id]:
                 self.room_connections[room_id].remove(websocket)
+                removed = True
             if not self.room_connections[room_id]:
                 del self.room_connections[room_id]
 
-        room_str = f" | Room: '{room_id}' (left in room: {self.get_room_socket_count(room_id)})" if room_id else ""
-        safe_print(f"[WS DISCONNECT] User: {user_id}{room_str} | Connected Users: {self.total_connected_users} | Total Active Sockets: {self.total_active_sockets}")
-        logger.info(f"WebSocket disconnected: user_id={user_id}, room_id={room_id}, total_users={self.total_connected_users}")
+        if removed:
+            room_str = f" | Room: '{room_id}' (left in room: {self.get_room_socket_count(room_id)})" if room_id else ""
+            safe_print(f"[WS DISCONNECT] User: {user_id}{room_str} | Connected Users: {self.total_connected_users} | Total Active Sockets: {self.total_active_sockets}")
+            logger.info(f"WebSocket disconnected: user_id={user_id}, room_id={room_id}, total_users={self.total_connected_users}")
 
     def is_user_connected(self, user_id: str) -> bool:
         """Checks if a user currently has at least one active WebSocket connection."""
@@ -161,6 +181,17 @@ class ConnectionManager:
 ws_manager = ConnectionManager()
 
 
+async def safe_close_ws(websocket: WebSocket, code: int = status.WS_1008_POLICY_VIOLATION, reason: str = ""):
+    """Safely closes a WebSocket without raising exceptions if already disconnected."""
+    try:
+        app_state = getattr(websocket, "application_state", None)
+        client_state = getattr(websocket, "client_state", None)
+        if client_state != WebSocketState.DISCONNECTED and app_state != WebSocketState.DISCONNECTED:
+            await websocket.close(code=code, reason=reason)
+    except Exception:
+        pass
+
+
 async def get_ws_user(
     websocket: WebSocket,
     token: Optional[str] = Query(None, description="JWT Access Token"),
@@ -168,7 +199,7 @@ async def get_ws_user(
 ) -> dict:
     """Authenticates a WebSocket connection using JWT query parameter token."""
     if not token:
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Missing authentication token")
+        await safe_close_ws(websocket, code=status.WS_1008_POLICY_VIOLATION, reason="Missing authentication token")
         return None
 
     token = token.strip()
@@ -179,31 +210,31 @@ async def get_ws_user(
     tokens_col = db["token_blacklist"]
     blacklisted = await tokens_col.find_one({"token": token})
     if blacklisted:
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Token has been revoked")
+        await safe_close_ws(websocket, code=status.WS_1008_POLICY_VIOLATION, reason="Token has been revoked")
         return None
 
     try:
         payload = decode_jwt_token(token)
     except Exception:
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Invalid authentication token")
+        await safe_close_ws(websocket, code=status.WS_1008_POLICY_VIOLATION, reason="Invalid authentication token")
         return None
 
     if payload.get("type") != "access":
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Invalid token type")
+        await safe_close_ws(websocket, code=status.WS_1008_POLICY_VIOLATION, reason="Invalid token type")
         return None
 
     user_id = payload.get("sub")
     try:
         obj_id = ObjectId(user_id)
     except Exception:
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Invalid user ID in token")
+        await safe_close_ws(websocket, code=status.WS_1008_POLICY_VIOLATION, reason="Invalid user ID in token")
         return None
 
     users_col = db["users"]
     user = await users_col.find_one({"_id": obj_id})
 
     if not user or not user.get("is_active", True):
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="User not found or inactive")
+        await safe_close_ws(websocket, code=status.WS_1008_POLICY_VIOLATION, reason="User not found or inactive")
         return None
 
     return user

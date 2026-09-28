@@ -36,7 +36,8 @@ async def websocket_chat(
         return
 
     user_id = str(user["_id"])
-    await ws_manager.connect(websocket, user_id=user_id)
+    if not await ws_manager.connect(websocket, user_id=user_id):
+        return
 
     try:
         from app.services.unread_realtime_service import unread_realtime_service
@@ -142,7 +143,8 @@ async def websocket_notifications(
         return
 
     user_id = str(user["_id"])
-    await ws_manager.connect(websocket, user_id=user_id)
+    if not await ws_manager.connect(websocket, user_id=user_id):
+        return
 
     try:
         from app.services.unread_realtime_service import unread_realtime_service
@@ -204,7 +206,8 @@ async def websocket_trip_room(
 
     user_id = str(user["_id"])
     room_id = f"trip_{trip_id}"
-    await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
+    if not await ws_manager.connect(websocket, user_id=user_id, room_id=room_id):
+        return
 
     try:
         await websocket.send_json(encode_ws_payload({
@@ -245,7 +248,8 @@ async def websocket_map_pins(
 
     user_id = str(user["_id"])
     room_id = "map_pins"
-    await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
+    if not await ws_manager.connect(websocket, user_id=user_id, room_id=room_id):
+        return
     print(f"[Map Socket] Connected: user={user_id} joined room 'map_pins'")
 
     try:
@@ -378,20 +382,27 @@ async def websocket_track_stream(
     try:
         track_obj_id = ObjectId(str(track_id))
     except Exception:
-        await websocket.accept()
-        await websocket.send_json(encode_ws_payload({"event": "error", "detail": f"Invalid track_id: '{track_id}'"}))
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        try:
+            await websocket.accept()
+            await websocket.send_json(encode_ws_payload({"event": "error", "detail": f"Invalid track_id: '{track_id}'"}))
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        except Exception:
+            pass
         return
 
     track = await db[TRACK_COLLECTION].find_one({"_id": track_obj_id, "user_id": user_id})
     if not track:
-        await websocket.accept()
-        await websocket.send_json(encode_ws_payload({"event": "error", "detail": f"Track '{track_id}' not found for this user."}))
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        try:
+            await websocket.accept()
+            await websocket.send_json(encode_ws_payload({"event": "error", "detail": f"Track '{track_id}' not found for this user."}))
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        except Exception:
+            pass
         return
 
     room_id = f"track_{track_id}"
-    await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
+    if not await ws_manager.connect(websocket, user_id=user_id, room_id=room_id):
+        return
 
     try:
         await websocket.send_json(encode_ws_payload({
@@ -553,7 +564,8 @@ async def websocket_admin_notifications(
 
     user_id = str(user["_id"])
     room_id = "admin_notifications"
-    await ws_manager.connect(websocket, user_id=user_id, room_id=room_id)
+    if not await ws_manager.connect(websocket, user_id=user_id, room_id=room_id):
+        return
 
     try:
         await websocket.send_json(encode_ws_payload({

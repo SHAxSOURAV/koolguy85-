@@ -9,6 +9,7 @@ class Database:
     db: AsyncIOMotorDatabase = None
 
 db_instance = Database()
+db_manager = db_instance
 
 async def connect_to_mongo():
     logger.info(f"Connecting to MongoDB database '{settings.MONGO_DB_NAME}'...")

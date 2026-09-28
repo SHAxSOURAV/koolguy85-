@@ -477,8 +477,8 @@ async def run_seen_notifications_cleanup_worker(check_interval_seconds: int = 36
     while True:
         try:
             await asyncio.sleep(check_interval_seconds)
-            from app.core.database import db_manager
-            db = db_manager.db
+            from app.core.database import get_db
+            db = get_db()
             if db is not None:
                 await admin_notification_service.cleanup_seen_notifications_after_72h(db)
         except asyncio.CancelledError:
