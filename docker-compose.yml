@@ -10,6 +10,8 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3000
+      - NEXT_PUBLIC_API_URL=https://api.reelcirclefishing.com
+      - INTERNAL_API_URL=https://api.reelcirclefishing.com
     logging:
       driver: "json-file"
       options:

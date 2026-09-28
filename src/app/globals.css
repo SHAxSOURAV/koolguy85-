@@ -55,4 +55,46 @@ label,
   font-family: var(--font-main), var(--font-sans), sans-serif !important;
 }
 
+/* Dynamic CMS Legal Document Content Styles */
+.legal-html-content h1,
+.legal-html-content h2,
+.legal-html-content h3,
+.legal-html-content h4 {
+  color: #ffffff;
+  font-weight: 700;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+.legal-html-content h1 { font-size: 1.5rem; }
+.legal-html-content h2 { font-size: 1.25rem; }
+.legal-html-content h3 { font-size: 1.1rem; }
+.legal-html-content p {
+  color: #cdd8e0;
+  line-height: 1.7;
+  margin-bottom: 0.85rem;
+}
+.legal-html-content strong,
+.legal-html-content b {
+  color: #ffffff;
+}
+.legal-html-content ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 1rem;
+}
+.legal-html-content ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 1rem;
+}
+.legal-html-content li {
+  margin-bottom: 0.35rem;
+  color: #cdd8e0;
+}
+.legal-html-content a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+
 
