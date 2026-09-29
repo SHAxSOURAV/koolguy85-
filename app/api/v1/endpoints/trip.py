@@ -99,16 +99,19 @@ async def create_trip(
     description=(
         "Retrieve paginated list of fishing trips for mobile screens (Buddy Up). "
         "Supports filter_type parameter:\n"
-        "- 'browse': Discover upcoming community trips available to join (excludes trips hosted by current user or trips where current user is already an accepted/pending participant).\n"
-        "- 'buddies' / 'my_buddies': Upcoming trips hosted or joined by user's buddies that current user has not joined yet.\n"
-        "- 'my_trips': Personal trip dashboard showing all trips hosted by current user or trips where current user has requested/joined.\n"
+        "- 'browse': Discover upcoming community trips available to join (excludes trips hosted by current user, past trips, or trips where current user is already an accepted/pending participant).\n"
+        "- 'buddies' / 'my_buddies': Upcoming trips hosted or joined by user's buddies that current user has not joined yet (strictly upcoming/active).\n"
+        "- 'my_trips': Personal upcoming trip dashboard showing upcoming active trips hosted by current user or trips where current user has requested/joined (excludes past/completed/cancelled trips).\n"
+        "- 'completed': User's completed trips where current user was host or an accepted participant.\n"
+        "- 'cancelled' / 'canceled': Cancelled trips where current user was host or participant.\n"
+        "- 'history' / 'past' / 'my_history': Comprehensive past trip history (completed, cancelled, or past date) where current user hosted or participated.\n"
         "Supports multi-field keyword search across trip name, city/state, meeting address, host name/username, or joined member name."
     ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def get_trips_feed(
     request: Request,
-    filter_type: str = Query("browse", description="Filter tab: 'browse' (available trips to join), 'buddies' (trips with friends to join), 'my_trips' (my hosted & joined trips)"),
+    filter_type: str = Query("browse", description="Filter tab: 'browse', 'buddies', 'my_trips', 'completed', 'cancelled', 'history'"),
     search: Optional[str] = Query(None, description="Optional search term by trip name, address, owner name, or joined member name"),
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),

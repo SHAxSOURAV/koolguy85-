@@ -117,6 +117,14 @@ def format_details_doc(doc: dict) -> dict:
         doc["unread_conversations_count"] = 0
     if not doc.get("timezone"):
         doc["timezone"] = "UTC"
+    if "subscription" not in doc or not doc.get("subscription"):
+        doc["subscription"] = {
+            "is_active": False,
+            "status": "none",
+            "tier": None,
+            "days_remaining": None,
+            "expires_at": None,
+        }
     return doc
 
 
@@ -247,7 +255,14 @@ class UserDetailsService:
         except Exception as e:
             print(f"[Warning] Failed to trigger admin notification: {str(e)}")
 
-        return format_details_doc(details_doc)
+        stats, sub_summary = await asyncio.gather(
+            self._get_user_stats(db, user_id_str),
+            self._get_user_subscription_summary(db, user),
+        )
+        formatted = format_details_doc(details_doc)
+        formatted.update(stats)
+        formatted["subscription"] = sub_summary
+        return formatted
 
     async def _get_user_stats(self, db: AsyncIOMotorDatabase, user_id_str: str) -> Dict[str, Any]:
         follows_col = db["user_follows"]
@@ -313,6 +328,48 @@ class UserDetailsService:
             "unread_conversations_count": unread_conversations_count,
         }
 
+    async def _get_user_subscription_summary(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, Any]:
+        """
+        Resolves the user's active subscription plan, remaining days, and status.
+        Gracefully handles auto-expiration healing, timezone awareness, and unconfigured edge cases.
+        """
+        try:
+            from app.services.revenuecat_service import revenuecat_service
+            sub_status = await revenuecat_service.get_user_subscription_status(db, user)
+            return {
+                "is_active": sub_status.is_subscription_active,
+                "status": sub_status.subscription_status,
+                "tier": sub_status.subscription_tier,
+                "days_remaining": sub_status.days_remaining,
+                "expires_at": sub_status.subscription_expires_at,
+            }
+        except Exception:
+            # Fallback calculation if revenuecat_service encounters any issue
+            now = datetime.now(timezone.utc)
+            is_active = bool(user.get("is_subscription_active", False))
+            sub_status = str(user.get("subscription_status", "none")).lower()
+            sub_tier = user.get("subscription_tier")
+            expires_at = user.get("subscription_expires_at")
+            if expires_at and isinstance(expires_at, datetime) and expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+            days_remaining = None
+            if is_active and expires_at and isinstance(expires_at, datetime):
+                if expires_at > now:
+                    delta = expires_at - now
+                    days_remaining = max(0, int(delta.total_seconds() // 86400))
+                else:
+                    is_active = False
+                    sub_status = "expired"
+
+            return {
+                "is_active": is_active,
+                "status": sub_status,
+                "tier": sub_tier,
+                "days_remaining": days_remaining,
+                "expires_at": expires_at,
+            }
+
     async def get_user_details(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, Any]:
         user_id_str = str(user["_id"])
         user_details_col = db["user_details"]
@@ -325,8 +382,12 @@ class UserDetailsService:
             )
 
         formatted = format_details_doc(details)
-        stats = await self._get_user_stats(db, user_id_str)
+        stats, sub_summary = await asyncio.gather(
+            self._get_user_stats(db, user_id_str),
+            self._get_user_subscription_summary(db, user),
+        )
         formatted.update(stats)
+        formatted["subscription"] = sub_summary
         return formatted
 
     async def update_user_details(
@@ -433,8 +494,12 @@ class UserDetailsService:
             await db["post_comments"].update_many({"user_id": user_id_str}, {"$set": comments_update})
 
         formatted = format_details_doc(existing_details)
-        stats = await self._get_user_stats(db, user_id_str)
+        stats, sub_summary = await asyncio.gather(
+            self._get_user_stats(db, user_id_str),
+            self._get_user_subscription_summary(db, user),
+        )
         formatted.update(stats)
+        formatted["subscription"] = sub_summary
         return formatted
 
     async def delete_user_details(self, db: AsyncIOMotorDatabase, user: dict) -> Dict[str, str]:

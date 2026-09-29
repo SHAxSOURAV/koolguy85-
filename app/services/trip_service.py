@@ -169,6 +169,7 @@ class TripService:
             m_user = users_map.get(req_user_id, {})
             m_details = details_map.get(req_user_id, {})
             m_unread_cnt, m_has_unread = unread_map.get(req_user_id, (0, False)) if current_user_id != req_user_id else (0, False)
+            is_id_verif = bool(m_user.get("is_identity_verified", False)) if m_user else False
             joined_members.append({
                 "user_id": req_user_id,
                 "email": m_user.get("email") if m_user else None,
@@ -179,6 +180,8 @@ class TripService:
                 "state": m_details.get("state") if m_details else None,
                 "host_rating": 0.0,
                 "buddy_rating": 0.0,
+                "is_identity_verified": is_id_verif,
+                "is_verified": is_id_verif,
                 "joined_at": req.get("responded_at") or req.get("requested_at"),
                 "unread_message_count": m_unread_cnt,
                 "has_unread_messages": m_has_unread,
@@ -386,23 +389,27 @@ class TripService:
         query: Dict[str, Any] = {"is_deleted": {"$ne": True}}
         filter_clean = (filter_type or "browse").strip().lower()
 
-        # RSVP in the future condition (used for browse and buddies feeds)
-        active_rsvp_condition = {
+        # Upcoming & not in the past condition (strictly excludes past or completed/cancelled trips)
+        upcoming_not_past_condition = {
             "status": "upcoming",
             "$or": [
-                {"rsvp_deadline": {"$gt": now_iso}},
+                {"start_datetime": {"$gt": now_iso}},
                 {
                     "$and": [
-                        {"$or": [{"rsvp_deadline": None}, {"rsvp_deadline": ""}]},
-                        {
-                            "$or": [
-                                {"start_datetime": {"$gt": now_iso}},
-                                {"date": {"$gte": today_str}},
-                            ]
-                        },
+                        {"$or": [{"start_datetime": None}, {"start_datetime": ""}]},
+                        {"date": {"$gte": today_str}},
                     ]
                 },
             ],
+        }
+
+        # Active RSVP condition for joining (browse and buddies feeds)
+        active_rsvp_condition = {
+            "$or": [
+                {"rsvp_deadline": None},
+                {"rsvp_deadline": ""},
+                {"rsvp_deadline": {"$gt": now_iso}},
+            ]
         }
 
         # Exclude trips hosted by current user or trips where current user is already an accepted or pending participant
@@ -440,18 +447,97 @@ class TripService:
                         {"join_requests": {"$elemMatch": {"user_id": {"$in": buddy_ids}, "status": {"$in": [JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted"]}}}},
                     ]
                 },
+                upcoming_not_past_condition,
                 active_rsvp_condition,
                 *exclude_my_participation,
             ]
         elif filter_clean == "my_trips":
-            query["$or"] = [
-                {"owner_id": user_id_str},
-                {"join_requests.user_id": user_id_str},
+            # Personal upcoming trips: hosted by user or requested/joined by user, strictly upcoming/active
+            query["$and"] = [
+                {
+                    "$or": [
+                        {"owner_id": user_id_str},
+                        {"join_requests.user_id": user_id_str},
+                    ]
+                },
+                upcoming_not_past_condition,
+            ]
+        elif filter_clean == "completed":
+            # Completed trips where current user was host or an accepted participant
+            query["$and"] = [
+                {
+                    "$or": [
+                        {"owner_id": user_id_str},
+                        {
+                            "join_requests": {
+                                "$elemMatch": {
+                                    "user_id": user_id_str,
+                                    "status": {
+                                        "$in": [
+                                            JoinRequestStatus.ACCEPTED.value,
+                                            JoinRequestStatus.ACCEPTED,
+                                            "accepted",
+                                        ]
+                                    },
+                                }
+                            }
+                        },
+                    ]
+                },
+                {
+                    "$or": [
+                        {"status": "completed"},
+                        {"auto_completed": True},
+                    ]
+                },
+            ]
+        elif filter_clean in ("cancelled", "canceled"):
+            # Cancelled trips where current user was host or participant
+            query["$and"] = [
+                {
+                    "$or": [
+                        {"owner_id": user_id_str},
+                        {"join_requests.user_id": user_id_str},
+                    ]
+                },
+                {"status": "cancelled"},
+            ]
+        elif filter_clean in ("history", "past", "my_history"):
+            # Comprehensive past trip history (completed, cancelled, or past date) where current user was host or accepted participant
+            query["$and"] = [
+                {
+                    "$or": [
+                        {"owner_id": user_id_str},
+                        {
+                            "join_requests": {
+                                "$elemMatch": {
+                                    "user_id": user_id_str,
+                                    "status": {
+                                        "$in": [
+                                            JoinRequestStatus.ACCEPTED.value,
+                                            JoinRequestStatus.ACCEPTED,
+                                            "accepted",
+                                        ]
+                                    },
+                                }
+                            }
+                        },
+                    ]
+                },
+                {
+                    "$or": [
+                        {"status": {"$in": ["completed", "cancelled"]}},
+                        {"auto_completed": True},
+                        {"start_datetime": {"$lte": now_iso}},
+                        {"date": {"$lt": today_str}},
+                    ]
+                },
             ]
         else:
             # "browse" feed: only active upcoming trips with future RSVP deadline
             # Excludes trips where current user is host or has already joined/requested
             query["$and"] = [
+                upcoming_not_past_condition,
                 active_rsvp_condition,
                 *exclude_my_participation,
             ]
@@ -557,6 +643,7 @@ class TripService:
                         m_user = users_map.get(req_user_id, {})
                         m_details = details_map.get(req_user_id, {})
                         m_unread_cnt, m_has_unread = unread_map.get(req_user_id, (0, False)) if user_id_str != req_user_id else (0, False)
+                        is_id_verif = bool(m_user.get("is_identity_verified", False)) if m_user else False
                         joined_members.append({
                             "user_id": req_user_id,
                             "email": m_user.get("email") if m_user else None,
@@ -567,6 +654,8 @@ class TripService:
                             "state": m_details.get("state") if m_details else None,
                             "host_rating": 0.0,
                             "buddy_rating": 0.0,
+                            "is_identity_verified": is_id_verif,
+                            "is_verified": is_id_verif,
                             "joined_at": req.get("responded_at") or req.get("requested_at"),
                             "unread_message_count": m_unread_cnt,
                             "has_unread_messages": m_has_unread,
@@ -1124,6 +1213,7 @@ class TripService:
             host_rating = round(host_agg[0]["avg"], 1) if host_agg else 0.0
             buddy_rating = round(buddy_agg[0]["avg"], 1) if buddy_agg else 0.0
 
+            is_req_verif = bool(req_user.get("is_identity_verified", False)) if req_user else False
             items.append({
                 "request_id": req.get("request_id"),
                 "user": {
@@ -1136,6 +1226,8 @@ class TripService:
                     "state": details.get("state") if details else None,
                     "host_rating": host_rating,
                     "buddy_rating": buddy_rating,
+                    "is_identity_verified": is_req_verif,
+                    "is_verified": is_req_verif,
                     "joined_at": req.get("requested_at"),
                 },
                 "status": req.get("status"),
@@ -1224,6 +1316,7 @@ class TripService:
             host_rating = round(host_agg[0]["avg"], 1) if host_agg else 0.0
             buddy_rating = round(buddy_agg[0]["avg"], 1) if buddy_agg else 0.0
 
+            is_m_verif = bool(m_user.get("is_identity_verified", False)) if m_user else False
             items.append({
                 "user_id": m_user_id,
                 "email": m_user.get("email") if m_user else None,
@@ -1234,6 +1327,8 @@ class TripService:
                 "state": details.get("state") if details else None,
                 "host_rating": host_rating,
                 "buddy_rating": buddy_rating,
+                "is_identity_verified": is_m_verif,
+                "is_verified": is_m_verif,
                 "joined_at": req.get("responded_at") or req.get("requested_at"),
             })
 

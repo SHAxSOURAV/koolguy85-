@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 from datetime import datetime, timezone as tz
 from bson import ObjectId
 
-from tests.conftest import FAKE_USER_ID, NOW, make_mock_cursor
+from tests.conftest import FAKE_USER_ID, NOW, make_mock_cursor, make_user_doc
 
 FAKE_TRIP_ID = str(ObjectId())
 
@@ -125,10 +125,51 @@ class TestTripsFeed:
         resp = await client.get("/api/v1/trips", params={"filter_type": "my_trips"}, headers=user_auth_header)
         assert resp.status_code == 200
         called_query = mock_db_with_user["trips"].find.call_args[0][0]
-        assert "$or" in called_query
-        or_conditions = called_query["$or"]
-        assert {"owner_id": FAKE_USER_ID} in or_conditions
-        assert {"join_requests.user_id": FAKE_USER_ID} in or_conditions
+        assert "$and" in called_query
+        and_conditions = called_query["$and"]
+        # Must include user hosted or joined condition
+        user_cond = next((c for c in and_conditions if "$or" in c and any(sub.get("owner_id") == FAKE_USER_ID for sub in c["$or"])), None)
+        assert user_cond is not None
+        assert {"owner_id": FAKE_USER_ID} in user_cond["$or"]
+        assert {"join_requests.user_id": FAKE_USER_ID} in user_cond["$or"]
+        # Must exclude past/completed trips (strictly upcoming)
+        upcoming_cond = next((c for c in and_conditions if c.get("status") == "upcoming"), None)
+        assert upcoming_cond is not None
+
+    async def test_get_trips_completed(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "completed"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        called_query = mock_db_with_user["trips"].find.call_args[0][0]
+        assert "$and" in called_query
+        and_conditions = called_query["$and"]
+        # Must check completed status
+        completed_cond = next((c for c in and_conditions if "$or" in c and any(sub.get("status") == "completed" for sub in c["$or"])), None)
+        assert completed_cond is not None
+
+    async def test_get_trips_cancelled(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "cancelled"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        called_query = mock_db_with_user["trips"].find.call_args[0][0]
+        assert "$and" in called_query
+        and_conditions = called_query["$and"]
+        # Must check cancelled status
+        assert any(c.get("status") == "cancelled" for c in and_conditions)
+
+    async def test_get_trips_history(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "history"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        called_query = mock_db_with_user["trips"].find.call_args[0][0]
+        assert "$and" in called_query
+        and_conditions = called_query["$and"]
+        # Must check past/completed/cancelled condition
+        history_cond = next((c for c in and_conditions if "$or" in c and any("completed" in sub.get("status", {}).get("$in", []) for sub in c["$or"] if isinstance(sub.get("status"), dict))), None)
+        assert history_cond is not None
 
 
 
@@ -531,4 +572,91 @@ class TestTripActionsTimezone:
         data = resp.json()
         assert data["timezone"] == "America/New_York"
         assert data["status"] == "completed"
+
+
+class TestTripMemberVerification:
+    async def test_trip_detail_confirmed_buddy_shows_verified(self, client, mock_db_with_user, user_auth_header):
+        other_host_id = str(ObjectId())
+        koolguy_buddy_id = str(ObjectId())
+
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=other_host_id)
+        trip_doc["join_requests"] = [
+            {"user_id": koolguy_buddy_id, "status": "accepted", "requested_at": NOW, "responded_at": NOW}
+        ]
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+
+        buddy_user_doc = {
+            "_id": ObjectId(koolguy_buddy_id),
+            "email": "koolguy@example.com",
+            "is_identity_verified": True,
+        }
+        host_user_doc = {
+            "_id": ObjectId(other_host_id),
+            "email": "host@example.com",
+            "is_identity_verified": True,
+        }
+
+        def mock_users_find(q, *a, **kw):
+            in_list = q.get("_id", {}).get("$in", []) if isinstance(q, dict) else []
+            results = []
+            for oid in in_list:
+                if oid == ObjectId(koolguy_buddy_id):
+                    results.append(buddy_user_doc)
+                elif oid == ObjectId(other_host_id):
+                    results.append(host_user_doc)
+            return make_mock_cursor(results)
+
+        mock_db_with_user["users"].find = MagicMock(side_effect=mock_users_find)
+        mock_db_with_user["user_details"].find = MagicMock(return_value=make_mock_cursor([
+            {"user_id": koolguy_buddy_id, "full_name": "Koolguy", "username": "koolguy85"},
+            {"user_id": other_host_id, "full_name": "Trip Host", "username": "host85"},
+        ]))
+
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["joined_members"]) == 1
+        buddy = data["joined_members"][0]
+        assert buddy["user_id"] == koolguy_buddy_id
+        assert buddy["is_identity_verified"] is True
+        assert buddy["is_verified"] is True
+
+    async def test_trip_confirmed_members_endpoint_shows_verified(self, client, mock_db_with_user, user_auth_header):
+        koolguy_buddy_id = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=FAKE_USER_ID)
+        trip_doc["join_requests"] = [
+            {"user_id": koolguy_buddy_id, "status": "accepted", "requested_at": NOW, "responded_at": NOW}
+        ]
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+
+        current_user_doc = make_user_doc(user_id=FAKE_USER_ID)
+        buddy_user_doc = {
+            "_id": ObjectId(koolguy_buddy_id),
+            "email": "koolguy@example.com",
+            "is_identity_verified": True,
+        }
+
+        async def mock_user_find_one(q, *a, **kw):
+            if isinstance(q, dict):
+                qid = q.get("_id")
+                if qid == ObjectId(FAKE_USER_ID):
+                    return current_user_doc
+                if qid == ObjectId(koolguy_buddy_id):
+                    return buddy_user_doc
+            return None
+
+        mock_db_with_user["users"].find_one = AsyncMock(side_effect=mock_user_find_one)
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value={
+            "user_id": koolguy_buddy_id,
+            "full_name": "Koolguy",
+            "username": "koolguy85"
+        })
+
+        resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}/members", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["items"]) == 1
+        assert data["items"][0]["is_identity_verified"] is True
+        assert data["items"][0]["is_verified"] is True
+
 

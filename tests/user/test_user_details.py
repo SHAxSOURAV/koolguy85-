@@ -5,7 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 from bson import ObjectId
 from PIL import Image
 
-from tests.conftest import FAKE_USER_ID, make_user_details_doc, NOW
+from datetime import datetime, timezone, timedelta
+from tests.conftest import FAKE_USER_ID, make_user_details_doc, make_user_doc, NOW
 
 
 def make_dummy_image_bytes() -> bytes:
@@ -207,3 +208,102 @@ class TestDeleteUserDetails:
     async def test_delete_details_unauthenticated(self, client):
         resp = await client.delete("/api/v1/user-details/me")
         assert resp.status_code in (401, 403)
+
+
+class TestUserDetailsSubscription:
+    async def test_get_me_default_no_subscription(self, client, mock_db_with_user, user_auth_header):
+        user_doc = make_user_doc(user_id=FAKE_USER_ID, is_subscription_active=False, subscription_status="none")
+        user_doc["subscription_tier"] = None
+        user_doc["subscription_expires_at"] = None
+        mock_db_with_user["user_details"].find_one = AsyncMock(
+            return_value=make_user_details_doc(user_id=FAKE_USER_ID)
+        )
+        mock_db_with_user["users"].find_one = AsyncMock(return_value=user_doc)
+        resp = await client.get("/api/v1/user-details/me", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "subscription" in data
+        sub = data["subscription"]
+        assert sub["is_active"] is False
+        assert sub["status"] == "none"
+        assert sub["tier"] is None
+        assert sub["days_remaining"] is None
+        assert sub["expires_at"] is None
+
+    async def test_get_me_active_monthly_subscription(self, client, mock_db_with_user, user_auth_header):
+        exp_date = datetime.now(timezone.utc) + timedelta(days=20, hours=1)
+        user_doc = make_user_doc(user_id=FAKE_USER_ID, is_subscription_active=True, subscription_status="active")
+        user_doc["subscription_tier"] = "monthly"
+        user_doc["subscription_expires_at"] = exp_date
+
+        mock_db_with_user["user_details"].find_one = AsyncMock(
+            return_value=make_user_details_doc(user_id=FAKE_USER_ID)
+        )
+        mock_db_with_user["users"].find_one = AsyncMock(return_value=user_doc)
+        resp = await client.get("/api/v1/user-details/me", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        sub = data["subscription"]
+        assert sub["is_active"] is True
+        assert sub["status"] == "active"
+        assert sub["tier"] == "monthly"
+        assert sub["days_remaining"] == 20
+        assert sub["expires_at"] is not None
+
+    async def test_get_me_in_free_trial(self, client, mock_db_with_user, user_auth_header):
+        exp_date = datetime.now(timezone.utc) + timedelta(days=14, hours=1)
+        user_doc = make_user_doc(user_id=FAKE_USER_ID, is_subscription_active=True, subscription_status="trial")
+        user_doc["subscription_tier"] = "annual"
+        user_doc["subscription_period_type"] = "trial"
+        user_doc["subscription_expires_at"] = exp_date
+
+        mock_db_with_user["user_details"].find_one = AsyncMock(
+            return_value=make_user_details_doc(user_id=FAKE_USER_ID)
+        )
+        mock_db_with_user["users"].find_one = AsyncMock(return_value=user_doc)
+        resp = await client.get("/api/v1/user-details/me", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        sub = data["subscription"]
+        assert sub["is_active"] is True
+        assert sub["status"] == "trial"
+        assert sub["tier"] == "annual"
+        assert sub["days_remaining"] == 14
+
+    async def test_get_me_expired_subscription_auto_healing(self, client, mock_db_with_user, user_auth_header):
+        expired_date = datetime.now(timezone.utc) - timedelta(days=3)
+        user_doc = make_user_doc(user_id=FAKE_USER_ID, is_subscription_active=True, subscription_status="active")
+        user_doc["subscription_tier"] = "monthly"
+        user_doc["subscription_expires_at"] = expired_date
+
+        mock_db_with_user["user_details"].find_one = AsyncMock(
+            return_value=make_user_details_doc(user_id=FAKE_USER_ID)
+        )
+        mock_db_with_user["users"].find_one = AsyncMock(return_value=user_doc)
+        resp = await client.get("/api/v1/user-details/me", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        sub = data["subscription"]
+        assert sub["is_active"] is False
+        assert sub["status"] == "expired"
+        assert sub["days_remaining"] is None
+
+    async def test_get_me_lifetime_subscription(self, client, mock_db_with_user, user_auth_header):
+        user_doc = make_user_doc(user_id=FAKE_USER_ID, is_subscription_active=True, subscription_status="lifetime")
+        user_doc["subscription_tier"] = "lifetime"
+        user_doc["subscription_expires_at"] = None
+
+        mock_db_with_user["user_details"].find_one = AsyncMock(
+            return_value=make_user_details_doc(user_id=FAKE_USER_ID)
+        )
+        mock_db_with_user["users"].find_one = AsyncMock(return_value=user_doc)
+        resp = await client.get("/api/v1/user-details/me", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        sub = data["subscription"]
+        assert sub["is_active"] is True
+        assert sub["status"] == "lifetime"
+        assert sub["tier"] == "lifetime"
+        assert sub["days_remaining"] is None
+        assert sub["expires_at"] is None
+

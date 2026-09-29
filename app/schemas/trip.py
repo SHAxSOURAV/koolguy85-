@@ -26,6 +26,8 @@ class TripMemberSummary(BaseModel):
     state: Optional[str] = Field(None, description="User state")
     host_rating: float = Field(default=0.0, description="Host rating received across hosted trips")
     buddy_rating: float = Field(default=0.0, description="Buddy rating received as participant")
+    is_identity_verified: bool = Field(False, description="Whether member is identity verified")
+    is_verified: bool = Field(False, description="Whether member is verified")
     joined_at: Optional[datetime] = Field(None, description="Timestamp when request was accepted")
     unread_message_count: int = Field(0, description="Total unread private messages received from this confirmed member")
     has_unread_messages: bool = Field(False, description="Whether there are any unread messages from this confirmed member (true if unread_message_count > 0)")

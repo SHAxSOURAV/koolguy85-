@@ -344,14 +344,175 @@ class TripLifecycleService:
 
         return prompts_sent_trips
 
+    async def send_24h_trip_reminders(
+        self,
+        db: AsyncIOMotorDatabase,
+        ref_now: Optional[datetime] = None,
+    ) -> int:
+        """
+        Dispatches advance reminder notifications to trip host and accepted buddies:
+        1. Normal trips (created >= 24h before start): Reminded 24 hours before start (now >= start - 24h).
+        2. Short-notice trips (created < 24h and >= 2h before start): Reminded 2 hours before start (now >= start - 2h).
+        3. Immediate trips (created < 2h before start): Skipped (marked resolved, no reminder dispatched).
+        """
+        now = ref_now or datetime.now(timezone.utc)
+        trips_col = db["trips"]
+        user_details_col = db["user_details"]
+
+        cursor = trips_col.find({
+            "status": "upcoming",
+            "reminder_24h_sent": {"$ne": True},
+            "is_deleted": {"$ne": True},
+        })
+
+        reminders_sent_trips = 0
+
+        async for trip in cursor:
+            start_dt = parse_trip_start_datetime(trip)
+            if not start_dt:
+                continue
+
+            # Trip must not have already started
+            if now >= start_dt:
+                continue
+
+            # Check lead time when trip was created
+            created_at = parse_datetime_flexible(trip.get("created_at"))
+            lead_time = (start_dt - created_at) if created_at else timedelta(hours=48)
+
+            if lead_time >= timedelta(hours=24):
+                # Normal trip: 24h reminder
+                if now < (start_dt - timedelta(hours=24)):
+                    continue
+                hours_label = "24 hours"
+                notif_type = "TRIP_REMINDER_24H"
+                ws_event = "trip_reminder_24h"
+                update_fields = {
+                    "reminder_24h_sent": True,
+                    "reminder_24h_sent_at": now,
+                    "updated_at": now,
+                }
+            elif lead_time >= timedelta(hours=2):
+                # Short-notice trip (<24h lead time): 2h reminder
+                if now < (start_dt - timedelta(hours=2)):
+                    continue
+                hours_label = "2 hours"
+                notif_type = "TRIP_REMINDER_2H"
+                ws_event = "trip_reminder_2h"
+                update_fields = {
+                    "reminder_2h_sent": True,
+                    "reminder_2h_sent_at": now,
+                    "reminder_24h_sent": True,
+                    "updated_at": now,
+                }
+            else:
+                # Immediate trip (<2h lead time): Skip reminder as just created
+                await trips_col.update_one(
+                    {"_id": trip["_id"]},
+                    {
+                        "$set": {
+                            "reminder_2h_sent": True,
+                            "reminder_24h_sent": True,
+                            "updated_at": now,
+                        }
+                    },
+                )
+                continue
+
+            trip_id = str(trip["_id"])
+            trip_name = trip.get("trip_name", "Fishing Trip")
+            owner_id = str(trip.get("owner_id"))
+
+            # Fetch host profile
+            host_details = await user_details_col.find_one({"user_id": owner_id})
+            host_name = (
+                (host_details.get("full_name") or host_details.get("username"))
+                if host_details
+                else f"Host_{owner_id[:6]}"
+            )
+            host_avatar = host_details.get("profile_picture") if host_details else None
+
+            # 1. Dispatch reminder notification to Host
+            try:
+                await notification_service.create_and_send_notification(
+                    db=db,
+                    recipient_user_id=owner_id,
+                    notification_type=notif_type,
+                    title="Upcoming Trip Reminder",
+                    message=f"Reminder: You are hosting '{trip_name}' in {hours_label}! Make sure everything is ready.",
+                    target_id=trip_id,
+                    sender_id=None,
+                    sender_name="Reel Circle",
+                    sender_avatar=None,
+                )
+                from app.core.websocket import ws_manager
+                await ws_manager.send_personal_message(
+                    {
+                        "event": ws_event,
+                        "trip_id": trip_id,
+                        "trip_name": trip_name,
+                        "role": "host",
+                        "route": f"/trips/{trip_id}",
+                    },
+                    owner_id,
+                )
+            except Exception as e:
+                logger.warning(f"Failed to send {hours_label} reminder to host {owner_id} for trip {trip_id}: {e}")
+
+            # 2. Dispatch reminder notification to Confirmed Buddies
+            join_requests = trip.get("join_requests", [])
+            accepted_buddy_ids = [
+                str(r.get("user_id"))
+                for r in join_requests
+                if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted")
+            ]
+
+            for b_id in accepted_buddy_ids:
+                if b_id == owner_id:
+                    continue
+                try:
+                    await notification_service.create_and_send_notification(
+                        db=db,
+                        recipient_user_id=b_id,
+                        notification_type=notif_type,
+                        title="Upcoming Trip Reminder",
+                        message=f"Reminder: Trip '{trip_name}' hosted by {host_name} starts in {hours_label}!",
+                        target_id=trip_id,
+                        sender_id=owner_id,
+                        sender_name=host_name,
+                        sender_avatar=host_avatar,
+                    )
+                    from app.core.websocket import ws_manager
+                    await ws_manager.send_personal_message(
+                        {
+                            "event": ws_event,
+                            "trip_id": trip_id,
+                            "trip_name": trip_name,
+                            "role": "buddy",
+                            "host_name": host_name,
+                            "route": f"/trips/{trip_id}",
+                        },
+                        b_id,
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to send {hours_label} reminder to buddy {b_id} for trip {trip_id}: {e}")
+
+            # Mark trip update fields
+            await trips_col.update_one({"_id": trip["_id"]}, {"$set": update_fields})
+            reminders_sent_trips += 1
+            logger.info(f"Dispatched {hours_label} advance reminders for trip {trip_id} ('{trip_name}').")
+
+        return reminders_sent_trips
+
 
 trip_lifecycle_service = TripLifecycleService()
 
 
 async def run_trip_lifecycle_worker(check_interval_seconds: int = 10) -> None:
     """
-    Continuous background loop checking for trip auto-completion (1m)
-    and review push notifications (1m post-completion / 2m after start). Runs inside FastAPI lifespan.
+    Continuous background loop checking for trip auto-completion (1m),
+    24h advance reminders, and review push notifications (1m post-completion / 2m after start).
+    Runs inside FastAPI lifespan.
     """
     from app.core.database import get_db
 
@@ -360,6 +521,7 @@ async def run_trip_lifecycle_worker(check_interval_seconds: int = 10) -> None:
         try:
             db = get_db()
             await trip_lifecycle_service.auto_complete_expired_trips(db)
+            await trip_lifecycle_service.send_24h_trip_reminders(db)
             await trip_lifecycle_service.send_trip_review_prompts(db)
         except asyncio.CancelledError:
             logger.info("Trip lifecycle background worker cancelled.")
@@ -372,3 +534,4 @@ async def run_trip_lifecycle_worker(check_interval_seconds: int = 10) -> None:
         except asyncio.CancelledError:
             logger.info("Trip lifecycle background worker sleeping cancelled.")
             break
+

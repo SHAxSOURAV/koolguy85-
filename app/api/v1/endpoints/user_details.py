@@ -55,7 +55,26 @@ async def create_user_details(
     response_model=UserDetailsResponse,
     summary="Get My User Details",
     tags=["User Onboarding Setup", "User Profile Flow"],
-    description="Retrieve current user's profile details.",
+    description=(
+        "Retrieve the authenticated user's profile details including live subscription status and plan info.\n\n"
+        "### Subscription Details (`subscription`):\n"
+        "- **`is_active`** (`bool`): `true` if user currently has valid active access (via 14-day free trial or active paid plan).\n"
+        "- **`status`** (`str`): Current subscription state. Supported values:\n"
+        "  - `'none'`: User has never subscribed to any plan\n"
+        "  - `'trial'`: User is currently in their 14-day free trial\n"
+        "  - `'active'`: Active recurring paid subscription\n"
+        "  - `'cancelled'`: User cancelled auto-renewal in App Store / Google Play but remains active until `expires_at`\n"
+        "  - `'expired'`: Subscription period or trial has expired\n"
+        "  - `'billing_issue'`: App Store / Google Play payment retry failure state\n"
+        "  - `'lifetime'`: Permanent access granted by an administrator\n"
+        "- **`tier`** (`str | null`): Subscribed plan tier name. Supported values:\n"
+        "  - `'monthly'`: $3.99/month recurring plan\n"
+        "  - `'annual'`: $34.95/year recurring plan\n"
+        "  - `'lifetime'`: Granted permanent access\n"
+        "  - `null`: No plan active / never subscribed\n"
+        "- **`days_remaining`** (`int | null`): Full days left in current period or free trial (`null` if expired or no plan).\n"
+        "- **`expires_at`** (`datetime | null`): Exact UTC timestamp when subscription expires (`null` if none or lifetime)."
+    ),
 )
 @limiter.limit(settings.RATE_LIMIT_PER_SECOND)
 async def get_my_user_details(
