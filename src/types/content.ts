@@ -112,6 +112,8 @@ export interface TripJoinedMember {
   profile_picture?: string;
   joined_at?: string;
   status?: string;
+  is_identity_verified?: boolean;
+  is_verified?: boolean;
 }
 
 export interface TripDetailData {
