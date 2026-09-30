@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     # -----------------------------------------------------------------
     # Marine Navigation & Ocean Routing Engine
     # -----------------------------------------------------------------
+    # Straight-line mode: when True, routes are computed as clean, fast direct
+    # straight lines between coordinates without heavy external Overpass / raster queries.
+    MARINE_STRAIGHT_LINE_MODE: bool = True
+
     # Coastline geometry comes from the public OpenStreetMap Overpass API.
     # It needs NO API KEY and costs nothing. Every answer is cached
     # permanently in MongoDB, so a given stretch of coast is fetched once and

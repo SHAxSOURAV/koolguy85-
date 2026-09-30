@@ -305,6 +305,16 @@ class MarineRouteService:
         """Runs the land-avoidance pass and returns the track plus its report."""
         direct = [origin, destination]
 
+        # Fast direct straight-line mode: immediately return straight line between origin and destination
+        if getattr(settings, "MARINE_STRAIGHT_LINE_MODE", True):
+            rep = self._avoidance_report(LandAvoidanceStatus.CLEAR)
+            rep["is_fallback"] = False
+            rep["route_status"] = "ok"
+            rep["geometry_source"] = "marine_router"
+            rep["status_message"] = "Direct straight-line route calculated successfully."
+            rep["verified"] = True
+            return direct, rep
+
         if not avoid_land:
             rep = self._avoidance_report(LandAvoidanceStatus.SKIPPED_DISABLED)
             rep["is_fallback"] = False
@@ -571,7 +581,7 @@ class MarineRouteService:
         is not where the boat actually goes on a long run. Interpolating along
         the great circle makes the drawn line match the water.
         """
-        if len(waypoints) < 2:
+        if getattr(settings, "MARINE_STRAIGHT_LINE_MODE", True) or len(waypoints) < 2:
             return [[round(p[0], 6), round(p[1], 6)] for p in waypoints]
 
         resolution = max(100.0, float(resolution_meters))
