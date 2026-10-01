@@ -1,5 +1,6 @@
+from datetime import datetime, timezone
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from bson import ObjectId
 from fastapi import Depends, Query, WebSocket, WebSocketDisconnect, status
 from fastapi.encoders import jsonable_encoder
@@ -34,6 +35,10 @@ class ConnectionManager:
         self.user_connections: Dict[str, List[WebSocket]] = {}
         # Maps room_id -> List[WebSocket]
         self.room_connections: Dict[str, List[WebSocket]] = {}
+        # Maps WebSocket -> other_user_id (tracking which 1-on-1 chat this socket is actively viewing)
+        self.socket_active_chat: Dict[WebSocket, str] = {}
+        # Maps user_id -> (other_user_id, last_active_utc) from recent REST message interactions
+        self.user_rest_active_chat: Dict[str, Tuple[str, datetime]] = {}
 
     @property
     def total_connected_users(self) -> int:
@@ -91,12 +96,17 @@ class ConnectionManager:
 
     def disconnect(self, websocket: WebSocket, user_id: str, room_id: Optional[str] = None):
         removed = False
-        if user_id in self.user_connections:
-            if websocket in self.user_connections[user_id]:
-                self.user_connections[user_id].remove(websocket)
+        uid_str = str(user_id)
+        if uid_str in self.user_connections:
+            if websocket in self.user_connections[uid_str]:
+                self.user_connections[uid_str].remove(websocket)
                 removed = True
-            if not self.user_connections[user_id]:
-                del self.user_connections[user_id]
+            if not self.user_connections[uid_str]:
+                del self.user_connections[uid_str]
+                self.user_rest_active_chat.pop(uid_str, None)
+
+        if websocket in self.socket_active_chat:
+            del self.socket_active_chat[websocket]
 
         if room_id and room_id in self.room_connections:
             if websocket in self.room_connections[room_id]:
@@ -117,6 +127,65 @@ class ConnectionManager:
     def get_connected_user_ids(self) -> List[str]:
         """Returns list of user IDs currently connected."""
         return list(self.user_connections.keys())
+
+    def set_socket_active_chat(self, websocket: WebSocket, other_user_id: Optional[str]):
+        """Sets or clears the other_user_id this websocket connection is actively chatting with."""
+        if other_user_id:
+            self.socket_active_chat[websocket] = str(other_user_id)
+        elif websocket in self.socket_active_chat:
+            del self.socket_active_chat[websocket]
+
+    def set_user_rest_active_chat(self, user_id: str, other_user_id: str):
+        """Records that user_id recently opened/viewed messages with other_user_id via REST or WS."""
+        if user_id and other_user_id:
+            self.user_rest_active_chat[str(user_id)] = (str(other_user_id), datetime.now(timezone.utc))
+
+    def clear_user_active_chat(self, user_id: str):
+        """Clears active chat status for user_id across sockets and REST."""
+        uid = str(user_id)
+        self.user_rest_active_chat.pop(uid, None)
+        user_sockets = self.user_connections.get(uid, [])
+        for ws in user_sockets:
+            if ws in self.socket_active_chat:
+                del self.socket_active_chat[ws]
+
+    def is_user_in_chat(self, user_id: str, other_user_id: str) -> bool:
+        """
+        Checks if `user_id` is currently actively inside a chat session with `other_user_id`.
+        Returns True if:
+        1. The user has an active WebSocket where socket_active_chat == other_user_id.
+        2. OR the user is connected via WebSocket and recently (within 45s) viewed/read conversation with other_user_id.
+        3. OR both users are in a shared chat room.
+        Otherwise returns False.
+        """
+        uid = str(user_id)
+        other_uid = str(other_user_id)
+
+        if not self.is_user_connected(uid):
+            return False
+
+        # 1. Socket-level active chat check
+        user_sockets = self.user_connections.get(uid, [])
+        for ws in user_sockets:
+            if self.socket_active_chat.get(ws) == other_uid:
+                return True
+
+        # 2. Check room-based chat if room connection was used
+        chat_room_key_1 = f"chat_{uid}_{other_uid}"
+        chat_room_key_2 = f"chat_{other_uid}_{uid}"
+        for room_k in (chat_room_key_1, chat_room_key_2):
+            if other_uid in self.get_room_user_ids(room_k) and uid in self.get_room_user_ids(room_k):
+                return True
+
+        # 3. Check recent REST/WS active window (within 45 seconds) while online
+        if uid in self.user_rest_active_chat:
+            last_other_uid, last_time = self.user_rest_active_chat[uid]
+            if last_other_uid == other_uid:
+                now = datetime.now(timezone.utc)
+                if (now - last_time).total_seconds() <= 45:
+                    return True
+
+        return False
 
     async def send_personal_message(self, message: Dict[str, Any], user_id: str):
         """Sends a JSON message to all active sockets belonging to a user_id."""

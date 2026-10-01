@@ -232,26 +232,35 @@ class MessageService:
         now_utc = datetime.now(timezone.utc)
         await db["users"].update_one({"_id": sender["_id"]}, {"$set": {"last_active_at": now_utc}})
 
-        # Trigger notification to recipient
-        sender_details = await db["user_details"].find_one({"user_id": sender_id})
-        sender_name = sender_details.get("full_name") or sender_details.get("username") if sender_details else sender.get("email", "").split("@")[0]
-        sender_avatar = sender_details.get("profile_picture") if sender_details else None
+        # Check if recipient is actively inside the chat with sender
+        from app.core.websocket import ws_manager
+        is_recipient_in_chat = ws_manager.is_user_in_chat(user_id=recipient_id, other_user_id=sender_id)
 
-        msg_preview = content.strip() if content else "[Photo]"
-        if len(msg_preview) > 50:
-            msg_preview = msg_preview[:47] + "..."
+        # Trigger notification to recipient only if recipient is NOT actively in this chat
+        if not is_recipient_in_chat:
+            sender_details = await db["user_details"].find_one({"user_id": sender_id})
+            sender_name = sender_details.get("full_name") or sender_details.get("username") if sender_details else sender.get("email", "").split("@")[0]
+            sender_avatar = sender_details.get("profile_picture") if sender_details else None
 
-        await notification_service.create_and_send_notification(
-            db=db,
-            recipient_user_id=recipient_id,
-            notification_type="MESSAGE",
-            title=f"New Message from {sender_name}",
-            message=msg_preview,
-            target_id=sender_id,
-            sender_id=sender_id,
-            sender_name=sender_name,
-            sender_avatar=sender_avatar,
-        )
+            msg_preview = content.strip() if content else "[Photo]"
+            if len(msg_preview) > 50:
+                msg_preview = msg_preview[:47] + "..."
+
+            await notification_service.create_and_send_notification(
+                db=db,
+                recipient_user_id=recipient_id,
+                notification_type="MESSAGE",
+                title=f"New Message from {sender_name}",
+                message=msg_preview,
+                target_id=sender_id,
+                sender_id=sender_id,
+                sender_name=sender_name,
+                sender_avatar=sender_avatar,
+            )
+        else:
+            logger.info(
+                f"Suppressed push and in-app notification for recipient {recipient_id} - user is actively in chat with {sender_id}"
+            )
 
         created_at_dt = localize_datetime(msg_dict.get("created_at"), viewer_tz)
         updated_at_dt = localize_datetime(msg_dict.get("updated_at"), viewer_tz)
@@ -480,6 +489,12 @@ class MessageService:
             {"$set": {"status": "seen", "updated_at": datetime.now(timezone.utc)}},
         )
 
+        try:
+            from app.core.websocket import ws_manager
+            ws_manager.set_user_rest_active_chat(user_id, other_user_id)
+        except Exception:
+            pass
+
         query = {
             "$or": [
                 {"sender_id": user_id, "recipient_id": other_user_id},
@@ -558,6 +573,7 @@ class MessageService:
                 other_user_id,
             )
             await unread_realtime_service.push_unread_messages_count(db, user_id)
+            ws_manager.set_user_rest_active_chat(user_id, other_user_id)
         except Exception:
             pass
 

@@ -23,6 +23,8 @@ router = APIRouter(prefix="/ws", tags=["WebSocket Real-Time"])
 async def websocket_chat(
     websocket: WebSocket,
     token: Optional[str] = Query(None, description="JWT Access Token"),
+    other_user_id: Optional[str] = Query(None, description="Optional target user ID if entering a specific chat room"),
+    recipient_id: Optional[str] = Query(None, description="Alias for other_user_id"),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     """
@@ -30,14 +32,22 @@ async def websocket_chat(
     
     Connect:
         ws://<host>:<port>/api/v1/ws/chat?token=YOUR_JWT_ACCESS_TOKEN
+        Or (with active chat partner):
+        ws://<host>:<port>/api/v1/ws/chat?token=YOUR_JWT_ACCESS_TOKEN&other_user_id=TARGET_USER_ID
     """
     user = await get_ws_user(websocket, token=token, db=db)
     if not user:
         return
 
     user_id = str(user["_id"])
-    if not await ws_manager.connect(websocket, user_id=user_id):
+    target_chat_user = str(other_user_id or recipient_id or "").strip() or None
+    room_id = f"chat_{min(user_id, target_chat_user)}_{max(user_id, target_chat_user)}" if target_chat_user else None
+
+    if not await ws_manager.connect(websocket, user_id=user_id, room_id=room_id):
         return
+
+    if target_chat_user:
+        ws_manager.set_socket_active_chat(websocket, target_chat_user)
 
     try:
         from app.services.unread_realtime_service import unread_realtime_service
@@ -47,6 +57,7 @@ async def websocket_chat(
         await websocket.send_json(encode_ws_payload({
             "event": "connected",
             "user_id": user_id,
+            "active_chat_user": target_chat_user,
             "message": "Connected to chat real-time WebSocket.",
         }))
 
@@ -69,20 +80,39 @@ async def websocket_chat(
 
             event_type = str(data.get("type") or data.get("event") or "").strip().lower()
 
-            if event_type == "chat_message":
-                recipient_id = data.get("recipient_id")
+            if event_type in ("join_chat", "enter_chat", "open_chat"):
+                target = str(data.get("other_user_id") or data.get("recipient_id") or "").strip()
+                if target:
+                    ws_manager.set_socket_active_chat(websocket, target)
+                    await websocket.send_json(encode_ws_payload({
+                        "event": "chat_entered",
+                        "other_user_id": target,
+                    }))
+                continue
+
+            elif event_type in ("leave_chat", "close_chat", "exit_chat"):
+                ws_manager.set_socket_active_chat(websocket, None)
+                await websocket.send_json(encode_ws_payload({
+                    "event": "chat_left",
+                }))
+                continue
+
+            elif event_type == "chat_message":
+                msg_recipient_id = data.get("recipient_id")
                 content = data.get("content")
 
-                if not recipient_id or not content:
+                if not msg_recipient_id or not content:
                     await websocket.send_json(encode_ws_payload({"event": "error", "detail": "recipient_id and content required."}))
                     continue
 
+                ws_manager.set_socket_active_chat(websocket, msg_recipient_id)
+
                 try:
-                    # Save message to DB via service (which automatically notifies recipient and updates unread counts)
+                    # Save message to DB via service (which notifies recipient conditionally if not in chat)
                     res = await message_service.send_message(
                         db=db,
                         sender=user,
-                        recipient_id=recipient_id,
+                        recipient_id=msg_recipient_id,
                         content=content,
                         file=None,
                     )
@@ -92,22 +122,24 @@ async def websocket_chat(
                     await websocket.send_json(encode_ws_payload({"event": "error", "detail": str(e)}))
 
             elif event_type == "typing":
-                recipient_id = data.get("recipient_id")
+                msg_recipient_id = data.get("recipient_id")
                 is_typing = bool(data.get("is_typing", False))
-                if recipient_id:
+                if msg_recipient_id:
+                    ws_manager.set_socket_active_chat(websocket, msg_recipient_id)
                     await ws_manager.send_personal_message(
                         {
                             "event": "typing_status",
                             "sender_id": user_id,
                             "is_typing": is_typing,
                         },
-                        recipient_id,
+                        msg_recipient_id,
                     )
 
             elif event_type == "read":
-                other_user_id = data.get("other_user_id")
-                if other_user_id:
-                    await message_service.mark_conversation_seen(db=db, user=user, other_user_id=other_user_id)
+                other_uid = data.get("other_user_id")
+                if other_uid:
+                    ws_manager.set_socket_active_chat(websocket, other_uid)
+                    await message_service.mark_conversation_seen(db=db, user=user, other_user_id=other_uid)
 
             elif event_type in ["get_unread_messages_count", "get_messages_count"]:
                 await unread_realtime_service.push_unread_messages_count(db, user_id)
@@ -119,10 +151,10 @@ async def websocket_chat(
                 await unread_realtime_service.push_all_unread_counts(db, user_id)
 
     except WebSocketDisconnect:
-        ws_manager.disconnect(websocket, user_id=user_id)
+        ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
     except Exception as e:
         logger.error(f"Chat WS error: {e}")
-        ws_manager.disconnect(websocket, user_id=user_id)
+        ws_manager.disconnect(websocket, user_id=user_id, room_id=room_id)
 
 
 @user_router.websocket("/notifications")

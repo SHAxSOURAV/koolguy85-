@@ -269,3 +269,74 @@ class TestPresencePing:
         assert resp.status_code == 200
         data = resp.json()
         assert "status" in data or "message" in data or "is_online" in data
+
+
+class TestChatPushSuppression:
+    async def test_push_suppression_when_recipient_in_chat(self, client, mock_db_with_user, user_auth_header):
+        from unittest.mock import patch
+        from app.core.websocket import ws_manager
+
+        orig_find_one = mock_db_with_user["users"].find_one
+
+        async def find_user(query, *args, **kwargs):
+            res = await orig_find_one(query, *args, **kwargs)
+            if res is not None:
+                return res
+            if isinstance(query, dict) and query.get("_id") == ObjectId(FAKE_RECIPIENT_ID):
+                return make_user_doc(user_id=FAKE_RECIPIENT_ID, email="recipient@example.com")
+            return None
+
+        mock_db_with_user["users"].find_one = AsyncMock(side_effect=find_user)
+        mock_db_with_user["user_blocks"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["user_messages"].insert_one = AsyncMock(
+            return_value=MagicMock(inserted_id=ObjectId(FAKE_MSG_ID))
+        )
+
+        # Case 1: Recipient IS in chat -> Notification should be SUPPRESSED
+        with patch.object(ws_manager, "is_user_in_chat", return_value=True), \
+             patch("app.services.notification_service.notification_service.create_and_send_notification", new_callable=AsyncMock) as mock_notif:
+            resp = await client.post(
+                "/api/v1/messages",
+                data={"recipient_id": FAKE_RECIPIENT_ID, "content": "Live inside chat!"},
+                headers=user_auth_header,
+            )
+            assert resp.status_code == 201
+            mock_notif.assert_not_called()
+
+        # Case 2: Recipient is NOT in chat -> Notification should be SENT
+        with patch.object(ws_manager, "is_user_in_chat", return_value=False), \
+             patch("app.services.notification_service.notification_service.create_and_send_notification", new_callable=AsyncMock) as mock_notif:
+            resp = await client.post(
+                "/api/v1/messages",
+                data={"recipient_id": FAKE_RECIPIENT_ID, "content": "You are offline!"},
+                headers=user_auth_header,
+            )
+            assert resp.status_code == 201
+            mock_notif.assert_called_once()
+
+    def test_connection_manager_active_chat_logic(self):
+        from app.core.websocket import ws_manager
+
+        user_a = "user_aaa_111"
+        user_b = "user_bbb_222"
+        mock_ws = MagicMock()
+
+        # When not connected
+        assert ws_manager.is_user_in_chat(user_a, user_b) is False
+
+        # Connect user_a
+        ws_manager.user_connections[user_a] = [mock_ws]
+        assert ws_manager.is_user_in_chat(user_a, user_b) is False
+
+        # Set active chat with user_b
+        ws_manager.set_socket_active_chat(mock_ws, user_b)
+        assert ws_manager.is_user_in_chat(user_a, user_b) is True
+        assert ws_manager.is_user_in_chat(user_a, "user_ccc_333") is False
+
+        # Clear active chat
+        ws_manager.set_socket_active_chat(mock_ws, None)
+        assert ws_manager.is_user_in_chat(user_a, user_b) is False
+
+        # Clean up
+        ws_manager.disconnect(mock_ws, user_a)
+        assert ws_manager.is_user_in_chat(user_a, user_b) is False
