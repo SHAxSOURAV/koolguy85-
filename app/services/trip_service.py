@@ -1437,7 +1437,7 @@ class TripService:
                 recipient_user_id=target_user_id,
                 notification_type="SYSTEM",
                 title="Trip Join Request Accepted!",
-                message=f"Your request to join trip '{trip.get('trip_name')}' has been accepted by the owner!",
+                message=f"Your request to join trip '{trip.get('trip_name')}' has been accepted by the Host!",
                 target_id=trip_id,
                 sender_id=user_id_str,
             )
@@ -1468,7 +1468,7 @@ class TripService:
                 recipient_user_id=target_user_id,
                 notification_type="SYSTEM",
                 title="Trip Join Request Status",
-                message=f"Your request to join trip '{trip.get('trip_name')}' was not accepted by the owner.",
+                message=f"Your request to join trip '{trip.get('trip_name')}' was not accepted by the Host.",
                 target_id=trip_id,
                 sender_id=user_id_str,
             )
