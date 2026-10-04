@@ -11,6 +11,7 @@ import { WarningToaster } from "@/components/toaster";
 import {
   useApproveVerificationMutation,
   useBanVerificationApplicantMutation,
+  useDeleteVerificationDocumentsMutation,
   useGetVerificationByIdQuery,
   useGetUserVerificationQuery,
   useHideVerificationMutation,
@@ -38,7 +39,7 @@ interface UserVerificationTabProps {
   userDetails?: Record<string, unknown> | null;
 }
 
-type ActionKind = "approve" | "reject" | "hide" | "ban";
+type ActionKind = "approve" | "reject" | "hide" | "ban" | "delete_nid";
 
 /** Document slots for identity verification preview */
 const DOCUMENT_SLOTS = [
@@ -93,8 +94,9 @@ export default function UserVerificationTab({
   const [reject, { isLoading: isRejecting }] = useRejectVerificationMutation();
   const [hide, { isLoading: isHiding }] = useHideVerificationMutation();
   const [ban, { isLoading: isBanning }] = useBanVerificationApplicantMutation();
+  const [deleteNidDocs, { isLoading: isDeletingNid }] = useDeleteVerificationDocumentsMutation();
 
-  const isMutating = isApproving || isRejecting || isHiding || isBanning;
+  const isMutating = isApproving || isRejecting || isHiding || isBanning || isDeletingNid;
 
   const closeAction = () => {
     setPendingAction(null);
@@ -174,6 +176,10 @@ export default function UserVerificationTab({
             reason: reason.trim(),
           }).unwrap();
           message.success(`${name} has been banned and signed out.`);
+          break;
+        case "delete_nid":
+          await deleteNidDocs(request.id).unwrap();
+          message.success("NID document files and selfie purged successfully. Verification status remains unaffected.");
           break;
       }
       closeAction();
@@ -287,6 +293,10 @@ export default function UserVerificationTab({
     ban: {
       title: "Ban Applicant !",
       body: `This immediately blocks ${name}, marks verification as rejected, and revokes all active login sessions.`,
+    },
+    delete_nid: {
+      title: "Delete NID Document Files !",
+      body: `Are you sure you want to permanently delete the uploaded NID document files and selfie for ${name}? The files will be deleted from storage and database. Verification approval status will NOT be changed.`,
     },
   };
 
@@ -408,11 +418,15 @@ export default function UserVerificationTab({
                         </div>
                       </button>
                     ) : (
-                      <div className="w-full h-36 rounded-xl border border-dashed border-dark-borderLight flex flex-col items-center justify-center text-[11px] text-slate-500 bg-[#021424]/40">
-                        <span>Not uploaded</span>
-                        {slot.key === "id_back_url" && (
+                      <div className="w-full h-36 rounded-xl border border-dashed border-dark-borderLight flex flex-col items-center justify-center text-[11px] text-slate-500 bg-[#021424]/40 text-center px-2">
+                        <span>
+                          {request.files_purged
+                            ? "Deleted / Purged from storage"
+                            : "Not uploaded"}
+                        </span>
+                        {slot.key === "id_back_url" && !request.files_purged && (
                           <span className="text-[10px] text-slate-600 mt-1">
-                            (Optional / Passport)
+                            (Optional)
                           </span>
                         )}
                       </div>
@@ -462,6 +476,20 @@ export default function UserVerificationTab({
             className="!py-3 !px-6 font-bold !rounded-xl !bg-[#571818] !border-[#8a2424] !text-white"
           />
         )}
+
+        {Boolean(request.files_purged) ? (
+          <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/60 px-4 py-2 text-xs text-slate-400">
+            <span>🗑️</span>
+            <span>NID files purged from storage</span>
+          </div>
+        ) : (
+          <CustomButton
+            title="Delete NID Data"
+            function={() => setPendingAction("delete_nid")}
+            variant="danger"
+            className="!py-3 !px-6 font-bold !rounded-xl !bg-[#571818] !border-[#8a2424] !text-white hover:!bg-[#6e1e1e]"
+          />
+        )}
       </div>
 
       {/* Confirm Warning Toaster Modal */}
@@ -472,7 +500,7 @@ export default function UserVerificationTab({
         loading={isMutating}
         title={pendingAction ? toasterCopy[pendingAction].title : ""}
         message={pendingAction ? toasterCopy[pendingAction].body : ""}
-        withReason={pendingAction !== "approve"}
+        withReason={pendingAction !== "approve" && pendingAction !== "delete_nid"}
         reasonValue={reason}
         onReasonChange={setReason}
         reasonLabel={

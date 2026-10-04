@@ -15,6 +15,7 @@ import { WarningToaster } from "@/components/toaster";
 import {
   useApproveVerificationMutation,
   useBanVerificationApplicantMutation,
+  useDeleteVerificationDocumentsMutation,
   useGetVerificationByIdQuery,
   useHideVerificationMutation,
   useRejectVerificationMutation,
@@ -22,7 +23,7 @@ import {
 import { getApiErrorMessage } from "@/utils/apiError";
 import { applicantName, isAwaitingReview, verificationNote } from "@/utils/verification";
 
-type ActionKind = "approve" | "reject" | "hide" | "ban";
+type ActionKind = "approve" | "reject" | "hide" | "ban" | "delete_nid";
 
 export default function VerificationDetailPage() {
   const router = useRouter();
@@ -46,7 +47,8 @@ export default function VerificationDetailPage() {
   const [reject, { isLoading: isRejecting }] = useRejectVerificationMutation();
   const [hide, { isLoading: isHiding }] = useHideVerificationMutation();
   const [ban, { isLoading: isBanning }] = useBanVerificationApplicantMutation();
-  const isMutating = isApproving || isRejecting || isHiding || isBanning;
+  const [deleteNidDocs, { isLoading: isDeletingNid }] = useDeleteVerificationDocumentsMutation();
+  const isMutating = isApproving || isRejecting || isHiding || isBanning || isDeletingNid;
 
   const closeAction = () => {
     setPendingAction(null);
@@ -82,6 +84,10 @@ export default function VerificationDetailPage() {
         case "ban":
           await ban({ verificationId: request.id, reason: reason.trim() }).unwrap();
           message.success(`${name} has been banned and signed out.`);
+          break;
+        case "delete_nid":
+          await deleteNidDocs(request.id).unwrap();
+          message.success("NID document files and selfie purged successfully. Verification status remains unaffected.");
           break;
       }
       closeAction();
@@ -152,6 +158,10 @@ export default function VerificationDetailPage() {
     ban: {
       title: "Ban Applicant !",
       body: `This immediately blocks ${name}, rejects this request and revokes their active sessions. This cannot be undone from here.`,
+    },
+    delete_nid: {
+      title: "Delete NID Document Files !",
+      body: `Are you sure you want to permanently delete the uploaded NID document files and selfie for ${name}? The files will be deleted from storage and database. User verification status will NOT be changed.`,
     },
   };
 
@@ -233,6 +243,21 @@ export default function VerificationDetailPage() {
               className="!py-3.5 !px-8 font-bold !rounded-2xl !bg-[#571818] !border-[#8a2424] !text-white"
             />
           )}
+
+          {Boolean(request.files_purged) ? (
+            <div className="flex items-center gap-2 rounded-2xl border border-slate-700 bg-slate-800/60 px-5 py-3 text-xs text-slate-400">
+              <span>🗑️</span>
+              <span>NID files purged from storage</span>
+            </div>
+          ) : (
+            <CustomButton
+              title="Delete NID Data"
+              function={() => setPendingAction("delete_nid")}
+              variant="danger"
+              icon={<Image src="/delete.svg" alt="Delete NID" width={16} height={16} className="w-4 h-4" />}
+              className="!py-3.5 !px-8 font-bold !rounded-2xl !bg-[#571818] !border-[#8a2424] !text-white hover:!bg-[#6e1e1e]"
+            />
+          )}
         </div>
       </div>
 
@@ -243,7 +268,7 @@ export default function VerificationDetailPage() {
         loading={isMutating}
         title={pendingAction ? toasterCopy[pendingAction].title : ""}
         message={pendingAction ? toasterCopy[pendingAction].body : ""}
-        withReason={pendingAction !== "approve"}
+        withReason={pendingAction !== "approve" && pendingAction !== "delete_nid"}
         reasonValue={reason}
         onReasonChange={setReason}
         reasonLabel={

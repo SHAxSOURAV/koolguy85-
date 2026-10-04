@@ -16,6 +16,7 @@ import VerificationActionButtons from "@/components/verification/VerificationAct
 import { WarningToaster } from "@/components/toaster";
 import {
   useApproveVerificationMutation,
+  useDeleteVerificationDocumentsMutation,
   useGetHiddenVerificationsQuery,
   useGetVerificationsQuery,
   useHideVerificationMutation,
@@ -32,7 +33,7 @@ import {
 import type { VerificationRequest } from "@/types/verification";
 
 type PendingAction =
-  | { kind: "approve" | "reject" | "hide"; request: VerificationRequest }
+  | { kind: "approve" | "reject" | "hide" | "delete_nid"; request: VerificationRequest }
   | null;
 
 const VALID_STATUS_FILTERS: VerificationStatusFilter[] = [
@@ -98,7 +99,8 @@ export default function VerificationPage() {
   const [approve, { isLoading: isApproving }] = useApproveVerificationMutation();
   const [reject, { isLoading: isRejecting }] = useRejectVerificationMutation();
   const [hide, { isLoading: isHiding }] = useHideVerificationMutation();
-  const isMutating = isApproving || isRejecting || isHiding;
+  const [deleteNidDocs, { isLoading: isDeletingNid }] = useDeleteVerificationDocumentsMutation();
+  const isMutating = isApproving || isRejecting || isHiding || isDeletingNid;
 
   // The list endpoints expose no `search` param, so this narrows the loaded page only.
   const visibleItems = useMemo(() => {
@@ -112,7 +114,7 @@ export default function VerificationPage() {
     });
   }, [active.data, searchTerm]);
 
-  const openAction = (kind: "approve" | "reject" | "hide", request: VerificationRequest) => {
+  const openAction = (kind: "approve" | "reject" | "hide" | "delete_nid", request: VerificationRequest) => {
     setReason("");
     setPendingAction({ kind, request });
   };
@@ -134,6 +136,9 @@ export default function VerificationPage() {
       } else if (kind === "reject") {
         await reject({ verificationId: request.id, rejection_reason: reason.trim() }).unwrap();
         message.success(`Verification rejected for ${name}.`);
+      } else if (kind === "delete_nid") {
+        await deleteNidDocs(request.id).unwrap();
+        message.success(`NID document files and selfie purged successfully for ${name}. Verification status remains unaffected.`);
       } else {
         const nextHidden = !request.is_hidden;
         await hide({
@@ -204,16 +209,18 @@ export default function VerificationPage() {
         title: "Actions",
         key: "actions",
         align: "start",
-        width: 180,
+        width: 210,
         render: (_value, record) => (
           <VerificationActionButtons
             verificationId={record.id}
             canReview={isAwaitingReview(record.status)}
             isHidden={Boolean(record.is_hidden)}
+            isNidPurged={Boolean(record.files_purged)}
             disabled={isMutating && pendingAction?.request.id === record.id}
             onApprove={() => openAction("approve", record)}
             onReject={() => openAction("reject", record)}
             onToggleHidden={() => openAction("hide", record)}
+            onDeleteNid={() => openAction("delete_nid", record)}
           />
         ),
       },
@@ -236,6 +243,12 @@ export default function VerificationPage() {
       return {
         title: "Reject Verification !",
         body: `Are you sure you want to reject verification for ${name}? The reason below is sent to them in an in-app notification.`,
+      };
+    }
+    if (kind === "delete_nid") {
+      return {
+        title: "Delete NID Document Files !",
+        body: `Are you sure you want to permanently delete the uploaded NID document files and selfie for ${name}? The files will be deleted from storage and database. Verification status (${verificationStatusLabel(request.status)}) will NOT be changed.`,
       };
     }
     return request.is_hidden
@@ -320,7 +333,7 @@ export default function VerificationPage() {
         loading={isMutating}
         title={toasterCopy.title}
         message={toasterCopy.body}
-        withReason={pendingAction?.kind !== "approve"}
+        withReason={pendingAction?.kind !== "approve" && pendingAction?.kind !== "delete_nid"}
         reasonValue={reason}
         onReasonChange={setReason}
         reasonLabel={isRejectAction ? "Rejection reason" : "Reason"}

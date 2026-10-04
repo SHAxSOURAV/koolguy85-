@@ -11,9 +11,11 @@ interface VerificationActionButtonsProps {
   canReview?: boolean;
   isHidden?: boolean;
   disabled?: boolean;
+  isNidPurged?: boolean;
   onApprove?: (id: string) => void;
   onReject?: (id: string) => void;
   onToggleHidden?: (id: string) => void;
+  onDeleteNid?: (id: string) => void;
 }
 
 export default function VerificationActionButtons({
@@ -21,9 +23,11 @@ export default function VerificationActionButtons({
   canReview = true,
   isHidden = false,
   disabled = false,
+  isNidPurged = false,
   onApprove,
   onReject,
   onToggleHidden,
+  onDeleteNid,
 }: VerificationActionButtonsProps) {
   return (
     <div className="flex items-center justify-end gap-2">
@@ -64,6 +68,21 @@ export default function VerificationActionButtons({
               disabled={disabled}
               icon={<Image src="/disabled.svg" alt="Reject" width={16} height={16} className="w-4 h-4" />}
               className="!p-2.5 !rounded-xl border-[#8a2424] bg-[#571818]/50 hover:bg-[#571818]"
+            />
+          </span>
+        </Tooltip>
+      )}
+
+      {onDeleteNid && (
+        <Tooltip title={isNidPurged ? "NID files already deleted" : "Delete NID / Document Files"}>
+          <span>
+            <CustomButton
+              title=""
+              function={() => onDeleteNid(verificationId)}
+              variant="danger"
+              disabled={disabled || isNidPurged}
+              icon={<Image src="/delete.svg" alt="Delete NID" width={16} height={16} className="w-4 h-4" />}
+              className="!p-2.5 !rounded-xl border-[#8a2424] bg-[#571818]/50 hover:bg-[#571818] disabled:opacity-30 disabled:pointer-events-none"
             />
           </span>
         </Tooltip>

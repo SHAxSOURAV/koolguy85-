@@ -36,6 +36,9 @@ export interface VerificationRequest {
   hidden_reason?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
+  rejected_at?: string | null;
+  files_purged?: boolean;
+  files_purged_at?: string | null;
   user_details?: VerificationUserDetails | null;
 }
 

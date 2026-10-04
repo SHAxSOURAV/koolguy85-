@@ -147,6 +147,24 @@ export const verificationsApi = baseApi.injectEndpoints({
       },
       invalidatesTags: (_r, _e, { verificationId }) => invalidateAll(verificationId),
     }),
+
+    deleteVerificationDocuments: builder.mutation<VerificationRequest, string>({
+      query: (verificationId) => ({
+        url: `/admin/verifications/${verificationId}/id-documents`,
+        method: "DELETE",
+      }),
+      async onQueryStarted(verificationId, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(
+            verificationsApi.util.updateQueryData("getVerificationById", verificationId, () => data)
+          );
+        } catch {
+          /* surfaced to the caller */
+        }
+      },
+      invalidatesTags: (_r, _e, verificationId) => invalidateAll(verificationId),
+    }),
   }),
 });
 
@@ -160,4 +178,5 @@ export const {
   useSetVerificationStatusMutation,
   useHideVerificationMutation,
   useBanVerificationApplicantMutation,
+  useDeleteVerificationDocumentsMutation,
 } = verificationsApi;
