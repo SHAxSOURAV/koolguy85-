@@ -137,6 +137,40 @@ async def get_trips_feed(
     return TripListResponse(**result)
 
 
+@router.delete(
+    "/history",
+    response_model=MessageResponse,
+    summary="Clear All Trip History",
+    description="Removes/hides all past, completed, and cancelled trips from the authenticated user's history and feed.",
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def clear_trip_history(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.clear_trip_history(db=db, user=current_user)
+    return MessageResponse(message=result["message"])
+
+
+@router.delete(
+    "/history/{trip_id}",
+    response_model=MessageResponse,
+    summary="Delete Trip from History (Alias)",
+    description="Alias for DELETE /trips/{trip_id}/history.",
+    include_in_schema=False,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def delete_trip_from_history_alias(
+    request: Request,
+    trip_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.delete_trip_from_history(db=db, user=current_user, trip_id=trip_id)
+    return MessageResponse(message=result["message"])
+
+
 @router.get(
     "/{trip_id}",
     response_model=TripResponse,
@@ -260,6 +294,27 @@ async def delete_trip(
 ):
     reason = body.reason if body else None
     result = await trip_service.delete_trip(db=db, user=current_user, trip_id=trip_id, reason=reason)
+    return MessageResponse(message=result["message"])
+
+
+@router.delete(
+    "/{trip_id}/history",
+    response_model=MessageResponse,
+    summary="Delete Trip from History (Host or Participant)",
+    description=(
+        "Removes/hides a specific fishing trip from the authenticated user's history and feeds. "
+        "Allowed for both the trip host and any joined participant. "
+        "Does not permanently delete the trip for other participants."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def delete_trip_from_history(
+    request: Request,
+    trip_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await trip_service.delete_trip_from_history(db=db, user=current_user, trip_id=trip_id)
     return MessageResponse(message=result["message"])
 
 

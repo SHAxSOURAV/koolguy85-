@@ -68,5 +68,6 @@ class TripModel(BaseModel):
     completed_at: Optional[datetime] = Field(default=None, description="Timestamp when owner marked trip completed")
     join_requests: List[TripJoinRequestModel] = Field(default_factory=list, description="List of participant join requests")
     reviews: List[TripReviewModel] = Field(default_factory=list, description="List of trip reviews")
+    deleted_for: List[str] = Field(default_factory=list, description="List of user IDs who removed this trip from their history/feed")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

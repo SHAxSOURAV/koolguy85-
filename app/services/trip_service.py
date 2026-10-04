@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone as dt_timezone
@@ -11,6 +12,8 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.models.trip import FishingFrom, JoinRequestStatus, SkillLevel, TripJoinRequestModel, TripModel, TripReviewModel, WaterType
 from app.services.s3_service import s3_service
 from app.services.notification_service import notification_service
+
+logger = logging.getLogger("trip_service")
 from app.services.trip_lifecycle_service import (
     TRIP_AUTO_COMPLETE_HOURS,
     TRIP_AUTO_COMPLETE_MINUTES,
@@ -364,6 +367,37 @@ class TripService:
         res = await trips_col.insert_one(trip_dict)
         trip_dict["_id"] = res.inserted_id
 
+        # Notify host's buddies about the newly created trip in background
+        try:
+            user_buddies_col = db["user_buddies"]
+            user_details_col = db["user_details"]
+            buddy_doc = await user_buddies_col.find_one({"user_id": user_id_str})
+            buddy_ids = [b["buddy_user_id"] for b in (buddy_doc.get("buddies", []) if buddy_doc else []) if b.get("buddy_user_id")]
+            if buddy_ids:
+                host_details = await user_details_col.find_one({"user_id": user_id_str})
+                host_name = (host_details.get("full_name") or host_details.get("username")) if host_details else user.get("username") or "Your buddy"
+                host_avatar = host_details.get("profile_picture") if host_details else None
+                loc = city.strip() if city else (state.strip() if state else "your area")
+                t_id = str(res.inserted_id)
+                t_name = trip_name.strip()
+                for b_id in buddy_ids:
+                    try:
+                        await notification_service.create_and_send_notification(
+                            db=db,
+                            recipient_user_id=b_id,
+                            notification_type="TRIP_CREATED",
+                            title="New Trip by Buddy",
+                            message=f"Your buddy {host_name} just hosted a new fishing trip: '{t_name}' in {loc}!",
+                            target_id=t_id,
+                            sender_id=user_id_str,
+                            sender_name=host_name,
+                            sender_avatar=host_avatar,
+                        )
+                    except Exception:
+                        pass
+        except Exception as e:
+            logger.warning(f"Failed to notify buddies about trip creation: {e}")
+
         return await self._format_trip_response(db, trip_dict, current_user_id=user_id_str)
 
     async def get_trips_feed(
@@ -386,7 +420,10 @@ class TripService:
         now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         today_str = now.strftime("%Y-%m-%d")
 
-        query: Dict[str, Any] = {"is_deleted": {"$ne": True}}
+        query: Dict[str, Any] = {
+            "is_deleted": {"$ne": True},
+            "deleted_for": {"$ne": user_id_str},
+        }
         filter_clean = (filter_type or "browse").strip().lower()
 
         # Upcoming & not in the past condition (strictly excludes past or completed/cancelled trips)
@@ -872,6 +909,42 @@ class TripService:
         await trips_col.update_one({"_id": obj_id}, {"$set": update_fields})
         trip.update(update_fields)
 
+        # Notify confirmed participants about the updated trip details
+        try:
+            join_requests = trip.get("join_requests", []) or []
+            confirmed_uids = [
+                str(r.get("user_id")) for r in join_requests
+                if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted")
+                and str(r.get("user_id")) != user_id_str
+            ]
+            if confirmed_uids:
+                user_details_col = db["user_details"]
+                owner_details = await user_details_col.find_one({"user_id": user_id_str})
+                owner_name = (
+                    (owner_details.get("full_name") or owner_details.get("username"))
+                    if owner_details
+                    else user.get("username") or "Trip Host"
+                )
+                owner_avatar = owner_details.get("profile_picture") if owner_details else None
+                t_name = trip.get("trip_name", "Fishing Trip")
+                for participant_id in confirmed_uids:
+                    try:
+                        await notification_service.create_and_send_notification(
+                            db=db,
+                            recipient_user_id=participant_id,
+                            notification_type="TRIP_UPDATED",
+                            title="Trip Details Updated",
+                            message=f"The host has updated details for trip '{t_name}'. Tap to check latest schedule & details.",
+                            target_id=trip_id,
+                            sender_id=user_id_str,
+                            sender_name=owner_name,
+                            sender_avatar=owner_avatar,
+                        )
+                    except Exception:
+                        pass
+        except Exception as e:
+            logger.warning(f"Failed to notify participants about trip update: {e}")
+
         # Broadcast trip_updated event to trip WebSocket room
         try:
             from app.core.websocket import ws_manager
@@ -1009,6 +1082,93 @@ class TripService:
             pass
 
         return {"message": f"Fishing trip '{trip_title}' deleted successfully and participants notified."}
+
+    async def delete_trip_from_history(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        trip_id: str,
+    ) -> Dict[str, str]:
+        """
+        Removes/hides a trip from the authenticated user's history and feeds.
+        Allowed for the trip host (owner) or any participant who joined/requested the trip.
+        Does NOT delete the trip document from the database, preserving it for other participants.
+        """
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+
+        try:
+            obj_id = ObjectId(trip_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid trip ID format.",
+            )
+
+        trip = await trips_col.find_one({"_id": obj_id, "is_deleted": {"$ne": True}})
+        if not trip:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Fishing trip not found.",
+            )
+
+        owner_id = str(trip.get("owner_id", ""))
+        is_owner = (owner_id == user_id_str)
+        join_requests = trip.get("join_requests", []) or []
+        is_participant = any(str(r.get("user_id")) == user_id_str for r in join_requests)
+
+        if not is_owner and not is_participant:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only remove trips that you hosted or joined from your history.",
+            )
+
+        await trips_col.update_one(
+            {"_id": obj_id},
+            {"$addToSet": {"deleted_for": user_id_str}}
+        )
+
+        return {"message": "Fishing trip removed from your history successfully."}
+
+    async def clear_trip_history(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+    ) -> Dict[str, str]:
+        """
+        Clears all past / completed / cancelled trips from the authenticated user's history.
+        """
+        user_id_str = str(user["_id"])
+        trips_col = db["trips"]
+        now = datetime.now(dt_timezone.utc)
+        now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        today_str = now.strftime("%Y-%m-%d")
+
+        history_filter = {
+            "is_deleted": {"$ne": True},
+            "deleted_for": {"$ne": user_id_str},
+            "$or": [
+                {"owner_id": user_id_str},
+                {"join_requests.user_id": user_id_str},
+            ],
+            "$and": [
+                {
+                    "$or": [
+                        {"status": {"$in": ["completed", "cancelled"]}},
+                        {"auto_completed": True},
+                        {"start_datetime": {"$lte": now_iso}},
+                        {"date": {"$lt": today_str}},
+                    ]
+                }
+            ],
+        }
+
+        result = await trips_col.update_many(
+            history_filter,
+            {"$addToSet": {"deleted_for": user_id_str}},
+        )
+
+        return {"message": f"Successfully cleared {result.modified_count} trips from your history."}
 
 
     # --- Join Request & Member Management Operations ---
@@ -1537,6 +1697,43 @@ class TripService:
 
         await trips_col.update_one({"_id": obj_id}, update_op)
 
+        # Notify trip host about member leaving or cancelling join request
+        try:
+            owner_id = str(trip.get("owner_id"))
+            if owner_id and owner_id != user_id_str:
+                user_details_col = db["user_details"]
+                sender_details = await user_details_col.find_one({"user_id": user_id_str})
+                sender_name = (
+                    (sender_details.get("full_name") or sender_details.get("username"))
+                    if sender_details
+                    else user.get("username") or "An angler"
+                )
+                sender_avatar = sender_details.get("profile_picture") if sender_details else None
+                trip_title = trip.get("trip_name", "Fishing Trip")
+
+                if was_accepted:
+                    notif_title = "Participant Left Trip"
+                    notif_msg = f"{sender_name} has left your trip '{trip_title}'. A spot is now available!"
+                    notif_type = "TRIP_MEMBER_LEFT"
+                else:
+                    notif_title = "Join Request Cancelled"
+                    notif_msg = f"{sender_name} has cancelled their join request for your trip '{trip_title}'."
+                    notif_type = "TRIP_REQUEST_CANCELLED"
+
+                await notification_service.create_and_send_notification(
+                    db=db,
+                    recipient_user_id=owner_id,
+                    notification_type=notif_type,
+                    title=notif_title,
+                    message=notif_msg,
+                    target_id=trip_id,
+                    sender_id=user_id_str,
+                    sender_name=sender_name,
+                    sender_avatar=sender_avatar,
+                )
+        except Exception as e:
+            logger.warning(f"Failed to notify host about member leaving trip {trip_id}: {e}")
+
         # Broadcast member_left to trip room
         try:
             from app.core.websocket import ws_manager
@@ -1706,6 +1903,42 @@ class TripService:
         await trips_col.update_one({"_id": obj_id}, {"$set": update_fields})
         trip.update(update_fields)
 
+        # Notify confirmed participants that the trip has completed
+        try:
+            join_requests = trip.get("join_requests", []) or []
+            confirmed_uids = [
+                str(r.get("user_id")) for r in join_requests
+                if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted")
+                and str(r.get("user_id")) != user_id_str
+            ]
+            if confirmed_uids:
+                user_details_col = db["user_details"]
+                owner_details = await user_details_col.find_one({"user_id": user_id_str})
+                owner_name = (
+                    (owner_details.get("full_name") or owner_details.get("username"))
+                    if owner_details
+                    else user.get("username") or "Trip Host"
+                )
+                owner_avatar = owner_details.get("profile_picture") if owner_details else None
+                trip_title = trip.get("trip_name", "Fishing Trip")
+                for participant_id in confirmed_uids:
+                    try:
+                        await notification_service.create_and_send_notification(
+                            db=db,
+                            recipient_user_id=participant_id,
+                            notification_type="TRIP_COMPLETED",
+                            title="Trip Completed!",
+                            message=f"The fishing trip '{trip_title}' has ended! Share your experience and leave a review.",
+                            target_id=trip_id,
+                            sender_id=user_id_str,
+                            sender_name=owner_name,
+                            sender_avatar=owner_avatar,
+                        )
+                    except Exception:
+                        pass
+        except Exception as e:
+            logger.warning(f"Failed to notify participants about trip completion: {e}")
+
         # Broadcast trip_completed event to trip WebSocket room
         try:
             from app.core.websocket import ws_manager
@@ -1800,6 +2033,32 @@ class TripService:
         await trips_col.update_one({"_id": obj_id}, {"$set": {"reviews": updated_reviews, "updated_at": now}})
 
         m_details = await user_details_col.find_one({"user_id": user_id_str})
+
+        # Notify trip host when a participant leaves a review on the trip
+        try:
+            owner_id = str(trip.get("owner_id"))
+            if owner_id and owner_id != user_id_str:
+                reviewer_name = (
+                    (m_details.get("full_name") or m_details.get("username"))
+                    if m_details
+                    else user.get("username") or "An angler"
+                )
+                reviewer_avatar = m_details.get("profile_picture") if m_details else None
+                trip_title = trip.get("trip_name", "Fishing Trip")
+                await notification_service.create_and_send_notification(
+                    db=db,
+                    recipient_user_id=owner_id,
+                    notification_type="TRIP_REVIEW",
+                    title="New Trip Review Received!",
+                    message=f"{reviewer_name} gave a {rating}-star review for your trip '{trip_title}'.",
+                    target_id=trip_id,
+                    sender_id=user_id_str,
+                    sender_name=reviewer_name,
+                    sender_avatar=reviewer_avatar,
+                )
+        except Exception as e:
+            logger.warning(f"Failed to send review notification to host for trip {trip_id}: {e}")
+
         return {
             "review_id": review_id,
             "trip_id": trip_id,

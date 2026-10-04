@@ -660,3 +660,175 @@ class TestTripMemberVerification:
         assert data["items"][0]["is_verified"] is True
 
 
+class TestTripHistoryDeletion:
+    async def test_delete_trip_from_history_owner(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc(owner_id=FAKE_USER_ID)
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+
+        resp = await client.delete(f"/api/v1/trips/{FAKE_TRIP_ID}/history", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "removed from your history" in resp.json()["message"]
+        update_call = mock_db_with_user["trips"].update_one.call_args[0]
+        assert update_call[1]["$addToSet"]["deleted_for"] == FAKE_USER_ID
+
+    async def test_delete_trip_from_history_participant(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=other_owner)
+        trip_doc["join_requests"] = [{"user_id": FAKE_USER_ID, "status": "accepted"}]
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+
+        resp = await client.delete(f"/api/v1/trips/{FAKE_TRIP_ID}/history", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "removed from your history" in resp.json()["message"]
+        update_call = mock_db_with_user["trips"].update_one.call_args[0]
+        assert update_call[1]["$addToSet"]["deleted_for"] == FAKE_USER_ID
+
+    async def test_delete_trip_from_history_not_involved(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(owner_id=other_owner)
+        trip_doc["join_requests"] = []
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+
+        resp = await client.delete(f"/api/v1/trips/{FAKE_TRIP_ID}/history", headers=user_auth_header)
+        assert resp.status_code == 403
+        assert "only remove trips that you hosted or joined" in resp.json()["detail"]
+
+    async def test_delete_trip_from_history_alias_endpoint(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc(owner_id=FAKE_USER_ID)
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+
+        resp = await client.delete(f"/api/v1/trips/history/{FAKE_TRIP_ID}", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "removed from your history" in resp.json()["message"]
+
+    async def test_clear_all_trip_history(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].update_many = AsyncMock(return_value=MagicMock(modified_count=3))
+
+        resp = await client.delete("/api/v1/trips/history", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert "Successfully cleared 3 trips" in resp.json()["message"]
+        update_call = mock_db_with_user["trips"].update_many.call_args[0]
+        assert update_call[1]["$addToSet"]["deleted_for"] == FAKE_USER_ID
+
+
+class TestTripPushNotifications:
+    async def test_create_trip_notifies_buddies(self, client, mock_db_with_user, user_auth_header):
+        inserted_id = ObjectId()
+        mock_db_with_user["trips"].insert_one = AsyncMock(return_value=MagicMock(inserted_id=inserted_id))
+        saved_doc = make_trip_doc(trip_id=str(inserted_id), owner_id=FAKE_USER_ID)
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=saved_doc)
+
+        buddy_id = str(ObjectId())
+        mock_db_with_user["user_buddies"].find_one = AsyncMock(
+            return_value={"user_id": FAKE_USER_ID, "buddies": [{"buddy_user_id": buddy_id}]}
+        )
+        mock_db_with_user["user_notifications"].insert_one = AsyncMock(
+            return_value=MagicMock(inserted_id=ObjectId())
+        )
+
+        form_data = {
+            "trip_name": "Buddy Fishing Trip",
+            "water_type": "fresh",
+            "fishing_from": "land",
+            "required_skill_level": "all",
+            "description": "Buddy notification test",
+            "date": "2027-08-20",
+            "time": "06:30 AM",
+            "open_spots": 3,
+            "city": "Miami",
+            "state": "Florida",
+            "meeting_address": "Dock 3",
+        }
+        files = {"file": ("cover.jpg", b"fake image bytes", "image/jpeg")}
+
+        resp = await client.post(
+            "/api/v1/trips",
+            data=form_data,
+            files=files,
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 201
+        assert mock_db_with_user["user_notifications"].insert_one.called
+        notif_doc = mock_db_with_user["user_notifications"].insert_one.call_args[0][0]
+        assert notif_doc["user_id"] == buddy_id
+        assert notif_doc["type"] == "TRIP_CREATED"
+
+    async def test_update_trip_notifies_confirmed_participants(self, client, mock_db_with_user, user_auth_header):
+        buddy_id = str(ObjectId())
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=FAKE_USER_ID)
+        trip_doc["join_requests"] = [{"user_id": buddy_id, "status": "accepted"}]
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        mock_db_with_user["user_notifications"].insert_one = AsyncMock(
+            return_value=MagicMock(inserted_id=ObjectId())
+        )
+
+        form_data = {"description": "Updated trip meeting location"}
+        resp = await client.put(f"/api/v1/trips/{FAKE_TRIP_ID}", data=form_data, headers=user_auth_header)
+        assert resp.status_code == 200
+        assert mock_db_with_user["user_notifications"].insert_one.called
+        notif_doc = mock_db_with_user["user_notifications"].insert_one.call_args[0][0]
+        assert notif_doc["user_id"] == buddy_id
+        assert notif_doc["type"] == "TRIP_UPDATED"
+
+    async def test_cancel_or_leave_trip_notifies_host(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=other_owner)
+        trip_doc["join_requests"] = [{"user_id": FAKE_USER_ID, "status": "accepted"}]
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        mock_db_with_user["user_notifications"].insert_one = AsyncMock(
+            return_value=MagicMock(inserted_id=ObjectId())
+        )
+
+        resp = await client.delete(f"/api/v1/trips/{FAKE_TRIP_ID}/join-requests/me", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert mock_db_with_user["user_notifications"].insert_one.called
+        notif_doc = mock_db_with_user["user_notifications"].insert_one.call_args[0][0]
+        assert notif_doc["user_id"] == other_owner
+        assert notif_doc["type"] == "TRIP_MEMBER_LEFT"
+
+    async def test_mark_trip_completed_notifies_participants(self, client, mock_db_with_user, user_auth_header):
+        buddy_id = str(ObjectId())
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=FAKE_USER_ID)
+        trip_doc["join_requests"] = [{"user_id": buddy_id, "status": "accepted"}]
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        mock_db_with_user["user_notifications"].insert_one = AsyncMock(
+            return_value=MagicMock(inserted_id=ObjectId())
+        )
+
+        resp = await client.patch(f"/api/v1/trips/{FAKE_TRIP_ID}/complete", headers=user_auth_header)
+        assert resp.status_code == 200
+        assert mock_db_with_user["user_notifications"].insert_one.called
+        notif_doc = mock_db_with_user["user_notifications"].insert_one.call_args[0][0]
+        assert notif_doc["user_id"] == buddy_id
+        assert notif_doc["type"] == "TRIP_COMPLETED"
+
+    async def test_create_trip_review_notifies_host(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=other_owner)
+        trip_doc["status"] = "completed"
+        trip_doc["join_requests"] = [{"user_id": FAKE_USER_ID, "status": "accepted"}]
+        trip_doc["reviews"] = []
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        mock_db_with_user["user_notifications"].insert_one = AsyncMock(
+            return_value=MagicMock(inserted_id=ObjectId())
+        )
+
+        review_payload = {
+            "rating": 5.0,
+            "review_text": "Great trip with great company!",
+        }
+        resp = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/reviews", json=review_payload, headers=user_auth_header)
+        assert resp.status_code == 201
+        assert mock_db_with_user["user_notifications"].insert_one.called
+        notif_doc = mock_db_with_user["user_notifications"].insert_one.call_args[0][0]
+        assert notif_doc["user_id"] == other_owner
+        assert notif_doc["type"] in ("SYSTEM", "TRIP_REVIEW")
+
+
