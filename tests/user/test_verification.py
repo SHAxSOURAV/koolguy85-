@@ -59,6 +59,31 @@ class TestSubmitIdDocument:
         assert data["id_type"] == "nid"
         assert data["status"] == "draft"
 
+    async def test_submit_id_document_with_optional_back(self, client, mock_db_with_user, user_auth_header):
+        verif_doc = make_verification_doc(status="draft")
+        mock_db_with_user["user_verifications"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        mock_db_with_user["user_verifications"].find_one = AsyncMock(return_value=verif_doc)
+
+        files = {
+            "front": ("front.jpg", make_dummy_file_bytes(), "image/jpeg"),
+            "back": ("back.jpg", make_dummy_file_bytes(), "image/jpeg"),
+        }
+        data = {
+            "id_type": "nid",
+            "is_agree_accurate": "true",
+        }
+        resp = await client.post(
+            "/api/v1/verifications/id-document",
+            files=files,
+            data=data,
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 201
+        data = resp.json()
+        assert data["id_type"] == "nid"
+        assert data["status"] == "draft"
+        assert data["id_back_url"] is not None
+
     async def test_submit_id_document_invalid_type(self, client, mock_db_with_user, user_auth_header):
         files = {"front": ("front.jpg", make_dummy_file_bytes(), "image/jpeg")}
         data = {

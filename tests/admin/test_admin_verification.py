@@ -255,3 +255,80 @@ class TestAdminVerification:
         resp = await admin_client.get("/api/v1/admin/verifications")
         assert resp.status_code in (401, 403)
 
+    async def test_delete_verification_documents_success(self, admin_client, mock_db_with_user, admin_auth_header):
+        vdoc = make_verification_doc(status=VerificationStatus.APPROVED.value)
+        vdoc_purged = make_verification_doc(status=VerificationStatus.APPROVED.value)
+        vdoc_purged["id_front_url"] = None
+        vdoc_purged["id_back_url"] = None
+        vdoc_purged["selfie_url"] = None
+        vdoc_purged["files_purged"] = True
+
+        mock_db_with_user["user_verifications"].find_one = AsyncMock(side_effect=[vdoc, vdoc_purged])
+        mock_db_with_user["user_verifications"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value={"user_id": FAKE_USER_ID})
+
+        resp = await admin_client.delete(
+            f"/api/v1/admin/verifications/{FAKE_VERIFICATION_ID}/id-documents",
+            headers=admin_auth_header,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["id_front_url"] is None
+        assert data["id_back_url"] is None
+        assert data["selfie_url"] is None
+        assert data["files_purged"] is True
+        assert data["status"] == VerificationStatus.APPROVED.value
+
+    async def test_delete_verification_documents_alias_nid_data(self, admin_client, mock_db_with_user, admin_auth_header):
+        vdoc = make_verification_doc(status=VerificationStatus.APPROVED.value)
+        vdoc_purged = make_verification_doc(status=VerificationStatus.APPROVED.value)
+        vdoc_purged["id_front_url"] = None
+        vdoc_purged["id_back_url"] = None
+        vdoc_purged["selfie_url"] = None
+        vdoc_purged["files_purged"] = True
+
+        mock_db_with_user["user_verifications"].find_one = AsyncMock(side_effect=[vdoc, vdoc_purged])
+        mock_db_with_user["user_verifications"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        mock_db_with_user["user_details"].find_one = AsyncMock(return_value={"user_id": FAKE_USER_ID})
+
+        resp = await admin_client.delete(
+            f"/api/v1/admin/verifications/{FAKE_VERIFICATION_ID}/nid-data",
+            headers=admin_auth_header,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["files_purged"] is True
+        assert data["status"] == VerificationStatus.APPROVED.value
+
+    async def test_delete_verification_documents_not_found(self, admin_client, mock_db_with_user, admin_auth_header):
+        mock_db_with_user["user_verifications"].find_one = AsyncMock(return_value=None)
+        resp = await admin_client.delete(
+            f"/api/v1/admin/verifications/{FAKE_VERIFICATION_ID}/id-documents",
+            headers=admin_auth_header,
+        )
+        assert resp.status_code == 404
+
+    async def test_cleanup_rejected_verifications_after_3_days(self, mock_db_with_user):
+        from app.services.verification_service import verification_service
+        from datetime import datetime, timezone, timedelta
+
+        old_rejected_time = datetime.now(timezone.utc) - timedelta(days=4)
+        doc1 = {
+            "_id": ObjectId(),
+            "user_id": FAKE_USER_ID,
+            "status": VerificationStatus.REJECTED.value,
+            "id_front_url": "https://s3.example.com/front1.jpg",
+            "id_back_url": "https://s3.example.com/back1.jpg",
+            "selfie_url": "https://s3.example.com/selfie1.jpg",
+            "rejected_at": old_rejected_time,
+            "files_purged": False,
+        }
+
+        mock_db_with_user["user_verifications"].find = MagicMock(return_value=make_mock_cursor([doc1]))
+        mock_db_with_user["user_verifications"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+
+        purged = await verification_service.cleanup_rejected_verifications_after_3_days(mock_db_with_user)
+        assert purged == 1
+        assert mock_db_with_user["user_verifications"].update_one.called
+
+

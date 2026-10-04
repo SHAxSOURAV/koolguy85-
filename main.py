@@ -19,6 +19,7 @@ from app.db.init_db import init_db
 from app.services.admin_notification_service import run_seen_notifications_cleanup_worker
 from app.services.map_service import run_map_pins_cleanup_worker
 from app.services.trip_lifecycle_service import run_trip_lifecycle_worker
+from app.services.verification_service import run_rejected_verifications_cleanup_worker
 
 
 @asynccontextmanager
@@ -31,9 +32,11 @@ async def lifespan(app: FastAPI):
     # 1) Trip lifecycle (1m auto-completion & review prompt)
     # 2) Map pins expiry cleanup & WebSocket broadcast (every 10s)
     # 3) Purge seen notifications older than 72 hours (hourly)
+    # 4) Purge rejected verification documents older than 3 days (hourly)
     worker_task = asyncio.create_task(run_trip_lifecycle_worker(check_interval_seconds=10))
     pin_worker_task = asyncio.create_task(run_map_pins_cleanup_worker(check_interval_seconds=10))
     notif_worker_task = asyncio.create_task(run_seen_notifications_cleanup_worker(check_interval_seconds=3600))
+    verif_worker_task = asyncio.create_task(run_rejected_verifications_cleanup_worker(check_interval_seconds=3600))
 
     yield
 
@@ -41,8 +44,9 @@ async def lifespan(app: FastAPI):
     worker_task.cancel()
     pin_worker_task.cancel()
     notif_worker_task.cancel()
+    verif_worker_task.cancel()
     try:
-        await asyncio.gather(worker_task, pin_worker_task, notif_worker_task, return_exceptions=True)
+        await asyncio.gather(worker_task, pin_worker_task, notif_worker_task, verif_worker_task, return_exceptions=True)
     except Exception:
         pass
 

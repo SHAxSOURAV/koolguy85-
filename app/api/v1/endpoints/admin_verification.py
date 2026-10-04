@@ -258,3 +258,36 @@ async def update_verification_status(
         rejection_reason=body.rejection_reason,
     )
     return VerificationResponse(**result)
+
+
+@router.delete(
+    "/{verification_id}/id-documents",
+    response_model=VerificationResponse,
+    summary="Purge / Delete NID & Document Files (Storage & Database)",
+    description=(
+        "Permanently delete uploaded NID/identity document photos (front, back, selfie) from AWS S3 storage and clear the URLs from the database.\n\n"
+        "**Important Guarantee**:\n"
+        "- Deleting NID files does **NOT** alter or revoke the user's verification status (e.g. approved users remain approved with `is_identity_verified=True`).\n"
+        "- Only the file assets in S3 and document URLs in the database are deleted for privacy and compliance."
+    ),
+)
+@router.delete(
+    "/{verification_id}/nid-data",
+    response_model=VerificationResponse,
+    summary="Purge / Delete NID & Document Files (Alias)",
+    description="Alias endpoint for deleting NID document files from storage and database without affecting verification approval status.",
+    include_in_schema=True,
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def delete_verification_documents(
+    request: Request,
+    verification_id: str,
+    admin_user: dict = Depends(get_current_admin_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await verification_service.purge_verification_documents(
+        db=db,
+        verification_id=verification_id,
+    )
+    return VerificationResponse(**result)
+

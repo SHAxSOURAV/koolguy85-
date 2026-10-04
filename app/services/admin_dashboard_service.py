@@ -422,6 +422,9 @@ class AdminDashboardService:
                 "id_back_url": ver_doc.get("id_back_url"),
                 "selfie_url": ver_doc.get("selfie_url"),
                 "submitted_at": ver_doc.get("created_at"),
+                "files_purged": bool(ver_doc.get("files_purged", False)),
+                "files_purged_at": ver_doc.get("files_purged_at"),
+                "rejected_at": ver_doc.get("rejected_at"),
             } if ver_doc else None,
             "stats": {
                 "total_posts": total_posts,

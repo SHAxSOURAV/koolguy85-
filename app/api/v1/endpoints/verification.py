@@ -28,8 +28,8 @@ router = APIRouter(prefix="/verifications", tags=["User Verification Flow"])
 async def submit_id_document(
     request: Request,
     id_type: IDType = Form(..., description="Type of ID document: nid, passport, driving_license"),
-    front: UploadFile = File(..., description="Front side image file of ID document"),
-    back: Optional[UploadFile] = File(None, description="Optional back side image file of ID document"),
+    front: UploadFile = File(..., description="Front side image file of ID document (required)"),
+    back: Optional[UploadFile] = File(default=None, description="Optional back side image file of ID document (optional - no longer required for NID/cards)"),
     is_agree_accurate: bool = Form(True, description="User confirmation that provided information is accurate"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),

@@ -1,6 +1,7 @@
 import asyncio
+import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from bson import ObjectId
 from fastapi import HTTPException, UploadFile, status
@@ -10,6 +11,8 @@ from app.models.verification import IDType, VerificationRequestModel, Verificati
 from app.services.s3_service import s3_service
 from app.services.admin_notification_service import admin_notification_service
 from app.services.notification_service import notification_service
+
+logger = logging.getLogger(__name__)
 
 
 def format_verification_doc(doc: dict) -> dict:
@@ -27,6 +30,12 @@ def format_verification_doc(doc: dict) -> dict:
         doc["is_hidden"] = False
     if "hidden_reason" not in doc:
         doc["hidden_reason"] = None
+    if "files_purged" not in doc:
+        doc["files_purged"] = False
+    if "files_purged_at" not in doc:
+        doc["files_purged_at"] = None
+    if "rejected_at" not in doc:
+        doc["rejected_at"] = None
     return doc
 
 
@@ -491,6 +500,8 @@ class VerificationService:
             {"$set": {
                 "status": VerificationStatus.REJECTED.value,
                 "rejection_reason": f"Account blocked: {clean_reason}",
+                "rejected_at": now,
+                "files_purged": False,
                 "updated_at": now,
             }},
         )
@@ -531,6 +542,9 @@ class VerificationService:
             "rejection_reason": rejection_reason if status_val == VerificationStatus.REJECTED.value else None,
             "updated_at": now,
         }
+        if status_val == VerificationStatus.REJECTED.value:
+            update_fields["rejected_at"] = now
+            update_fields["files_purged"] = False
 
         await verifications_col.update_one({"_id": obj_id}, {"$set": update_fields})
         doc.update(update_fields)
@@ -653,6 +667,134 @@ class VerificationService:
             "message": "User verification data retrieved successfully.",
         }
 
+    async def purge_verification_documents(
+        self,
+        db: AsyncIOMotorDatabase,
+        verification_id: str,
+    ) -> Dict[str, Any]:
+        """
+        Manually purge NID/document files (front, back, selfie) from AWS S3 and database.
+        Crucial: This does NOT affect user verification status (e.g. approved users remain approved
+        and is_identity_verified remains True). Only the document file assets and their URLs are deleted.
+        """
+        verifications_col = db["user_verifications"]
+
+        try:
+            obj_id = ObjectId(verification_id)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid verification request ID format.",
+            )
+
+        doc = await verifications_col.find_one({"_id": obj_id})
+        if not doc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Verification request not found.",
+            )
+
+        # Delete files from S3 if present
+        urls_to_delete = [
+            doc.get("id_front_url"),
+            doc.get("id_back_url"),
+            doc.get("selfie_url"),
+        ]
+        for url in urls_to_delete:
+            if url:
+                try:
+                    s3_service.delete_file_by_url(url)
+                except Exception as e:
+                    logger.warning(f"Failed to delete S3 file {url}: {e}")
+
+        now = datetime.now(timezone.utc)
+        update_fields = {
+            "id_front_url": None,
+            "id_back_url": None,
+            "selfie_url": None,
+            "files_purged": True,
+            "files_purged_at": now,
+            "updated_at": now,
+        }
+
+        await verifications_col.update_one({"_id": obj_id}, {"$set": update_fields})
+
+        result = await self.get_admin_verification_by_id(db, verification_id)
+        result["message"] = "NID document files and selfie were successfully purged from storage and database. Verification status was not affected."
+        return result
+
+    async def cleanup_rejected_verifications_after_3_days(
+        self,
+        db: AsyncIOMotorDatabase,
+    ) -> int:
+        """
+        Automatically purges document files (front, back, selfie) from AWS S3 and database
+        for rejected verifications that were rejected 3 or more days ago (72 hours).
+        Returns the number of verifications purged.
+        """
+        verifications_col = db["user_verifications"]
+        now = datetime.now(timezone.utc)
+        cutoff_time = now - timedelta(days=3)
+
+        query = {
+            "status": VerificationStatus.REJECTED.value,
+            "files_purged": {"$ne": True},
+            "$or": [
+                {"rejected_at": {"$lte": cutoff_time}},
+                {"rejected_at": None, "updated_at": {"$lte": cutoff_time}},
+            ],
+        }
+
+        cursor = verifications_col.find(query)
+        purged_count = 0
+        async for doc in cursor:
+            urls_to_delete = [
+                doc.get("id_front_url"),
+                doc.get("id_back_url"),
+                doc.get("selfie_url"),
+            ]
+            for url in urls_to_delete:
+                if url:
+                    try:
+                        s3_service.delete_file_by_url(url)
+                    except Exception as e:
+                        logger.warning(f"Failed to delete S3 file {url}: {e}")
+
+            await verifications_col.update_one(
+                {"_id": doc["_id"]},
+                {"$set": {
+                    "id_front_url": None,
+                    "id_back_url": None,
+                    "selfie_url": None,
+                    "files_purged": True,
+                    "files_purged_at": now,
+                    "updated_at": now,
+                }}
+            )
+            purged_count += 1
+
+        return purged_count
+
 
 verification_service = VerificationService()
+
+
+async def run_rejected_verifications_cleanup_worker(check_interval_seconds: int = 3600):
+    """
+    Background worker that runs periodically (e.g. hourly) to clean up
+    sensitive ID documents from rejected verifications older than 3 days.
+    """
+    from app.core.database import get_database
+    while True:
+        try:
+            db = get_database()
+            if db is not None:
+                purged = await verification_service.cleanup_rejected_verifications_after_3_days(db)
+                if purged > 0:
+                    logger.info(f"Auto-purged files for {purged} rejected verifications older than 3 days.")
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.warning(f"Error in rejected verifications cleanup worker: {e}")
+        await asyncio.sleep(check_interval_seconds)
 

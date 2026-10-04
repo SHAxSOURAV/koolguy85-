@@ -56,6 +56,21 @@ class S3Service:
             logger.error(f"S3 delete error for {object_name}: {e}")
             return False
 
+    def delete_file_by_url(self, file_url: str) -> bool:
+        """Extract object key from S3 URL and delete it from the configured bucket."""
+        if not file_url or not isinstance(file_url, str):
+            return False
+        try:
+            from urllib.parse import urlparse
+            parsed = urlparse(file_url)
+            path = parsed.path.lstrip("/")
+            if settings.AWS_S3_BUCKET_NAME and path.startswith(f"{settings.AWS_S3_BUCKET_NAME}/"):
+                path = path[len(settings.AWS_S3_BUCKET_NAME) + 1:]
+            return self.delete_file(path)
+        except Exception as e:
+            logger.error(f"Failed to delete file from URL {file_url}: {e}")
+            return False
+
 
 s3_service = S3Service()
 
