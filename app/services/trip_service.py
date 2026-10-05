@@ -191,7 +191,7 @@ class TripService:
             })
 
         is_owner = (current_user_id == owner_id) if current_user_id else False
-        is_member_accepted = my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted")
+        is_member_accepted = my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted", "completed")
         can_view_address = is_owner or is_member_accepted
 
         what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
@@ -205,6 +205,12 @@ class TripService:
                 trip_status = "completed"
                 if not completed_at:
                     completed_at = now
+
+        if trip_status == "accepted":
+            trip_status = "completed"
+
+        if trip_status == "completed" and my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted"):
+            my_join_status = "completed"
 
         is_rsvp_closed_val = evaluate_trip_rsvp_status(trip_doc, now=now)
         if trip_status in ("completed", "cancelled"):
@@ -716,7 +722,7 @@ class TripService:
                         })
 
                 is_owner = (user_id_str == owner_id) if user_id_str else False
-                is_member_accepted = my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted")
+                is_member_accepted = my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted", "completed")
                 can_view_address = is_owner or is_member_accepted
 
                 what_to_bring_parsed = parse_what_to_bring(trip_doc.get("what_to_bring"))
@@ -727,6 +733,30 @@ class TripService:
                     start_iso_val = start_dt_val.strftime("%Y-%m-%dT%H:%M:%SZ")
 
                 localized_times = format_trip_datetime_for_viewer(trip_doc, viewer_tz_input=viewer_tz)
+
+                trip_status_val = trip_doc.get("status", "upcoming")
+                completed_at_val = trip_doc.get("completed_at")
+
+                if trip_status_val == "upcoming":
+                    if start_dt_val and now >= (start_dt_val + timedelta(minutes=TRIP_AUTO_COMPLETE_MINUTES)):
+                        trip_status_val = "completed"
+                        if not completed_at_val:
+                            completed_at_val = now
+
+                if trip_status_val == "accepted":
+                    trip_status_val = "completed"
+
+                is_history_tab = filter_clean in ("history", "past", "my_history")
+                is_completed_tab = filter_clean == "completed"
+
+                if is_history_tab:
+                    if trip_status_val not in ("cancelled", "canceled"):
+                        trip_status_val = "completed"
+                    if my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted"):
+                        my_join_status = "completed"
+                elif is_completed_tab or trip_status_val == "completed":
+                    if my_join_status in (JoinRequestStatus.ACCEPTED.value, "accepted"):
+                        my_join_status = "completed"
 
                 items.append({
                         "id": trip_id,
@@ -751,8 +781,8 @@ class TripService:
                         "city": trip_doc.get("city"),
                         "state": trip_doc.get("state"),
                         "meeting_address": trip_doc.get("meeting_address") if can_view_address else None,
-                        "status": trip_doc.get("status", "upcoming"),
-                        "completed_at": trip_doc.get("completed_at"),
+                        "status": trip_status_val,
+                        "completed_at": completed_at_val,
                         "owner": owner_summary,
                         "joined_members": joined_members,
                         "total_member_already_join": len(joined_members),
