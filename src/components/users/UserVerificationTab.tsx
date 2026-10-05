@@ -41,12 +41,6 @@ interface UserVerificationTabProps {
 
 type ActionKind = "approve" | "reject" | "hide" | "ban" | "delete_nid";
 
-/** Document slots for identity verification preview */
-const DOCUMENT_SLOTS = [
-  { key: "id_front_url" as const, label: "Upload ID (Front)" },
-  { key: "id_back_url" as const, label: "Upload ID (Back)" },
-  { key: "selfie_url" as const, label: "Selfie with ID" },
-];
 
 export default function UserVerificationTab({
   userId,
@@ -392,49 +386,65 @@ export default function UserVerificationTab({
             <span className="text-slate-400 block mb-3 font-semibold">
               Submitted Document Images (Click to preview)
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {DOCUMENT_SLOTS.map((slot) => {
-                const url = request[slot.key];
-                return (
-                  <div key={slot.key} className="space-y-1.5">
-                    <span className="text-slate-400 text-[11px] block">{slot.label}</span>
-                    {url ? (
-                      <button
-                        type="button"
-                        onClick={() => setActiveImageSrc(url)}
-                        aria-label={`View ${slot.label}`}
-                        className="w-full h-36 rounded-xl border border-dark-borderLight hover:border-primary-lime transition-all overflow-hidden group cursor-pointer block relative bg-[#041c2e]"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={url}
-                          alt={slot.label}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                        />
-                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-                          <span className="opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 text-white text-[11px] px-3 py-1 rounded-lg">
-                            🔍 Click to zoom
-                          </span>
-                        </div>
-                      </button>
-                    ) : (
-                      <div className="w-full h-36 rounded-xl border border-dashed border-dark-borderLight flex flex-col items-center justify-center text-[11px] text-slate-500 bg-[#021424]/40 text-center px-2">
-                        <span>
-                          {request.files_purged
-                            ? "Deleted / Purged from storage"
-                            : "Not uploaded"}
-                        </span>
-                        {slot.key === "id_back_url" && !request.files_purged && (
-                          <span className="text-[10px] text-slate-600 mt-1">
-                            (Optional)
-                          </span>
+            {(() => {
+              const isPassport = request.id_type?.toLowerCase() === "passport";
+              const showBackSlot = !isPassport && Boolean(request.id_back_url);
+              const documentSlots = [
+                { key: "id_front_url" as const, label: "Upload ID (Front)" },
+                ...(showBackSlot ? [{ key: "id_back_url" as const, label: "Upload ID (Back)" }] : []),
+                { key: "selfie_url" as const, label: "Selfie with ID" },
+              ];
+
+              return (
+                <div
+                  className={`grid grid-cols-1 ${
+                    documentSlots.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"
+                  } gap-4`}
+                >
+                  {documentSlots.map((slot) => {
+                    const url = request[slot.key];
+                    return (
+                      <div key={slot.key} className="space-y-1.5">
+                        <span className="text-slate-400 text-[11px] block">{slot.label}</span>
+                        {url ? (
+                          <button
+                            type="button"
+                            onClick={() => setActiveImageSrc(url)}
+                            aria-label={`View ${slot.label}`}
+                            className="w-full h-36 rounded-xl border border-dark-borderLight hover:border-primary-lime transition-all overflow-hidden group cursor-pointer block relative bg-[#041c2e]"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={url}
+                              alt={slot.label}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                              <span className="opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 text-white text-[11px] px-3 py-1 rounded-lg">
+                                🔍 Click to zoom
+                              </span>
+                            </div>
+                          </button>
+                        ) : (
+                          <div className="w-full h-36 rounded-xl border border-dashed border-dark-borderLight flex flex-col items-center justify-center text-[11px] text-slate-500 bg-[#021424]/40 text-center px-2">
+                            <span>
+                              {request.files_purged
+                                ? "Deleted / Purged from storage"
+                                : "Not uploaded"}
+                            </span>
+                            {slot.key === "id_back_url" && !request.files_purged && (
+                              <span className="text-[10px] text-slate-600 mt-1">
+                                (Optional)
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>

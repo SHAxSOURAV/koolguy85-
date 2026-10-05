@@ -15,12 +15,6 @@ interface VerificationInfoCardProps {
   request: VerificationRequest;
 }
 
-/** The three documents the applicant uploads, in review order. */
-const DOCUMENT_SLOTS = [
-  { key: "id_front_url", label: "Upload ID (Front)" },
-  { key: "id_back_url", label: "Upload ID (Back - Optional)" },
-  { key: "selfie_url", label: "Selfie" },
-] as const;
 
 export default function VerificationInfoCard({ request }: VerificationInfoCardProps) {
   const [activeImageSrc, setActiveImageSrc] = useState<string | null>(null);
@@ -94,38 +88,54 @@ export default function VerificationInfoCard({ request }: VerificationInfoCardPr
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-4 pt-2 sm:grid-cols-3">
-          {DOCUMENT_SLOTS.map((slot) => {
-            const url = request[slot.key];
-            return (
-              <div key={slot.key}>
-                <span className="text-slate-400 block mb-2">{slot.label}</span>
-                {url ? (
-                  <button
-                    onClick={() => setActiveImageSrc(url)}
-                    aria-label={`View ${slot.label}`}
-                    className="w-24 h-16 rounded-xl border border-dark-borderLight hover:border-primary-lime transition-all overflow-hidden group cursor-pointer block"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={url}
-                      alt={slot.label}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                  </button>
-                ) : (
-                  <div className="w-24 h-16 rounded-xl border border-dashed border-dark-borderLight flex items-center justify-center text-[10px] text-slate-500 text-center px-1">
-                    {request.files_purged
-                      ? "Deleted / Purged"
-                      : slot.key === "id_back_url"
-                        ? "Optional (none)"
-                        : "Not uploaded"}
+        {(() => {
+          const isPassport = request.id_type?.toLowerCase() === "passport";
+          const showBackSlot = !isPassport && Boolean(request.id_back_url);
+          const documentSlots = [
+            { key: "id_front_url" as const, label: "Upload ID (Front)" },
+            ...(showBackSlot ? [{ key: "id_back_url" as const, label: "Upload ID (Back - Optional)" }] : []),
+            { key: "selfie_url" as const, label: "Selfie" },
+          ];
+
+          return (
+            <div
+              className={`grid grid-cols-2 gap-4 pt-2 ${
+                documentSlots.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"
+              }`}
+            >
+              {documentSlots.map((slot) => {
+                const url = request[slot.key];
+                return (
+                  <div key={slot.key}>
+                    <span className="text-slate-400 block mb-2">{slot.label}</span>
+                    {url ? (
+                      <button
+                        onClick={() => setActiveImageSrc(url)}
+                        aria-label={`View ${slot.label}`}
+                        className="w-24 h-16 rounded-xl border border-dark-borderLight hover:border-primary-lime transition-all overflow-hidden group cursor-pointer block"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={url}
+                          alt={slot.label}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                      </button>
+                    ) : (
+                      <div className="w-24 h-16 rounded-xl border border-dashed border-dark-borderLight flex items-center justify-center text-[10px] text-slate-500 text-center px-1">
+                        {request.files_purged
+                          ? "Deleted / Purged"
+                          : slot.key === "id_back_url"
+                            ? "Optional (none)"
+                            : "Not uploaded"}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
 
       <IdPhotoModal
