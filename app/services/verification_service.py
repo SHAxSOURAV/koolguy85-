@@ -559,7 +559,7 @@ class VerificationService:
             await notification_service.create_and_send_notification(
                 db=db,
                 recipient_user_id=user_id_str,
-                notification_type="SYSTEM",
+                notification_type="VERIFICATION_APPROVED",
                 title="Identity Verification Approved",
                 message="Your identity verification request has been approved by admin!",
                 target_id=verification_id,
@@ -573,7 +573,7 @@ class VerificationService:
             await notification_service.create_and_send_notification(
                 db=db,
                 recipient_user_id=user_id_str,
-                notification_type="SYSTEM",
+                notification_type="VERIFICATION_REJECTED",
                 title="Identity Verification Rejected",
                 message=f"Your identity verification request was rejected.{reason_msg}",
                 target_id=verification_id,

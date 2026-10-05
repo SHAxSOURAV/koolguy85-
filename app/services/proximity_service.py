@@ -221,7 +221,7 @@ class ProximityService:
                 await notification_service.create_and_send_notification(
                     db=db,
                     recipient_user_id=str(user_id),
-                    notification_type="SYSTEM",
+                    notification_type="HAZARD_ALERT",
                     title=alert_title,
                     message=msg_body,
                     target_id=pin_id,
@@ -358,7 +358,7 @@ class ProximityService:
                 await notification_service.create_and_send_notification(
                     db=db,
                     recipient_user_id=target_uid,
-                    notification_type="SYSTEM",
+                    notification_type="HAZARD_ALERT",
                     title=alert_title,
                     message=msg_body,
                     target_id=pin_id,

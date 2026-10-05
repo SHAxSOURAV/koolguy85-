@@ -1049,7 +1049,7 @@ class TripService:
                 await notification_service.create_and_send_notification(
                     db=db,
                     recipient_user_id=participant_id,
-                    notification_type="SYSTEM",
+                    notification_type="TRIP_CANCELLED",
                     title="Trip Cancelled",
                     message=notif_message,
                     target_id=trip_id,
@@ -1274,7 +1274,7 @@ class TripService:
             await notification_service.create_and_send_notification(
                 db=db,
                 recipient_user_id=str(trip["owner_id"]),
-                notification_type="SYSTEM",
+                notification_type="TRIP_JOIN_REQUEST",
                 title="New Trip Join Request",
                 message=f"{sender_name} has requested to join your trip '{trip.get('trip_name')}'.",
                 target_id=trip_id,
@@ -1615,7 +1615,7 @@ class TripService:
             await notification_service.create_and_send_notification(
                 db=db,
                 recipient_user_id=target_user_id,
-                notification_type="SYSTEM",
+                notification_type="TRIP_JOIN_ACCEPTED",
                 title="Trip Join Request Accepted!",
                 message=f"Your request to join trip '{trip.get('trip_name')}' has been accepted by the Host!",
                 target_id=trip_id,
@@ -1646,7 +1646,7 @@ class TripService:
             await notification_service.create_and_send_notification(
                 db=db,
                 recipient_user_id=target_user_id,
-                notification_type="SYSTEM",
+                notification_type="TRIP_JOIN_DECLINED",
                 title="Trip Join Request Status",
                 message=f"Your request to join trip '{trip.get('trip_name')}' was declined by the Host.",
                 target_id=trip_id,

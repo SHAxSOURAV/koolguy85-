@@ -232,6 +232,7 @@ docs/
 *_GUIDE.md
 *_guide.md
 !GPS_TRACK_DEVELOPER_GUIDE.md
+PUSH_NOTIFICATION_AND_DEEPLINK_DOCUMENTATION.md
 
 temp_auto_push.bat
 temp_interactive_push.bat

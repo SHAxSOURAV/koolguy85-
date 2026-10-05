@@ -195,7 +195,7 @@ class ReviewService:
             await notification_service.create_and_send_notification(
                 db=db,
                 recipient_user_id=reviewee_id,
-                notification_type="SYSTEM",
+                notification_type="TRIP_REVIEW",
                 title="New Review Received!",
                 message=f"{rev_name} gave you a {rating_val}-star review for trip '{trip_title}'.",
                 target_id=trip_id,

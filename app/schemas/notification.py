@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class UserNotificationResponse(BaseModel):
     id: str
     user_id: str
-    type: str = Field(..., description="Notification type: 'FOLLOW', 'REACTION', 'COMMENT', 'SUPPORT_TICKET'")
+    type: str = Field(..., description="Notification type: 'FOLLOW', 'REACTION', 'COMMENT', 'MESSAGE', 'SUPPORT_TICKET', 'TRIP_CREATED', 'TRIP_UPDATED', 'TRIP_CANCELLED', 'TRIP_JOIN_REQUEST', 'TRIP_JOIN_ACCEPTED', 'TRIP_JOIN_DECLINED', 'TRIP_MEMBER_LEFT', 'TRIP_REQUEST_CANCELLED', 'TRIP_COMPLETED', 'TRIP_REVIEW', 'USER_REVIEW', 'TRIP_REMINDER_24H', 'TRIP_REMINDER_2H', 'TRIP_REVIEW_PROMPT', 'HAZARD_ALERT', 'VERIFICATION_APPROVED', 'VERIFICATION_REJECTED'")
     title: str
     message: str
     target_id: str = Field(..., description="Deep-link target ID: follower_id for FOLLOW, post_id for REACTION/COMMENT, ticket_id for SUPPORT_TICKET")
