@@ -115,7 +115,7 @@ To avoid confusion in mobile UI badges:
 | **`browse`** *(Default)* | Discover open community fishing trips to join. | Excludes trips where user is host, already requested, already accepted, and past/completed trips. |
 | **`buddies`** *(or `my_buddies`)* | Upcoming trips hosted by or joined by user's buddies. | Excludes past, completed, and cancelled trips. |
 | **`my_trips`** | User's **active upcoming trips** (where user is host OR requested/joined participant). | **STRICTLY EXCLUDES past, completed, and cancelled trips.** |
-| **`completed`** *(NEW)* | All trips successfully completed in the past where the user was the **host** or an **accepted participant**. | Excludes pending/rejected requests. |
+| **`completed`** *(NEW)* | All trips successfully completed in the past where the user was the **host** or an **accepted participant**. | Excludes pending/declined requests. |
 | **`cancelled`** *(or `canceled`) (NEW)* | All trips that were cancelled. | Only includes trips user was part of. |
 | **`history`** *(or `past`, `my_history`) (NEW)* | Complete trip history timeline (completed, cancelled, and expired trips). | Ideal for user's profile "Trip History" screen. |
 
@@ -312,7 +312,7 @@ export interface TripItem {
   }>;
   total_member_already_join: number;
   is_owner: boolean;
-  my_join_status: 'none' | 'pending' | 'accepted' | 'rejected';
+  my_join_status: 'none' | 'pending' | 'accepted' | 'declined';
 }
 ```
 

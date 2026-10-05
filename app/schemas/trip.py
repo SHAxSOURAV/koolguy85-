@@ -37,7 +37,7 @@ class TripMemberSummary(BaseModel):
 class TripJoinRequestResponse(BaseModel):
     request_id: str = Field(..., description="Unique join request ID")
     user: TripMemberSummary = Field(..., description="User info submitting join request")
-    status: JoinRequestStatus = Field(..., description="Join request status (pending, accepted, rejected)")
+    status: JoinRequestStatus = Field(..., description="Join request status (pending, accepted, declined)")
     requested_at: Optional[datetime] = None
 
 
@@ -88,7 +88,7 @@ class TripResponse(BaseModel):
     joined_members: List[TripMemberSummary] = Field(default_factory=list, description="List of accepted participants")
     total_member_already_join: int = Field(0, description="Count of accepted participants already joined")
     is_owner: bool = Field(False, description="Whether current authenticated user is the owner of this trip")
-    my_join_status: Optional[str] = Field("none", description="Current user's join request status (none, pending, accepted, rejected)")
+    my_join_status: Optional[str] = Field("none", description="Current user's join request status (none, pending, accepted, declined)")
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -220,7 +220,7 @@ class TripReviewListResponse(BaseModel):
 
 
 class TripJoinStatusUpdateRequest(BaseModel):
-    status: JoinRequestStatus = Field(..., description="Action: accepted or rejected")
+    status: JoinRequestStatus = Field(..., description="Action: accepted or declined")
 
     model_config = ConfigDict(
         json_schema_extra={

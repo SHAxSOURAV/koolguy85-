@@ -118,7 +118,7 @@ class TripService:
             req_status = req.get("status")
 
             if current_user_id and req_user_id == current_user_id:
-                my_join_status = req_status
+                my_join_status = "declined" if req_status in ("declined", "rejected") else req_status
 
             if req_status in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted"):
                 accepted_reqs.append(req)
@@ -330,10 +330,10 @@ class TripService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="RSVP deadline must be in the future.",
                 )
-            if trip_start_dt and parsed_rsvp > trip_start_dt:
+            if trip_start_dt and parsed_rsvp > (trip_start_dt - timedelta(hours=1)):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="RSVP deadline cannot be later than the trip start date and time.",
+                    detail="RSVP deadline must be at least 1 hour before the trip start date and time.",
                 )
             clean_rsvp_deadline = parsed_rsvp.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -441,11 +441,28 @@ class TripService:
         }
 
         # Active RSVP condition for joining (browse and buddies feeds)
+        now_plus_1h = now + timedelta(hours=1)
+        now_plus_1h_iso = now_plus_1h.strftime("%Y-%m-%dT%H:%M:%SZ")
+
         active_rsvp_condition = {
             "$or": [
-                {"rsvp_deadline": None},
-                {"rsvp_deadline": ""},
                 {"rsvp_deadline": {"$gt": now_iso}},
+                {
+                    "$and": [
+                        {
+                            "$or": [
+                                {"rsvp_deadline": None},
+                                {"rsvp_deadline": ""},
+                            ]
+                        },
+                        {
+                            "$or": [
+                                {"start_datetime": {"$gt": now_plus_1h_iso}},
+                                {"start_datetime": None, "date": {"$gt": today_str}},
+                            ]
+                        },
+                    ]
+                },
             ]
         }
 
@@ -875,20 +892,20 @@ class TripService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Invalid rsvp_deadline format. Please provide a valid ISO datetime (e.g., '2026-09-22T23:59:59Z' or '2026-09-22T23:59:59+06:00').",
                     )
-                if trip_start_dt and parsed_rsvp > trip_start_dt:
+                if trip_start_dt and parsed_rsvp > (trip_start_dt - timedelta(hours=1)):
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="RSVP deadline cannot be later than the trip start date and time.",
+                        detail="RSVP deadline must be at least 1 hour before the trip start date and time.",
                     )
                 update_fields["rsvp_deadline"] = parsed_rsvp.strftime("%Y-%m-%dT%H:%M:%SZ")
             else:
                 update_fields["rsvp_deadline"] = None
         elif (date or time or timezone) and trip.get("rsvp_deadline"):
             parsed_rsvp = parse_rsvp_deadline_with_tz(trip.get("rsvp_deadline"), fallback_tz_input=effective_tz)
-            if parsed_rsvp and trip_start_dt and parsed_rsvp > trip_start_dt:
+            if parsed_rsvp and trip_start_dt and parsed_rsvp > (trip_start_dt - timedelta(hours=1)):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="The existing RSVP deadline is later than the new trip start date and time. Please update the RSVP deadline accordingly.",
+                    detail="The existing RSVP deadline is less than 1 hour before the new trip start date and time. Please update the RSVP deadline accordingly.",
                 )
         if open_spots is not None:
             update_fields["open_spots"] = max(1, open_spots)
@@ -1339,7 +1356,10 @@ class TripService:
         requests_raw: List[dict] = trip.get("join_requests", [])
         if status_filter is not None:
             filter_val = status_filter.value if isinstance(status_filter, JoinRequestStatus) else status_filter
-            requests_raw = [r for r in requests_raw if r.get("status") == filter_val]
+            if filter_val in (JoinRequestStatus.DECLINED.value, "declined", "rejected"):
+                requests_raw = [r for r in requests_raw if r.get("status") in ("declined", "rejected")]
+            else:
+                requests_raw = [r for r in requests_raw if r.get("status") == filter_val]
 
         total = len(requests_raw)
 
@@ -1390,7 +1410,7 @@ class TripService:
                     "is_verified": is_req_verif,
                     "joined_at": req.get("requested_at"),
                 },
-                "status": req.get("status"),
+                "status": "declined" if req.get("status") in ("declined", "rejected") else req.get("status"),
                 "requested_at": req.get("requested_at"),
             })
 
@@ -1564,10 +1584,10 @@ class TripService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="This join request has already been accepted.",
             )
-        elif current_req_status in (JoinRequestStatus.REJECTED.value, JoinRequestStatus.REJECTED):
+        elif current_req_status in (JoinRequestStatus.DECLINED.value, JoinRequestStatus.DECLINED, "declined", "rejected"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This join request has already been rejected.",
+                detail="This join request has already been declined.",
             )
 
         target_user_id = str(target_req.get("user_id"))
@@ -1615,11 +1635,11 @@ class TripService:
                 )
             except Exception:
                 pass
-        elif status_val == JoinRequestStatus.REJECTED.value:
+        elif status_val in (JoinRequestStatus.DECLINED.value, "declined", "rejected"):
             await trips_col.update_one(
                 {"_id": obj_id, "join_requests.request_id": request_id},
                 {
-                    "$set": {"join_requests.$.status": JoinRequestStatus.REJECTED.value, "join_requests.$.responded_at": now, "updated_at": now},
+                    "$set": {"join_requests.$.status": JoinRequestStatus.DECLINED.value, "join_requests.$.responded_at": now, "updated_at": now},
                 },
             )
 
@@ -1628,7 +1648,7 @@ class TripService:
                 recipient_user_id=target_user_id,
                 notification_type="SYSTEM",
                 title="Trip Join Request Status",
-                message=f"Your request to join trip '{trip.get('trip_name')}' was not accepted by the Host.",
+                message=f"Your request to join trip '{trip.get('trip_name')}' was declined by the Host.",
                 target_id=trip_id,
                 sender_id=user_id_str,
             )
@@ -1640,7 +1660,7 @@ class TripService:
                 {
                     "event": "join_request_responded",
                     "trip_id": trip_id,
-                    "status": status_val,
+                    "status": "declined" if status_val in ("declined", "rejected") else status_val,
                     "trip_name": trip.get("trip_name"),
                 },
                 target_user_id,

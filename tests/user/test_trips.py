@@ -832,3 +832,46 @@ class TestTripPushNotifications:
         assert notif_doc["type"] in ("SYSTEM", "TRIP_REVIEW")
 
 
+class TestTripRSVP1HourRule:
+    async def test_create_trip_rsvp_less_than_1h_before_start(self, client, mock_db_with_user, user_auth_header):
+        form_data = {
+            "trip_name": "Lake Bass Trip",
+            "water_type": "fresh",
+            "fishing_from": "land",
+            "required_skill_level": "beginner",
+            "description": "Fun weekend fishing trip",
+            "date": "2027-08-20",
+            "time": "10:00 AM",
+            "rsvp_deadline": "2027-08-20T09:30:00Z",  # Only 30 minutes before start time
+            "open_spots": 4,
+            "city": "Miami",
+            "state": "Florida",
+            "meeting_address": "Dock 4",
+        }
+        files = {"file": ("cover.jpg", b"fake image bytes", "image/jpeg")}
+
+        resp = await client.post(
+            "/api/v1/trips",
+            data=form_data,
+            files=files,
+            params={"timezone": "UTC"},
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 400
+        assert "RSVP deadline must be at least 1 hour before the trip start date and time." in resp.json()["detail"]
+
+    async def test_effective_rsvp_deadline_fallback_1h(self):
+        from app.services.trip_datetime_service import get_effective_rsvp_deadline_dt
+        trip_doc = {
+            "date": "2027-08-20",
+            "time": "10:00 AM",
+            "timezone": "UTC",
+            "start_datetime": "2027-08-20T10:00:00Z",
+            "rsvp_deadline": None,
+        }
+        effective_deadline = get_effective_rsvp_deadline_dt(trip_doc)
+        assert effective_deadline is not None
+        assert effective_deadline.strftime("%Y-%m-%dT%H:%M:%SZ") == "2027-08-20T09:00:00Z"
+
+
+

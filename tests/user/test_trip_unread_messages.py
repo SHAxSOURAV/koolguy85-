@@ -21,7 +21,7 @@ class TestTripUnreadServiceUnit:
                 {"user_id": member_id1, "status": "accepted"},
                 {"user_id": member_id2, "status": "accepted"},
                 {"user_id": str(ObjectId()), "status": "pending"},
-                {"user_id": str(ObjectId()), "status": "rejected"},
+                {"user_id": str(ObjectId()), "status": "declined"},
             ],
         }
 

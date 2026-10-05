@@ -52,7 +52,7 @@ async def create_trip(
     what_to_bring: Optional[List[str]] = Form(None, description="List of items to bring (or comma-separated string e.g. 'Rods, Sunblock, Tackle')"),
     date: str = Form(..., description="Trip date (e.g. 2026-08-20)"),
     time: str = Form(..., description="Start time (e.g. 06:30 AM)"),
-    rsvp_deadline: Optional[str] = Form(None, description="Optional RSVP deadline to join request. Provide in local time (e.g. '2026-09-21 14:45:59') or with offset ('2026-09-21T14:45:59+06:00'). Note: appending 'Z' designates UTC time."),
+    rsvp_deadline: Optional[str] = Form(None, description="Optional RSVP deadline to join request. Must be at least 1 hour before trip start date and time. Provide in local time (e.g. '2026-09-21 14:45:59') or with offset ('2026-09-21T14:45:59+06:00'). Note: appending 'Z' designates UTC time."),
     open_spots: int = Form(..., ge=1, description="Number of available participant spots"),
     city: str = Form(..., description="City where the trip/meeting is located"),
     state: str = Form(..., description="State where the trip/meeting is located"),
@@ -220,7 +220,7 @@ async def update_trip(
     what_to_bring: Optional[List[str]] = Form(None, description="Optional updated list of items to bring"),
     date: Optional[str] = Form(None, description="Optional updated date"),
     time: Optional[str] = Form(None, description="Optional updated time"),
-    rsvp_deadline: Optional[str] = Form(None, description="Optional updated RSVP deadline. Note: appending 'Z' designates UTC time."),
+    rsvp_deadline: Optional[str] = Form(None, description="Optional updated RSVP deadline. Must be at least 1 hour before trip start date and time. Note: appending 'Z' designates UTC time."),
     open_spots: Optional[int] = Form(None, ge=1, description="Optional updated open spots count"),
     city: Optional[str] = Form(None, description="Optional updated city"),
     state: Optional[str] = Form(None, description="Optional updated state"),
@@ -362,7 +362,7 @@ async def get_trip_join_requests(
     page: int = Query(1, ge=1, description="Page number"),
     size: int = Query(10, ge=1, le=100, description="Page size"),
     offset: Optional[int] = Query(None, ge=0, description="Pagination offset (alternative to page)"),
-    status_filter: Optional[JoinRequestStatus] = Query(None, alias="status", description="Optional filter by request status: pending, accepted, rejected"),
+    status_filter: Optional[JoinRequestStatus] = Query(None, alias="status", description="Optional filter by request status: pending, accepted, declined"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -408,9 +408,9 @@ async def get_trip_confirmed_members(
 @router.patch(
     "/{trip_id}/join-requests/{request_id}",
     response_model=TripResponse,
-    summary="Accept or Reject Join Request (Owner Only)",
+    summary="Accept or Decline Join Request (Owner Only)",
     description=(
-        "Trip owner accepts or rejects a join request. "
+        "Trip owner accepts or declines a join request. "
         "If accepted, open_spots is reduced by 1 and user becomes an accepted joined member. Sends notification to user."
     ),
 )

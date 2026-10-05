@@ -25,15 +25,22 @@ class SkillLevel(str, enum.Enum):
 class JoinRequestStatus(str, enum.Enum):
     PENDING = "pending"
     ACCEPTED = "accepted"
-    REJECTED = "rejected"
+    DECLINED = "declined"
+    REJECTED = "declined"  # Backward-compatible alias
+
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str) and value.lower() in ("rejected", "reject"):
+            return cls.DECLINED
+        return super()._missing_(value)
 
 
 class TripJoinRequestModel(BaseModel):
     request_id: str = Field(..., description="Unique join request ID")
     user_id: str = Field(..., description="User ID requesting to join")
-    status: JoinRequestStatus = Field(default=JoinRequestStatus.PENDING, description="Join request status (pending, accepted, rejected)")
+    status: JoinRequestStatus = Field(default=JoinRequestStatus.PENDING, description="Join request status (pending, accepted, declined)")
     requested_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    responded_at: Optional[datetime] = Field(default=None, description="Timestamp when owner accepted/rejected")
+    responded_at: Optional[datetime] = Field(default=None, description="Timestamp when owner accepted/declined")
 
 
 class TripReviewModel(BaseModel):

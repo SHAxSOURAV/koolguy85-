@@ -218,7 +218,7 @@ def get_effective_rsvp_deadline_dt(trip: dict) -> Optional[datetime]:
     """
     Determines effective deadline to join a trip in UTC.
     - If 'rsvp_deadline' is specified, parses it with trip's timezone context.
-    - Otherwise falls back to trip's start_datetime or date + time.
+    - Otherwise falls back to 1 hour before trip's start_datetime or date + time.
     """
     trip_tz = trip.get("timezone") or "UTC"
     rsvp_str = trip.get("rsvp_deadline")
@@ -232,7 +232,7 @@ def get_effective_rsvp_deadline_dt(trip: dict) -> Optional[datetime]:
     if start_iso:
         dt = parse_rsvp_deadline_with_tz(start_iso, fallback_tz_input="UTC")
         if dt:
-            return dt
+            return dt - timedelta(hours=1)
 
     # Derive from date + time
     dt, _ = compute_trip_start_datetime(
@@ -240,7 +240,9 @@ def get_effective_rsvp_deadline_dt(trip: dict) -> Optional[datetime]:
         time_str=trip.get("time") or "",
         tz_input=trip_tz,
     )
-    return dt
+    if dt:
+        return dt - timedelta(hours=1)
+    return None
 
 
 def evaluate_trip_rsvp_status(trip: dict, now: Optional[datetime] = None) -> bool:
