@@ -27,6 +27,7 @@ class ReviewService:
     async def _format_user_summary(self, db: AsyncIOMotorDatabase, user_id: str) -> dict:
         user_details_col = db["user_details"]
         users_col = db["users"]
+        reviews_col = db["trip_reviews"]
 
         details = await user_details_col.find_one({"user_id": user_id})
         is_verified = False
@@ -37,11 +38,27 @@ class ReviewService:
 
         username = details.get("username") if details and details.get("username") else f"angler_{user_id[:6]}"
 
+        host_pipeline = [
+            {"$match": {"reviewee_user_id": user_id, "review_type": "host"}},
+            {"$group": {"_id": None, "avg_rating": {"$avg": "$rating"}}},
+        ]
+        host_res = await reviews_col.aggregate(host_pipeline).to_list(length=1)
+        host_rating = round(host_res[0]["avg_rating"], 1) if host_res else 0.0
+
+        buddy_pipeline = [
+            {"$match": {"reviewee_user_id": user_id, "review_type": "buddy"}},
+            {"$group": {"_id": None, "avg_rating": {"$avg": "$rating"}}},
+        ]
+        buddy_res = await reviews_col.aggregate(buddy_pipeline).to_list(length=1)
+        buddy_rating = round(buddy_res[0]["avg_rating"], 1) if buddy_res else 0.0
+
         return {
             "user_id": user_id,
             "full_name": details.get("full_name") if details else None,
             "username": username,
             "profile_picture": details.get("profile_picture") if details else None,
+            "host_rating": host_rating,
+            "buddy_rating": buddy_rating,
             "is_verified": is_verified,
         }
 
