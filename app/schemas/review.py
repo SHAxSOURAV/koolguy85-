@@ -18,10 +18,9 @@ class TripReviewRequest(BaseModel):
         description="Star rating from 1.0 to 5.0",
         examples=[5.0],
     )
-    review_text: str = Field(
-        ...,
-        min_length=2,
-        description="Detailed review feedback comment",
+    review_text: Optional[str] = Field(
+        default=None,
+        description="Detailed review feedback comment (optional)",
         examples=["Awesome host! Organized the boat spot perfectly and gave great tips."],
     )
 
@@ -43,7 +42,7 @@ class TripReviewResponse(BaseModel):
     reviewer: TripMemberSummary = Field(..., description="Angler who wrote the review")
     reviewee: TripMemberSummary = Field(..., description="Angler who received the review")
     rating: float = Field(..., description="Star rating (1 to 5)")
-    review_text: str = Field(..., description="Review comment text")
+    review_text: Optional[str] = Field(default=None, description="Review comment text")
     created_at: Optional[datetime] = None
 
     model_config = ConfigDict(

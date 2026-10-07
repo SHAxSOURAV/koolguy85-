@@ -836,10 +836,43 @@ class TestTripPushNotifications:
         }
         resp = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/reviews", json=review_payload, headers=user_auth_header)
         assert resp.status_code == 201
+        assert resp.json()["review_text"] == "Great trip with great company!"
         assert mock_db_with_user["user_notifications"].insert_one.called
         notif_doc = mock_db_with_user["user_notifications"].insert_one.call_args[0][0]
         assert notif_doc["user_id"] == other_owner
         assert notif_doc["type"] in ("SYSTEM", "TRIP_REVIEW")
+
+    async def test_create_trip_review_optional_review_text(self, client, mock_db_with_user, user_auth_header):
+        other_owner = str(ObjectId())
+        trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=other_owner)
+        trip_doc["status"] = "completed"
+        trip_doc["join_requests"] = [{"user_id": FAKE_USER_ID, "status": "accepted"}]
+        trip_doc["reviews"] = []
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trips"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        mock_db_with_user["user_notifications"].insert_one = AsyncMock(
+            return_value=MagicMock(inserted_id=ObjectId())
+        )
+
+        # 1. review_text omitted
+        payload_omitted = {"rating": 5.0}
+        resp = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/reviews", json=payload_omitted, headers=user_auth_header)
+        assert resp.status_code == 201
+        data = resp.json()
+        assert data["rating"] == 5.0
+        assert data["review_text"] is None
+
+        # 2. review_text is None / null
+        payload_null = {"rating": 4.5, "review_text": None}
+        resp2 = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/reviews", json=payload_null, headers=user_auth_header)
+        assert resp2.status_code == 201
+        assert resp2.json()["review_text"] is None
+
+        # 3. review_text is empty string
+        payload_empty = {"rating": 4.0, "review_text": ""}
+        resp3 = await client.post(f"/api/v1/trips/{FAKE_TRIP_ID}/reviews", json=payload_empty, headers=user_auth_header)
+        assert resp3.status_code == 201
+        assert resp3.json()["review_text"] is None
 
 
 class TestTripRSVP1HourRule:

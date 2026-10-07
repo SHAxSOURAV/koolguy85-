@@ -47,7 +47,7 @@ class TripReviewModel(BaseModel):
     review_id: str = Field(..., description="Unique review ID")
     user_id: str = Field(..., description="User ID of the reviewer")
     rating: float = Field(..., ge=1, le=5, description="Star rating (1 to 5)")
-    review_text: str = Field(..., description="Review comment text")
+    review_text: Optional[str] = Field(default=None, description="Review comment text")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 

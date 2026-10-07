@@ -2047,7 +2047,7 @@ class TripService:
         user: dict,
         trip_id: str,
         rating: float,
-        review_text: str,
+        review_text: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Confirmed trip members or owner submit a 1-5 star review for a completed trip.
@@ -2103,6 +2103,8 @@ class TripService:
         now = datetime.now(dt_timezone.utc)
         review_id = uuid.uuid4().hex
 
+        clean_review_text = review_text.strip() if review_text and review_text.strip() else None
+
         # Replace existing review by same user if present, else append
         reviews_raw: List[dict] = trip.get("reviews", [])
         updated_reviews = [r for r in reviews_raw if str(r.get("user_id")) != user_id_str]
@@ -2111,7 +2113,7 @@ class TripService:
             review_id=review_id,
             user_id=user_id_str,
             rating=rating,
-            review_text=review_text.strip(),
+            review_text=clean_review_text,
             created_at=now,
         )
 
@@ -2155,7 +2157,7 @@ class TripService:
                 "profile_picture": m_details.get("profile_picture") if m_details else None,
             },
             "rating": rating,
-            "review_text": review_text.strip(),
+            "review_text": clean_review_text,
             "created_at": now,
         }
 

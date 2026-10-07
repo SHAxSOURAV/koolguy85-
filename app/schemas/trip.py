@@ -169,7 +169,7 @@ class TripStatusDetailResponse(BaseModel):
 
 class TripReviewRequest(BaseModel):
     rating: float = Field(..., ge=1, le=5, description="Star rating from 1 to 5")
-    review_text: str = Field(..., min_length=2, description="Detailed review comment text")
+    review_text: Optional[str] = Field(default=None, description="Detailed review comment text (optional)")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -186,7 +186,7 @@ class TripReviewResponse(BaseModel):
     trip_id: str = Field(..., description="Trip ID")
     user: TripMemberSummary = Field(..., description="Reviewer profile summary")
     rating: float = Field(..., description="Star rating (1 to 5)")
-    review_text: str = Field(..., description="Review text comment")
+    review_text: Optional[str] = Field(default=None, description="Review text comment")
     created_at: Optional[datetime] = None
 
     model_config = ConfigDict(

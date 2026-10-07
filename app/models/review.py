@@ -20,6 +20,6 @@ class ReviewModel(BaseModel):
     reviewee_user_id: str = Field(..., description="User ID of the angler being reviewed (Host or Buddy)")
     review_type: ReviewType = Field(..., description="'host' if reviewee was the trip host, 'buddy' if reviewee was a participant")
     rating: float = Field(..., ge=1, le=5, description="Star rating from 1.0 to 5.0")
-    review_text: str = Field(..., min_length=2, description="Detailed review comment")
+    review_text: Optional[str] = Field(default=None, description="Detailed review comment")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

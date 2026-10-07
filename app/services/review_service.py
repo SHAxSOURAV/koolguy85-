@@ -173,6 +173,8 @@ class ReviewService:
             "reviewee_user_id": reviewee_id,
         })
 
+        clean_review_text = payload.review_text.strip() if payload.review_text and payload.review_text.strip() else None
+
         if existing:
             review_id = existing["review_id"]
             await reviews_col.update_one(
@@ -180,7 +182,7 @@ class ReviewService:
                 {
                     "$set": {
                         "rating": rating_val,
-                        "review_text": payload.review_text.strip(),
+                        "review_text": clean_review_text,
                         "review_type": review_type.value,
                         "updated_at": now,
                     }
@@ -195,7 +197,7 @@ class ReviewService:
                 reviewee_user_id=reviewee_id,
                 review_type=review_type,
                 rating=rating_val,
-                review_text=payload.review_text.strip(),
+                review_text=clean_review_text,
                 created_at=now,
                 updated_at=now,
             )
@@ -230,7 +232,7 @@ class ReviewService:
             "reviewer": reviewer_summary,
             "reviewee": reviewee_summary,
             "rating": rating_val,
-            "review_text": payload.review_text.strip(),
+            "review_text": clean_review_text,
             "created_at": now,
         }
 
@@ -297,7 +299,7 @@ class ReviewService:
                 "reviewer": rev_summary,
                 "reviewee": ree_summary,
                 "rating": float(r.get("rating", 5.0)),
-                "review_text": r.get("review_text", ""),
+                "review_text": r.get("review_text"),
                 "created_at": r.get("created_at"),
             })
 
@@ -380,7 +382,7 @@ class ReviewService:
                 "reviewer": rev_summary,
                 "reviewee": ree_summary,
                 "rating": float(r.get("rating", 5.0)),
-                "review_text": r.get("review_text", ""),
+                "review_text": r.get("review_text"),
                 "created_at": r.get("created_at"),
             })
 
