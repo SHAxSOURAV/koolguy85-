@@ -1026,5 +1026,30 @@ class TestTripMaxOpenSlots:
         assert resp.status_code == 422
 
 
+class TestTripRating:
+    async def test_get_trips_feed_includes_trip_rating(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc()
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=1)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([trip_doc]))
+        mock_db_with_user["trip_reviews"].find = MagicMock(return_value=make_mock_cursor([
+            {"trip_id": str(trip_doc["_id"]), "rating": 5.0, "review_type": "host"},
+            {"trip_id": str(trip_doc["_id"]), "rating": 4.0, "review_type": "buddy"},
+        ]))
 
+        resp = await client.get("/api/v1/trips?filter_type=browse", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["items"]) == 1
+        assert "trip_rating" in data["items"][0]
+        assert data["items"][0]["trip_rating"] == 4.5
 
+    async def test_get_trip_by_id_includes_trip_rating_zero_when_no_reviews(self, client, mock_db_with_user, user_auth_header):
+        trip_doc = make_trip_doc()
+        mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
+        mock_db_with_user["trip_reviews"].find = MagicMock(return_value=make_mock_cursor([]))
+
+        resp = await client.get(f"/api/v1/trips/{str(trip_doc['_id'])}", headers=user_auth_header)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "trip_rating" in data
+        assert data["trip_rating"] == 0.0

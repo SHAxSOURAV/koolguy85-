@@ -159,9 +159,27 @@ class TripService:
         details_task = user_details_col.find({"user_id": {"$in": list(needed_uids)}}).to_list(length=len(needed_uids)) if needed_uids else asyncio.sleep(0, result=[])
         unread_task = trip_unread_service.get_user_unread_counts_map(db, needed_uids, current_user_id=current_user_id)
 
-        users_docs, details_docs, unread_map = await asyncio.gather(
-            users_task, details_task, unread_task
+        reviews_col = db["trip_reviews"]
+        reviews_task = reviews_col.find({"trip_id": trip_id}, {"trip_id": 1, "rating": 1}).to_list(length=500)
+        users_docs, details_docs, unread_map, review_docs = await asyncio.gather(
+            users_task, details_task, unread_task, reviews_task
         )
+        ratings = []
+        for r in review_docs or []:
+            r_val = r.get("rating")
+            if r_val is not None:
+                try:
+                    ratings.append(float(r_val))
+                except (ValueError, TypeError):
+                    pass
+        if not ratings and trip_doc.get("reviews"):
+            for r in trip_doc["reviews"]:
+                if isinstance(r, dict) and r.get("rating") is not None:
+                    try:
+                        ratings.append(float(r["rating"]))
+                    except (ValueError, TypeError):
+                        pass
+        trip_rating = round(sum(ratings) / len(ratings), 1) if ratings else 0.0
 
         users_map = {str(u["_id"]): u for u in users_docs}
         details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
@@ -263,6 +281,7 @@ class TripService:
             "meeting_address": trip_doc.get("meeting_address") if can_view_address else None,
             "status": trip_status,
             "completed_at": completed_at,
+            "trip_rating": trip_rating,
             "owner": owner_summary,
             "joined_members": joined_members,
             "total_member_already_join": len(joined_members),
@@ -693,15 +712,36 @@ class TripService:
             unread_task = trip_unread_service.get_user_unread_counts_map(
                 db, set(all_uids), current_user_id=user_id_str
             )
-            users_docs, details_docs, unread_map = await asyncio.gather(
-                users_task, details_task, unread_task
+            reviews_col = db["trip_reviews"]
+            feed_trip_ids = [str(d["_id"]) for d in raw_docs if d.get("_id")]
+            reviews_task = reviews_col.find({"trip_id": {"$in": feed_trip_ids}}, {"trip_id": 1, "rating": 1}).to_list(length=max(100, len(feed_trip_ids) * 50))
+            users_docs, details_docs, unread_map, feed_reviews = await asyncio.gather(
+                users_task, details_task, unread_task, reviews_task
             )
+            feed_ratings_map: Dict[str, List[float]] = {}
+            for r in feed_reviews or []:
+                tid = str(r.get("trip_id", ""))
+                r_val = r.get("rating")
+                if tid and r_val is not None:
+                    try:
+                        feed_ratings_map.setdefault(tid, []).append(float(r_val))
+                    except (ValueError, TypeError):
+                        pass
 
             users_map = {str(u["_id"]): u for u in users_docs}
             details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
 
             for trip_doc in raw_docs:
                 trip_id = str(trip_doc["_id"])
+                t_ratings = list(feed_ratings_map.get(trip_id, []))
+                if not t_ratings and trip_doc.get("reviews"):
+                    for r in trip_doc["reviews"]:
+                        if isinstance(r, dict) and r.get("rating") is not None:
+                            try:
+                                t_ratings.append(float(r["rating"]))
+                            except (ValueError, TypeError):
+                                pass
+                trip_rating_val = round(sum(t_ratings) / len(t_ratings), 1) if t_ratings else 0.0
                 owner_id = str(trip_doc.get("owner_id", ""))
                 owner_user = users_map.get(owner_id, {})
                 owner_details = details_map.get(owner_id, {})
@@ -814,6 +854,7 @@ class TripService:
                         "meeting_address": trip_doc.get("meeting_address") if can_view_address else None,
                         "status": trip_status_val,
                         "completed_at": completed_at_val,
+                        "trip_rating": trip_rating_val,
                         "owner": owner_summary,
                         "joined_members": joined_members,
                         "total_member_already_join": len(joined_members),

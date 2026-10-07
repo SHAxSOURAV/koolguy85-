@@ -84,6 +84,7 @@ class TripResponse(BaseModel):
     meeting_address: Optional[str] = Field(None, description="Meeting location address (only visible to owner and approved/joined members)")
     status: str = Field("upcoming", description="Trip status: upcoming, completed, cancelled")
     completed_at: Optional[datetime] = Field(None, description="Timestamp when trip was marked completed")
+    trip_rating: float = Field(default=0.0, description="Average rating of all host and buddy reviews for this trip")
     owner: TripOwnerSummary = Field(..., description="Trip creator details")
     joined_members: List[TripMemberSummary] = Field(default_factory=list, description="List of accepted participants")
     total_member_already_join: int = Field(0, description="Count of accepted participants already joined")
@@ -117,6 +118,7 @@ class TripResponse(BaseModel):
                 "meeting_address": "123 Marina Bay Way, Key Largo, FL",
                 "status": "upcoming",
                 "completed_at": None,
+                "trip_rating": 4.8,
                 "owner": {
                     "owner_id": "64f8a9e102f4a56c7d8e9f01",
                     "owner_name": "John Angler",
