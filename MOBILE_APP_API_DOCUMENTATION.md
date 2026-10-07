@@ -112,7 +112,7 @@ To avoid confusion in mobile UI badges:
 
 | `filter_type` Value | What it Displays | Exclusion Rules |
 | :--- | :--- | :--- |
-| **`browse`** *(Default)* | Discover open community fishing trips to join. | Excludes trips where user is host, already requested, already accepted, and past/completed trips. |
+| **`browse`** *(Default)* | Discover open community fishing trips to join. | Excludes trips where user is host, already requested, already accepted, past/completed trips, and full trips (`open_spots <= 0`). |
 | **`buddies`** *(or `my_buddies`)* | Upcoming trips hosted by or joined by user's buddies. | Excludes past, completed, and cancelled trips. |
 | **`my_trips`** | User's **active upcoming trips** (where user is host OR requested/joined participant). | **STRICTLY EXCLUDES past, completed, and cancelled trips.** |
 | **`completed`** *(NEW)* | All trips successfully completed in the past where the user was the **host** or an **accepted participant**. | Excludes pending/declined requests. |

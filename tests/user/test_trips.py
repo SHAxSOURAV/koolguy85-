@@ -108,6 +108,16 @@ class TestTripsFeed:
                     break
         assert has_join_exclusion
 
+    async def test_browse_feed_excludes_zero_open_spots(self, client, mock_db_with_user, user_auth_header):
+        mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)
+        mock_db_with_user["trips"].find = MagicMock(return_value=make_mock_cursor([]))
+        resp = await client.get("/api/v1/trips", params={"filter_type": "browse"}, headers=user_auth_header)
+        assert resp.status_code == 200
+        called_query = mock_db_with_user["trips"].find.call_args[0][0]
+        assert "$and" in called_query
+        and_conditions = called_query["$and"]
+        assert any(cond.get("open_spots") == {"$gt": 0} for cond in and_conditions)
+
     async def test_buddies_feed_excludes_hosted_and_joined_trips(self, client, mock_db_with_user, user_auth_header):
         mock_db_with_user["user_buddies"].find_one = AsyncMock(return_value={"user_id": FAKE_USER_ID, "buddies": [{"buddy_user_id": "buddy_123"}]})
         mock_db_with_user["trips"].count_documents = AsyncMock(return_value=0)

@@ -79,6 +79,22 @@ def parse_what_to_bring(what_to_bring_input: Optional[Any]) -> List[str]:
 
 
 class TripService:
+    _indexes_ensured: bool = False
+
+    async def ensure_indexes(self, db: AsyncIOMotorDatabase) -> None:
+        """Ensures compound indexes exist on trips for super fast feed filtering."""
+        if self._indexes_ensured:
+            return
+        try:
+            trips_col = db["trips"]
+            await asyncio.gather(
+                trips_col.create_index([("status", 1), ("open_spots", 1), ("created_at", -1)], background=True),
+                trips_col.create_index([("is_deleted", 1), ("status", 1), ("open_spots", 1), ("created_at", -1)], background=True),
+            )
+            self._indexes_ensured = True
+        except Exception as e:
+            logger.debug(f"Trip index note: {e}")
+
     def verify_user_identity_check(self, user: dict) -> None:
         """
         Enforces identity verification gate check.
@@ -422,6 +438,8 @@ class TripService:
         user_buddies_col = db["user_buddies"]
         user_details_col = db["user_details"]
 
+        await self.ensure_indexes(db)
+
         now = datetime.now(dt_timezone.utc)
         now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         today_str = now.strftime("%Y-%m-%d")
@@ -594,9 +612,10 @@ class TripService:
                 },
             ]
         else:
-            # "browse" feed: only active upcoming trips with future RSVP deadline
-            # Excludes trips where current user is host or has already joined/requested
+            # "browse" feed: only active upcoming trips with future RSVP deadline and open spots
+            # Excludes trips where current user is host, has already joined/requested, or trip has no open spots
             query["$and"] = [
+                {"open_spots": {"$gt": 0}},
                 upcoming_not_past_condition,
                 active_rsvp_condition,
                 *exclude_my_participation,
@@ -657,8 +676,14 @@ class TripService:
                 except Exception:
                     pass
 
-            users_task = users_col.find({"_id": {"$in": all_obj_ids}}).to_list(length=len(all_obj_ids))
-            details_task = user_details_col.find({"user_id": {"$in": all_uids}}).to_list(length=len(all_uids))
+            users_task = users_col.find(
+                {"_id": {"$in": all_obj_ids}},
+                {"_id": 1, "email": 1, "is_identity_verified": 1},
+            ).to_list(length=len(all_obj_ids))
+            details_task = user_details_col.find(
+                {"user_id": {"$in": all_uids}},
+                {"user_id": 1, "full_name": 1, "username": 1, "profile_picture": 1, "city": 1, "state": 1},
+            ).to_list(length=len(all_uids))
             unread_task = trip_unread_service.get_user_unread_counts_map(
                 db, set(all_uids), current_user_id=user_id_str
             )

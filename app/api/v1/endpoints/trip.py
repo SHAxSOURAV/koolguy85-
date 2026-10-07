@@ -99,7 +99,7 @@ async def create_trip(
     description=(
         "Retrieve paginated list of fishing trips for mobile screens (Buddy Up). "
         "Supports filter_type parameter:\n"
-        "- 'browse': Discover upcoming community trips available to join (excludes trips hosted by current user, past trips, or trips where current user is already an accepted/pending participant).\n"
+        "- 'browse': Discover upcoming community trips available to join (excludes trips hosted by current user, past trips, trips where current user is already an accepted/pending participant, or trips with no open spots remaining).\n"
         "- 'buddies' / 'my_buddies': Upcoming trips hosted or joined by user's buddies that current user has not joined yet (strictly upcoming/active).\n"
         "- 'my_trips': Personal upcoming trip dashboard showing upcoming active trips hosted by current user or trips where current user has requested/joined (excludes past/completed/cancelled trips).\n"
         "- 'completed': User's completed trips where current user was host or an accepted participant.\n"
