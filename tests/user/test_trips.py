@@ -884,4 +884,114 @@ class TestTripRSVP1HourRule:
         assert effective_deadline.strftime("%Y-%m-%dT%H:%M:%SZ") == "2027-08-20T09:00:00Z"
 
 
+class TestTripMaxOpenSlots:
+    async def test_create_trip_with_more_than_6_spots_rejected(self, client, mock_db_with_user, user_auth_header):
+        form_data = {
+            "trip_name": "Overbooked Trip",
+            "water_type": "fresh",
+            "fishing_from": "land",
+            "required_skill_level": "beginner",
+            "description": "Trip with too many spots",
+            "date": "2027-08-20",
+            "time": "10:00 AM",
+            "open_spots": 7,
+            "city": "Miami",
+            "state": "Florida",
+            "meeting_address": "Dock 4",
+        }
+        files = {"file": ("cover.jpg", b"fake image bytes", "image/jpeg")}
+
+        resp = await client.post(
+            "/api/v1/trips",
+            data=form_data,
+            files=files,
+            params={"timezone": "UTC"},
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 422
+
+    async def test_create_trip_with_0_spots_rejected(self, client, mock_db_with_user, user_auth_header):
+        form_data = {
+            "trip_name": "Zero Spots Trip",
+            "water_type": "fresh",
+            "fishing_from": "land",
+            "required_skill_level": "beginner",
+            "description": "Trip with 0 spots",
+            "date": "2027-08-20",
+            "time": "10:00 AM",
+            "open_spots": 0,
+            "city": "Miami",
+            "state": "Florida",
+            "meeting_address": "Dock 4",
+        }
+        files = {"file": ("cover.jpg", b"fake image bytes", "image/jpeg")}
+
+        resp = await client.post(
+            "/api/v1/trips",
+            data=form_data,
+            files=files,
+            params={"timezone": "UTC"},
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 422
+
+    async def test_create_trip_with_max_6_spots_success(self, client, mock_db_with_user, user_auth_header):
+        form_data = {
+            "trip_name": "Max Slots Trip",
+            "water_type": "fresh",
+            "fishing_from": "land",
+            "required_skill_level": "beginner",
+            "description": "Trip with exactly 6 spots",
+            "date": "2027-08-20",
+            "time": "10:00 AM",
+            "open_spots": 6,
+            "city": "Miami",
+            "state": "Florida",
+            "meeting_address": "Dock 4",
+        }
+        files = {"file": ("cover.jpg", b"fake image bytes", "image/jpeg")}
+
+        resp = await client.post(
+            "/api/v1/trips",
+            data=form_data,
+            files=files,
+            params={"timezone": "UTC"},
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 201
+        assert resp.json()["open_spots"] == 6
+
+    async def test_update_trip_with_more_than_6_spots_rejected(self, client, mock_db_with_user, user_auth_header):
+        trip_id = "64f8a9e102f4a56c7d8e9f55"
+        mock_trip = {
+            "_id": ObjectId(trip_id),
+            "owner_id": "64f8a9e102f4a56c7d8e9f01",
+            "trip_name": "Test Trip",
+            "water_type": "fresh",
+            "fishing_from": "land",
+            "required_skill_level": "beginner",
+            "description": "Description",
+            "date": "2027-08-20",
+            "time": "10:00 AM",
+            "timezone": "UTC",
+            "open_spots": 4,
+            "city": "Miami",
+            "state": "FL",
+            "meeting_address": "Dock",
+            "status": "upcoming",
+            "join_requests": [],
+            "reviews": [],
+            "deleted_for": [],
+        }
+        mock_db_with_user["trips"].find_one.return_value = mock_trip
+
+        resp = await client.put(
+            f"/api/v1/trips/{trip_id}",
+            data={"open_spots": 8},
+            headers=user_auth_header,
+        )
+        assert resp.status_code == 422
+
+
+
 

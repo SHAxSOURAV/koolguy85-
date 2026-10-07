@@ -67,7 +67,7 @@ class TripModel(BaseModel):
     start_datetime: Optional[str] = Field(default=None, description="Exact UTC ISO-8601 start timestamp (e.g. 2026-09-21T16:00:00Z)")
     timezone: Optional[str] = Field(default="UTC", description="Trip timezone name or offset (e.g. Asia/Dhaka or +06:00)")
     rsvp_deadline: Optional[str] = Field(default=None, description="Deadline timestamp/date string to join request")
-    open_spots: int = Field(..., ge=1, description="Number of available participant spots")
+    open_spots: int = Field(..., ge=1, le=6, description="Number of available participant spots (1-6)")
     city: Optional[str] = Field(default=None, description="City where the trip/meeting is located")
     state: Optional[str] = Field(default=None, description="State where the trip/meeting is located")
     meeting_address: str = Field(..., description="Meeting point location address")

@@ -78,7 +78,7 @@ class TripResponse(BaseModel):
     venue_timezone: Optional[str] = Field(None, description="Original physical venue timezone (e.g. 'Asia/Dhaka')")
     rsvp_deadline: Optional[str] = Field(None, description="Deadline to join request")
     is_rsvp_closed: bool = Field(False, description="Whether the RSVP deadline to request to join has passed")
-    open_spots: int = Field(..., description="Available remaining spots count")
+    open_spots: int = Field(..., ge=0, le=6, description="Available remaining spots count (maximum 6)")
     city: Optional[str] = Field(None, description="City location of the trip")
     state: Optional[str] = Field(None, description="State location of the trip")
     meeting_address: Optional[str] = Field(None, description="Meeting location address (only visible to owner and approved/joined members)")

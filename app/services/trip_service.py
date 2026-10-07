@@ -303,6 +303,12 @@ class TripService:
         user_id_str = str(user["_id"])
         trips_col = db["trips"]
 
+        if open_spots < 1 or open_spots > 6:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A trip can have a maximum of 6 open spots (must be between 1 and 6).",
+            )
+
         if fishing_from == FishingFrom.BOAT and not (boat_type and boat_type.strip()):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -963,7 +969,12 @@ class TripService:
                     detail="The existing RSVP deadline is less than 1 hour before the new trip start date and time. Please update the RSVP deadline accordingly.",
                 )
         if open_spots is not None:
-            update_fields["open_spots"] = max(1, open_spots)
+            if open_spots < 1 or open_spots > 6:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="A trip can have a maximum of 6 open spots (must be between 1 and 6).",
+                )
+            update_fields["open_spots"] = open_spots
         if city is not None:
             update_fields["city"] = city.strip()
         if state is not None:
