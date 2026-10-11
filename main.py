@@ -28,27 +28,35 @@ async def lifespan(app: FastAPI):
     await connect_to_mongo()
     await init_db()
 
-    # Start automated background workers:
-    # 1) Trip lifecycle (1m auto-completion & review prompt)
-    # 2) Map pins expiry cleanup & WebSocket broadcast (every 10s)
-    # 3) Purge seen notifications older than 72 hours (hourly)
-    # 4) Purge rejected verification documents older than 3 days (hourly)
-    worker_task = asyncio.create_task(run_trip_lifecycle_worker(check_interval_seconds=10))
-    pin_worker_task = asyncio.create_task(run_map_pins_cleanup_worker(check_interval_seconds=10))
-    notif_worker_task = asyncio.create_task(run_seen_notifications_cleanup_worker(check_interval_seconds=3600))
-    verif_worker_task = asyncio.create_task(run_rejected_verifications_cleanup_worker(check_interval_seconds=3600))
+    server_mode = (os.getenv("SERVER_MODE") or settings.SERVER_MODE).strip().lower()
+    enable_workers = (
+        server_mode in ("all", "user")
+        and os.getenv("DISABLE_BACKGROUND_WORKERS", "false").strip().lower() != "true"
+    )
+
+    tasks_to_cancel = []
+    if enable_workers:
+        # Start automated background workers:
+        # 1) Trip lifecycle (auto-completion & review prompts)
+        # 2) Map pins expiry cleanup & WebSocket broadcast (every 10s)
+        # 3) Purge seen notifications older than 72 hours (hourly)
+        # 4) Purge rejected verification documents older than 3 days (hourly)
+        worker_task = asyncio.create_task(run_trip_lifecycle_worker(check_interval_seconds=10))
+        pin_worker_task = asyncio.create_task(run_map_pins_cleanup_worker(check_interval_seconds=10))
+        notif_worker_task = asyncio.create_task(run_seen_notifications_cleanup_worker(check_interval_seconds=3600))
+        verif_worker_task = asyncio.create_task(run_rejected_verifications_cleanup_worker(check_interval_seconds=3600))
+        tasks_to_cancel.extend([worker_task, pin_worker_task, notif_worker_task, verif_worker_task])
 
     yield
 
     # Clean shutdown of background workers
-    worker_task.cancel()
-    pin_worker_task.cancel()
-    notif_worker_task.cancel()
-    verif_worker_task.cancel()
-    try:
-        await asyncio.gather(worker_task, pin_worker_task, notif_worker_task, verif_worker_task, return_exceptions=True)
-    except Exception:
-        pass
+    for task in tasks_to_cancel:
+        task.cancel()
+    if tasks_to_cancel:
+        try:
+            await asyncio.gather(*tasks_to_cancel, return_exceptions=True)
+        except Exception:
+            pass
 
     await close_mongo_connection()
 

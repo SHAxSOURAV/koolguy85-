@@ -144,7 +144,13 @@ class TripLifecycleService:
                     "auto_completed": True,
                     "updated_at": now,
                 }
-                await trips_col.update_one({"_id": trip["_id"]}, {"$set": update_fields})
+                # ATOMIC CLAIM: Only update if status is still 'upcoming'
+                claim_res = await trips_col.update_one(
+                    {"_id": trip["_id"], "status": "upcoming"},
+                    {"$set": update_fields}
+                )
+                if claim_res and getattr(claim_res, "modified_count", 1) == 0:
+                    continue
                 completed_count += 1
                 logger.info(f"Auto-completed trip {trip_id} ('{trip.get('trip_name')}') 1m after start.")
 
@@ -206,19 +212,37 @@ class TripLifecycleService:
             owner_id = str(trip.get("owner_id"))
 
             # Build member profile summaries for host and accepted buddies
-            join_requests = trip.get("join_requests", [])
-            accepted_buddy_ids = [
+            join_requests = trip.get("join_requests", []) or []
+            # Deduplicate buddy IDs and exclude trip owner
+            accepted_buddy_ids = list(dict.fromkeys([
                 str(r.get("user_id"))
                 for r in join_requests
                 if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted")
-            ]
+                and str(r.get("user_id")) != owner_id
+            ]))
 
-            # If no buddies joined, skip review prompts (no one to review)
+            # ATOMIC CLAIM: Mark review_prompt_sent = True immediately so no concurrent worker can pick this trip up
+            claim_res = await trips_col.update_one(
+                {
+                    "_id": trip["_id"],
+                    "review_prompt_sent": {"$ne": True},
+                },
+                {
+                    "$set": {
+                        "review_prompt_sent": True,
+                        "review_prompt_sent_at": now,
+                        "status": "completed" if trip.get("status") == "upcoming" else trip.get("status"),
+                        "updated_at": now,
+                    }
+                },
+            )
+            if claim_res and getattr(claim_res, "modified_count", 1) == 0:
+                # Already claimed by another concurrent worker/process
+                continue
+
+            # If no buddies joined, review prompt is resolved (already marked review_prompt_sent=True above)
             if not accepted_buddy_ids:
-                await trips_col.update_one(
-                    {"_id": trip["_id"]},
-                    {"$set": {"review_prompt_sent": True, "review_prompt_sent_at": now, "updated_at": now}},
-                )
+                prompts_sent_trips += 1
                 continue
 
             # Fetch host profile
@@ -327,18 +351,6 @@ class TripLifecycleService:
             except Exception as e:
                 logger.warning(f"Failed to send review prompt to host {owner_id}: {e}")
 
-            # Mark trip as having sent the review prompt
-            await trips_col.update_one(
-                {"_id": trip["_id"]},
-                {
-                    "$set": {
-                        "review_prompt_sent": True,
-                        "review_prompt_sent_at": now,
-                        "status": "completed" if trip.get("status") == "upcoming" else trip.get("status"),
-                        "updated_at": now,
-                    }
-                },
-            )
             prompts_sent_trips += 1
             logger.info(f"Dispatched review prompts for trip {trip_id} ('{trip_name}').")
 
@@ -392,6 +404,10 @@ class TripLifecycleService:
                     "reminder_24h_sent_at": now,
                     "updated_at": now,
                 }
+                claim_filter = {
+                    "_id": trip["_id"],
+                    "reminder_24h_sent": {"$ne": True},
+                }
             elif lead_time >= timedelta(hours=2):
                 # Short-notice trip (<24h lead time): 2h reminder
                 if now < (start_dt - timedelta(hours=2)):
@@ -405,6 +421,10 @@ class TripLifecycleService:
                     "reminder_24h_sent": True,
                     "updated_at": now,
                 }
+                claim_filter = {
+                    "_id": trip["_id"],
+                    "reminder_2h_sent": {"$ne": True},
+                }
             else:
                 # Immediate trip (<2h lead time): Skip reminder as just created
                 await trips_col.update_one(
@@ -417,6 +437,12 @@ class TripLifecycleService:
                         }
                     },
                 )
+                continue
+
+            # ATOMIC CLAIM: Mark reminder as sent immediately before dispatching notifications
+            claim_res = await trips_col.update_one(claim_filter, {"$set": update_fields})
+            if claim_res and getattr(claim_res, "modified_count", 1) == 0:
+                # Already claimed by another concurrent worker/process
                 continue
 
             trip_id = str(trip["_id"])
@@ -460,16 +486,15 @@ class TripLifecycleService:
                 logger.warning(f"Failed to send {hours_label} reminder to host {owner_id} for trip {trip_id}: {e}")
 
             # 2. Dispatch reminder notification to Confirmed Buddies
-            join_requests = trip.get("join_requests", [])
-            accepted_buddy_ids = [
+            join_requests = trip.get("join_requests", []) or []
+            accepted_buddy_ids = list(dict.fromkeys([
                 str(r.get("user_id"))
                 for r in join_requests
                 if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted")
-            ]
+                and str(r.get("user_id")) != owner_id
+            ]))
 
             for b_id in accepted_buddy_ids:
-                if b_id == owner_id:
-                    continue
                 try:
                     await notification_service.create_and_send_notification(
                         db=db,
@@ -497,8 +522,6 @@ class TripLifecycleService:
                 except Exception as e:
                     logger.warning(f"Failed to send {hours_label} reminder to buddy {b_id} for trip {trip_id}: {e}")
 
-            # Mark trip update fields
-            await trips_col.update_one({"_id": trip["_id"]}, {"$set": update_fields})
             reminders_sent_trips += 1
             logger.info(f"Dispatched {hours_label} advance reminders for trip {trip_id} ('{trip_name}').")
 

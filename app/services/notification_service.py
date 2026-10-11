@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
 from fastapi import HTTPException, status
@@ -33,6 +33,21 @@ class NotificationService:
 
         notifications_col = db["user_notifications"]
         users_col = db["users"]
+
+        # Deduplication guard for automated lifecycle notifications (avoid duplicate within 10 minutes)
+        if notification_type in ("TRIP_REVIEW_PROMPT", "TRIP_REMINDER_24H", "TRIP_REMINDER_2H"):
+            ten_mins_ago = datetime.now(timezone.utc) - timedelta(minutes=10)
+            existing_notif = await notifications_col.find_one({
+                "user_id": recipient_user_id,
+                "type": notification_type,
+                "target_id": target_id,
+                "created_at": {"$gte": ten_mins_ago},
+            })
+            if existing_notif:
+                logger.warning(
+                    f"Duplicate {notification_type} notification suppressed for user {recipient_user_id} and target {target_id}"
+                )
+                return None
 
         new_notif = UserNotificationModel(
             user_id=recipient_user_id,

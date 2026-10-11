@@ -70,7 +70,7 @@ class TestTripLifecycleWorker:
         assert count == 1
         db["trips"].update_one.assert_called_once()
         args, kwargs = db["trips"].update_one.call_args
-        assert args[0] == {"_id": expired_trip["_id"]}
+        assert args[0] == {"_id": expired_trip["_id"], "status": "upcoming"}
         assert args[1]["$set"]["status"] == "completed"
         assert args[1]["$set"]["auto_completed"] is True
 
@@ -95,7 +95,7 @@ class TestTripLifecycleWorker:
         assert count == 1
         db["trips"].update_one.assert_called_once()
         args, _ = db["trips"].update_one.call_args
-        assert args[0] == {"_id": ready_trip["_id"]}
+        assert args[0] == {"_id": ready_trip["_id"], "review_prompt_sent": {"$ne": True}}
         assert args[1]["$set"]["review_prompt_sent"] is True
         assert mock_notif.call_count == 2  # Host and buddy
 
@@ -118,7 +118,7 @@ class TestTripLifecycleWorker:
         assert count == 1
         db["trips"].update_one.assert_called_once()
         args, _ = db["trips"].update_one.call_args
-        assert args[0] == {"_id": trip_in_20h["_id"]}
+        assert args[0] == {"_id": trip_in_20h["_id"], "reminder_24h_sent": {"$ne": True}}
         assert args[1]["$set"]["reminder_24h_sent"] is True
         assert mock_notif.call_count == 2  # Host and buddy
         assert mock_ws.call_count == 2
@@ -159,7 +159,7 @@ class TestTripLifecycleWorker:
         assert count == 1
         db["trips"].update_one.assert_called_once()
         args, _ = db["trips"].update_one.call_args
-        assert args[0] == {"_id": short_notice_trip["_id"]}
+        assert args[0] == {"_id": short_notice_trip["_id"], "reminder_2h_sent": {"$ne": True}}
         assert args[1]["$set"]["reminder_2h_sent"] is True
         assert args[1]["$set"]["reminder_24h_sent"] is True
         assert mock_notif.call_count == 2
@@ -216,4 +216,51 @@ class TestTripLifecycleWorker:
         call_kwargs = mock_notif.call_args.kwargs
         assert call_kwargs["recipient_user_id"] == FAKE_USER_ID
         assert "hosting" in call_kwargs["message"].lower()
+
+    @pytest.mark.asyncio
+    async def test_concurrent_review_prompt_race_condition_prevented(self):
+        # When another worker has already claimed the trip (modified_count == 0)
+        ready_trip = make_lifecycle_trip(start_time_offset_mins=-700, completed_offset_mins=-420)
+
+        mock_update_res = MagicMock()
+        mock_update_res.modified_count = 0
+
+        db = MagicMock()
+        db["trips"].find = MagicMock(return_value=make_mock_cursor([ready_trip]))
+        db["trips"].update_one = AsyncMock(return_value=mock_update_res)
+        db["user_details"].find_one = AsyncMock(return_value={"full_name": "Test User", "username": "testuser"})
+
+        with patch("app.services.notification_service.notification_service.create_and_send_notification", new_callable=AsyncMock) as mock_notif, \
+             patch("app.core.websocket.ws_manager.send_personal_message", new_callable=AsyncMock):
+            count = await trip_lifecycle_service.send_trip_review_prompts(db)
+
+        # Since modified_count was 0, it was skipped and no notifications were sent!
+        assert count == 0
+        assert mock_notif.call_count == 0
+
+    @pytest.mark.asyncio
+    async def test_duplicate_buddy_in_join_requests_deduplicated(self):
+        # Trip has duplicate join_requests for the same buddy
+        ready_trip = make_lifecycle_trip(start_time_offset_mins=-700, completed_offset_mins=-420)
+        ready_trip["join_requests"] = [
+            {"user_id": FAKE_BUDDY_ID, "status": "accepted"},
+            {"user_id": FAKE_BUDDY_ID, "status": "accepted"},
+        ]
+
+        mock_update_res = MagicMock()
+        mock_update_res.modified_count = 1
+
+        db = MagicMock()
+        db["trips"].find = MagicMock(return_value=make_mock_cursor([ready_trip]))
+        db["trips"].update_one = AsyncMock(return_value=mock_update_res)
+        db["user_details"].find_one = AsyncMock(return_value={"full_name": "Test User", "username": "testuser"})
+
+        with patch("app.services.notification_service.notification_service.create_and_send_notification", new_callable=AsyncMock) as mock_notif, \
+             patch("app.core.websocket.ws_manager.send_personal_message", new_callable=AsyncMock):
+            count = await trip_lifecycle_service.send_trip_review_prompts(db)
+
+        assert count == 1
+        # Buddy only called once, host only called once -> total 2 calls, NOT 3
+        assert mock_notif.call_count == 2
+
 

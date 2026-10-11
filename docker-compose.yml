@@ -1,48 +1,4 @@
 services:
-  reelcircle-user:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: reelcircle_user
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      - SERVER_MODE=user
-      - PYTHONUNBUFFERED=1
-    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7777", "--workers", "1", "--proxy-headers"]
-    ports:
-      - "7777:7777"
-    volumes:
-      - ./app:/app/app:ro
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  reelcircle-admin:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: reelcircle_admin
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      - SERVER_MODE=admin
-      - PYTHONUNBUFFERED=1
-    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7778", "--workers", "1", "--proxy-headers"]
-    ports:
-      - "7778:7778"
-    volumes:
-      - ./app:/app/app:ro
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
   reelcircle-all:
     build:
       context: .
