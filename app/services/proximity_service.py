@@ -293,7 +293,7 @@ class ProximityService:
             "updated_at": {"$gte": active_cutoff},
         }
 
-        nearby_cursor = loc_col.find(query)
+        nearby_cursor = loc_col.find(query).limit(100)
         nearby_locations = [doc async for doc in nearby_cursor]
 
         if not nearby_locations:

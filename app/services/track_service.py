@@ -73,10 +73,13 @@ class TrackService:
         now = datetime.now(timezone.utc)
 
         # Check for active recording track
-        existing = await db[TRACK_COLLECTION].find_one({
-            "user_id": user_id,
-            "status": TrackStatus.RECORDING.value,
-        })
+        existing = await db[TRACK_COLLECTION].find_one(
+            {
+                "user_id": user_id,
+                "status": TrackStatus.RECORDING.value,
+            },
+            {"_id": 1, "title": 1, "started_at": 1},
+        )
         if existing:
             if not replace_active:
                 raise HTTPException(
@@ -227,8 +230,8 @@ class TrackService:
         if len(preview_poly) < MAX_PREVIEW_POINTS:
             preview_poly.append(coord_pair)
         else:
-            # Over capacity: replace last or sample every Nth
-            preview_poly[-1] = coord_pair
+            # Over capacity: decimate by taking every 2nd point to preserve full route span
+            preview_poly = preview_poly[::2] + [coord_pair]
 
         current_location_dict = {"latitude": round(latitude, 6), "longitude": round(longitude, 6)}
         update_fields: Dict[str, Any] = {
@@ -383,13 +386,49 @@ class TrackService:
 
         points: List[Dict[str, Any]] = []
         if include_points:
-            cursor = db[POINTS_COLLECTION].find({"track_id": str(track_id)}).sort("sequence", 1)
+            cursor = db[POINTS_COLLECTION].find({"track_id": str(track_id)}).sort("sequence", 1).limit(50000)
             async for pt in cursor:
                 points.append(self._format_point(pt))
 
         summary["points"] = points
         summary["websocket_url"] = f"/api/v1/ws/tracks/{track_id}"
         return summary
+
+    async def get_track_points_chunked(
+        self,
+        db: AsyncIOMotorDatabase,
+        user: dict,
+        track_id: str,
+        skip: int = 0,
+        limit: int = 500,
+    ) -> Dict[str, Any]:
+        """Retrieves a chunk of sequential GPS breadcrumb points for a track session."""
+        track = await self._get_user_track_or_404(db, user, track_id)
+        clamped_limit = min(1000, max(1, int(limit)))
+        clamped_skip = max(0, int(skip))
+
+        total_points = await db[POINTS_COLLECTION].count_documents({"track_id": str(track_id)})
+        cursor = (
+            db[POINTS_COLLECTION]
+            .find({"track_id": str(track_id)})
+            .sort("sequence", 1)
+            .skip(clamped_skip)
+            .limit(clamped_limit)
+        )
+
+        points: List[Dict[str, Any]] = []
+        async for pt in cursor:
+            points.append(self._format_point(pt))
+
+        has_more = (clamped_skip + len(points)) < total_points
+        return {
+            "track_id": str(track_id),
+            "points": points,
+            "total_points": total_points,
+            "skip": clamped_skip,
+            "limit": clamped_limit,
+            "has_more": has_more,
+        }
 
     async def list_tracks(
         self,

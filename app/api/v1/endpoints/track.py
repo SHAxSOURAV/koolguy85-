@@ -27,6 +27,7 @@ from app.schemas.track import (
     TrackListResponse,
     TrackPointCreateRequest,
     TrackPointResponse,
+    TrackPointsChunkResponse,
     TrackStartRequest,
     TrackStopRequest,
     TrackSummaryResponse,
@@ -243,6 +244,35 @@ async def get_track(
         include_points=include_points,
     )
     return TrackDetailResponse(**result)
+
+
+@router.get(
+    "/{track_id}/points",
+    response_model=TrackPointsChunkResponse,
+    summary="Get GPS Track Breadcrumb Points (Chunked / Paginated)",
+    description=(
+        "Retrieve sequential GPS breadcrumb points for a track session in safe chunks (up to 1,000 points per request).\n\n"
+        "Ideal for streaming track replay, lazy-loading map polylines, and avoiding heavy in-memory JSON payloads."
+    ),
+)
+@limiter.limit(settings.RATE_LIMIT_PER_SECOND)
+async def get_track_points(
+    request: Request,
+    track_id: str,
+    skip: int = Query(0, ge=0, description="Number of points to skip for pagination offset"),
+    limit: int = Query(500, ge=1, le=1000, description="Maximum number of points to retrieve per chunk"),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    result = await track_service.get_track_points_chunked(
+        db=db,
+        user=current_user,
+        track_id=track_id,
+        skip=skip,
+        limit=limit,
+    )
+    return TrackPointsChunkResponse(**result)
+
 
 
 @router.delete(

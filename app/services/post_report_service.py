@@ -121,16 +121,22 @@ class PostReportService:
         if search and search.strip():
             s = search.strip()
             # Find matching user IDs
-            matched_uds = user_details_col.find({
-                "$or": [
-                    {"full_name": {"$regex": s, "$options": "i"}},
-                    {"username": {"$regex": s, "$options": "i"}},
-                ]
-            })
+            matched_uds = user_details_col.find(
+                {
+                    "$or": [
+                        {"full_name": {"$regex": s, "$options": "i"}},
+                        {"username": {"$regex": s, "$options": "i"}},
+                    ]
+                },
+                {"user_id": 1},
+            ).limit(100)
             matched_uids = [ud.get("user_id") async for ud in matched_uds]
 
             # Find matching posts
-            matched_posts = posts_col.find({"title": {"$regex": s, "$options": "i"}})
+            matched_posts = posts_col.find(
+                {"title": {"$regex": s, "$options": "i"}},
+                {"_id": 1},
+            ).limit(100)
             matched_post_ids = [str(p["_id"]) async for p in matched_posts]
 
             or_clauses: List[Dict[str, Any]] = [

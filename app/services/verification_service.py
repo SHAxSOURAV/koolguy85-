@@ -745,8 +745,8 @@ class VerificationService:
             ],
         }
 
-        cursor = verifications_col.find(query)
-        purged_count = 0
+        cursor = verifications_col.find(query).limit(100)
+        purged_ids = []
         async for doc in cursor:
             urls_to_delete = [
                 doc.get("id_front_url"),
@@ -760,8 +760,11 @@ class VerificationService:
                     except Exception as e:
                         logger.warning(f"Failed to delete S3 file {url}: {e}")
 
-            await verifications_col.update_one(
-                {"_id": doc["_id"]},
+            purged_ids.append(doc["_id"])
+
+        if purged_ids:
+            await verifications_col.update_many(
+                {"_id": {"$in": purged_ids}},
                 {"$set": {
                     "id_front_url": None,
                     "id_back_url": None,
@@ -771,9 +774,8 @@ class VerificationService:
                     "updated_at": now,
                 }}
             )
-            purged_count += 1
 
-        return purged_count
+        return len(purged_ids)
 
 
 verification_service = VerificationService()

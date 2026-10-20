@@ -371,7 +371,7 @@ class AuthService:
             )
 
         # Check blacklist
-        blacklisted = await tokens_col.find_one({"token": request.refresh_token})
+        blacklisted = await tokens_col.find_one({"token": request.refresh_token}, {"_id": 1})
         if blacklisted:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -406,7 +406,7 @@ class AuthService:
 
     async def signout(self, db: AsyncIOMotorDatabase, token: str) -> Dict[str, str]:
         tokens_col = db["token_blacklist"]
-        blacklisted = await tokens_col.find_one({"token": token})
+        blacklisted = await tokens_col.find_one({"token": token}, {"_id": 1})
         if not blacklisted:
             await tokens_col.insert_one({"token": token, "blacklisted_at": datetime.now(timezone.utc)})
 

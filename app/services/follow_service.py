@@ -20,7 +20,7 @@ class FollowService:
                 {"blocker_id": user1_id, "blocked_id": user2_id},
                 {"blocker_id": user2_id, "blocked_id": user1_id},
             ]
-        })
+        }, {"_id": 1})
         return block_exists is not None
 
     async def get_blocked_user_ids(self, db: AsyncIOMotorDatabase, user_id: str) -> List[str]:
@@ -33,7 +33,7 @@ class FollowService:
                 {"blocker_id": user_id},
                 {"blocked_id": user_id},
             ]
-        })
+        }, {"blocker_id": 1, "blocked_id": 1}).limit(1000)
         blocked_ids = set()
         async for doc in cursor:
             if doc.get("blocker_id") == user_id:
@@ -106,11 +106,11 @@ class FollowService:
                     {"username": regex},
                     {"full_name": regex},
                 ]
-            })
+            }, {"user_id": 1}).limit(100)
             matched_uids = [doc["user_id"] async for doc in matched_details if "user_id" in doc]
 
             # Also check users email prefix fallback
-            matched_users = users_col.find({"email": regex})
+            matched_users = users_col.find({"email": regex}, {"_id": 1}).limit(100)
             async for u_doc in matched_users:
                 u_str = str(u_doc["_id"])
                 if u_str not in matched_uids:
@@ -147,10 +147,30 @@ class FollowService:
                 except Exception:
                     pass
 
-            users_task = users_col.find({"_id": {"$in": target_obj_ids}}).to_list(length=len(target_obj_ids))
-            details_task = user_details_col.find({"user_id": {"$in": target_uids}}).to_list(length=len(target_uids))
-            following_check_task = follows_col.find({"follower_id": current_user_id, "following_id": {"$in": target_uids}}).to_list(length=len(target_uids))
-            follower_check_task = follows_col.find({"follower_id": {"$in": target_uids}, "following_id": current_user_id}).to_list(length=len(target_uids))
+            users_task = users_col.find(
+                {"_id": {"$in": target_obj_ids}},
+                {"email": 1},
+            ).to_list(length=len(target_obj_ids))
+            details_task = user_details_col.find(
+                {"user_id": {"$in": target_uids}},
+                {
+                    "user_id": 1,
+                    "username": 1,
+                    "full_name": 1,
+                    "profile_picture": 1,
+                    "city": 1,
+                    "state": 1,
+                    "experience_label": 1,
+                },
+            ).to_list(length=len(target_uids))
+            following_check_task = follows_col.find(
+                {"follower_id": current_user_id, "following_id": {"$in": target_uids}},
+                {"following_id": 1},
+            ).to_list(length=len(target_uids))
+            follower_check_task = follows_col.find(
+                {"follower_id": {"$in": target_uids}, "following_id": current_user_id},
+                {"follower_id": 1},
+            ).to_list(length=len(target_uids))
 
             fc_pipeline = [
                 {"$match": {"following_id": {"$in": target_uids}}},
@@ -272,15 +292,18 @@ class FollowService:
             s = search.strip().lstrip("@")
             regex = {"$regex": re.escape(s), "$options": "i"}
 
-            matched_details = user_details_col.find({
-                "$or": [
-                    {"username": regex},
-                    {"full_name": regex},
-                ]
-            })
+            matched_details = user_details_col.find(
+                {
+                    "$or": [
+                        {"username": regex},
+                        {"full_name": regex},
+                    ]
+                },
+                {"user_id": 1},
+            ).limit(100)
             matched_uids = [doc["user_id"] async for doc in matched_details if "user_id" in doc]
 
-            matched_users = users_col.find({"email": regex})
+            matched_users = users_col.find({"email": regex}, {"_id": 1}).limit(100)
             async for u_doc in matched_users:
                 u_str = str(u_doc["_id"])
                 if u_str not in matched_uids:
@@ -317,10 +340,30 @@ class FollowService:
                 except Exception:
                     pass
 
-            users_task = users_col.find({"_id": {"$in": target_obj_ids}}).to_list(length=len(target_obj_ids))
-            details_task = user_details_col.find({"user_id": {"$in": target_uids}}).to_list(length=len(target_uids))
-            following_check_task = follows_col.find({"follower_id": current_user_id, "following_id": {"$in": target_uids}}).to_list(length=len(target_uids))
-            follower_check_task = follows_col.find({"follower_id": {"$in": target_uids}, "following_id": current_user_id}).to_list(length=len(target_uids))
+            users_task = users_col.find(
+                {"_id": {"$in": target_obj_ids}},
+                {"email": 1},
+            ).to_list(length=len(target_obj_ids))
+            details_task = user_details_col.find(
+                {"user_id": {"$in": target_uids}},
+                {
+                    "user_id": 1,
+                    "username": 1,
+                    "full_name": 1,
+                    "profile_picture": 1,
+                    "city": 1,
+                    "state": 1,
+                    "experience_label": 1,
+                },
+            ).to_list(length=len(target_uids))
+            following_check_task = follows_col.find(
+                {"follower_id": current_user_id, "following_id": {"$in": target_uids}},
+                {"following_id": 1},
+            ).to_list(length=len(target_uids))
+            follower_check_task = follows_col.find(
+                {"follower_id": {"$in": target_uids}, "following_id": current_user_id},
+                {"follower_id": 1},
+            ).to_list(length=len(target_uids))
 
             fc_pipeline = [
                 {"$match": {"following_id": {"$in": target_uids}}},

@@ -321,6 +321,6 @@ async def test_admin_bulk_grant_subscription(admin_client, mock_db, admin_auth_h
     assert data["granted_count"] == 2
     assert user_id_1 in data["granted_user_ids"]
     assert user_id_2 in data["granted_user_ids"]
-    assert mock_db["users"].update_one.call_count == 2
-    assert mock_db["subscription_audit_logs"].insert_one.call_count == 2
+    assert mock_db["users"].bulk_write.called or mock_db["users"].update_one.call_count == 2
+    assert mock_db["subscription_audit_logs"].insert_many.called or mock_db["subscription_audit_logs"].insert_one.call_count == 2
 

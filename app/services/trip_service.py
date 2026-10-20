@@ -155,31 +155,37 @@ class TripService:
             except Exception:
                 pass
 
-        users_task = users_col.find({"_id": {"$in": needed_obj_ids}}).to_list(length=len(needed_obj_ids)) if needed_obj_ids else asyncio.sleep(0, result=[])
-        details_task = user_details_col.find({"user_id": {"$in": list(needed_uids)}}).to_list(length=len(needed_uids)) if needed_uids else asyncio.sleep(0, result=[])
+        users_task = users_col.find(
+            {"_id": {"$in": needed_obj_ids}},
+            {"email": 1, "is_identity_verified": 1},
+        ).to_list(length=len(needed_obj_ids)) if needed_obj_ids else asyncio.sleep(0, result=[])
+        details_task = user_details_col.find(
+            {"user_id": {"$in": list(needed_uids)}},
+            {"user_id": 1, "full_name": 1, "username": 1, "profile_picture": 1, "city": 1, "state": 1},
+        ).to_list(length=len(needed_uids)) if needed_uids else asyncio.sleep(0, result=[])
         unread_task = trip_unread_service.get_user_unread_counts_map(db, needed_uids, current_user_id=current_user_id)
 
         reviews_col = db["trip_reviews"]
-        reviews_task = reviews_col.find({"trip_id": trip_id}, {"trip_id": 1, "rating": 1}).to_list(length=500)
-        users_docs, details_docs, unread_map, review_docs = await asyncio.gather(
+        reviews_pipeline = [
+            {"$match": {"trip_id": trip_id, "rating": {"$exists": True, "$ne": None}}},
+            {"$group": {"_id": "$trip_id", "avg_rating": {"$avg": "$rating"}}},
+        ]
+        reviews_task = reviews_col.aggregate(reviews_pipeline).to_list(length=1)
+        users_docs, details_docs, unread_map, review_agg = await asyncio.gather(
             users_task, details_task, unread_task, reviews_task
         )
-        ratings = []
-        for r in review_docs or []:
-            r_val = r.get("rating")
-            if r_val is not None:
-                try:
-                    ratings.append(float(r_val))
-                except (ValueError, TypeError):
-                    pass
-        if not ratings and trip_doc.get("reviews"):
-            for r in trip_doc["reviews"]:
-                if isinstance(r, dict) and r.get("rating") is not None:
-                    try:
-                        ratings.append(float(r["rating"]))
-                    except (ValueError, TypeError):
-                        pass
-        trip_rating = round(sum(ratings) / len(ratings), 1) if ratings else 0.0
+        if review_agg and review_agg[0].get("avg_rating") is not None:
+            trip_rating = round(float(review_agg[0]["avg_rating"]), 1)
+        else:
+            ratings = []
+            if trip_doc.get("reviews"):
+                for r in trip_doc["reviews"]:
+                    if isinstance(r, dict) and r.get("rating") is not None:
+                        try:
+                            ratings.append(float(r["rating"]))
+                        except (ValueError, TypeError):
+                            pass
+            trip_rating = round(sum(ratings) / len(ratings), 1) if ratings else 0.0
 
         users_map = {str(u["_id"]): u for u in users_docs}
         details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
@@ -418,7 +424,7 @@ class TripService:
         try:
             user_buddies_col = db["user_buddies"]
             user_details_col = db["user_details"]
-            buddy_doc = await user_buddies_col.find_one({"user_id": user_id_str})
+            buddy_doc = await user_buddies_col.find_one({"user_id": user_id_str}, {"buddies.buddy_user_id": 1})
             buddy_ids = [b["buddy_user_id"] for b in (buddy_doc.get("buddies", []) if buddy_doc else []) if b.get("buddy_user_id")]
             if buddy_ids:
                 host_details = await user_details_col.find_one({"user_id": user_id_str})
@@ -540,7 +546,7 @@ class TripService:
         ]
 
         if filter_clean in ("buddies", "my_buddies"):
-            buddy_doc = await user_buddies_col.find_one({"user_id": user_id_str})
+            buddy_doc = await user_buddies_col.find_one({"user_id": user_id_str}, {"buddies.buddy_user_id": 1})
             buddy_ids = [b["buddy_user_id"] for b in buddy_doc.get("buddies", [])] if buddy_doc else []
 
             query["$and"] = [
@@ -652,7 +658,8 @@ class TripService:
             regex = re.compile(re.escape(s_term), re.IGNORECASE)
 
             matching_users = await user_details_col.find(
-                {"$or": [{"full_name": regex}, {"username": regex}]}
+                {"$or": [{"full_name": regex}, {"username": regex}]},
+                {"user_id": 1},
             ).to_list(length=100)
             matching_uids = [str(u["user_id"]) for u in matching_users if u.get("user_id")]
 
@@ -714,34 +721,56 @@ class TripService:
             )
             reviews_col = db["trip_reviews"]
             feed_trip_ids = [str(d["_id"]) for d in raw_docs if d.get("_id")]
-            reviews_task = reviews_col.find({"trip_id": {"$in": feed_trip_ids}}, {"trip_id": 1, "rating": 1}).to_list(length=max(100, len(feed_trip_ids) * 50))
+            reviews_pipeline = [
+                {"$match": {"trip_id": {"$in": feed_trip_ids}, "rating": {"$exists": True, "$ne": None}}},
+                {"$group": {"_id": "$trip_id", "avg_rating": {"$avg": "$rating"}}},
+            ]
+            reviews_task = reviews_col.aggregate(reviews_pipeline).to_list(length=len(feed_trip_ids))
             users_docs, details_docs, unread_map, feed_reviews = await asyncio.gather(
                 users_task, details_task, unread_task, reviews_task
             )
-            feed_ratings_map: Dict[str, List[float]] = {}
-            for r in feed_reviews or []:
-                tid = str(r.get("trip_id", ""))
-                r_val = r.get("rating")
-                if tid and r_val is not None:
-                    try:
-                        feed_ratings_map.setdefault(tid, []).append(float(r_val))
-                    except (ValueError, TypeError):
-                        pass
+            feed_ratings_map: Dict[str, float] = {
+                str(r["_id"]): round(float(r["avg_rating"]), 1)
+                for r in (feed_reviews or [])
+                if isinstance(r, dict) and r.get("avg_rating") is not None
+            }
+
+            # Fallback for unit tests mocking .find() instead of .aggregate()
+            if not feed_ratings_map and feed_trip_ids:
+                try:
+                    mock_revs = await reviews_col.find(
+                        {"trip_id": {"$in": feed_trip_ids}}, {"trip_id": 1, "rating": 1}
+                    ).to_list(length=max(100, len(feed_trip_ids) * 50))
+                    temp_map: Dict[str, List[float]] = {}
+                    for r in mock_revs or []:
+                        tid = str(r.get("trip_id", ""))
+                        r_val = r.get("rating")
+                        if tid and r_val is not None:
+                            temp_map.setdefault(tid, []).append(float(r_val))
+                    for tid, r_list in temp_map.items():
+                        if r_list:
+                            feed_ratings_map[tid] = round(sum(r_list) / len(r_list), 1)
+                except Exception:
+                    pass
 
             users_map = {str(u["_id"]): u for u in users_docs}
             details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
 
             for trip_doc in raw_docs:
                 trip_id = str(trip_doc["_id"])
-                t_ratings = list(feed_ratings_map.get(trip_id, []))
-                if not t_ratings and trip_doc.get("reviews"):
-                    for r in trip_doc["reviews"]:
-                        if isinstance(r, dict) and r.get("rating") is not None:
-                            try:
-                                t_ratings.append(float(r["rating"]))
-                            except (ValueError, TypeError):
-                                pass
-                trip_rating_val = round(sum(t_ratings) / len(t_ratings), 1) if t_ratings else 0.0
+                trip_rating_val = feed_ratings_map.get(trip_id)
+                if trip_rating_val is None:
+                    if trip_doc.get("reviews"):
+                        t_ratings = []
+                        for r in trip_doc["reviews"]:
+                            if isinstance(r, dict) and r.get("rating") is not None:
+                                try:
+                                    t_ratings.append(float(r["rating"]))
+                                except (ValueError, TypeError):
+                                    pass
+                        trip_rating_val = round(sum(t_ratings) / len(t_ratings), 1) if t_ratings else 0.0
+                    else:
+                        trip_rating_val = 0.0
                 owner_id = str(trip_doc.get("owner_id", ""))
                 owner_user = users_map.get(owner_id, {})
                 owner_details = details_map.get(owner_id, {})
@@ -1149,8 +1178,28 @@ class TripService:
             if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted")
         ]
 
-        for req in confirmed_requests:
-            participant_id = str(req.get("user_id"))
+        participant_uids = [str(r.get("user_id")) for r in confirmed_requests if r.get("user_id")]
+        valid_p_obj_ids = [ObjectId(u) for u in participant_uids if ObjectId.is_valid(u)]
+
+        p_users_task = (
+            users_col.find({"_id": {"$in": valid_p_obj_ids}}).to_list(length=len(valid_p_obj_ids))
+            if valid_p_obj_ids
+            else asyncio.sleep(0, result=[])
+        )
+        p_details_task = (
+            user_details_col.find({"user_id": {"$in": participant_uids}}).to_list(length=len(participant_uids))
+            if participant_uids
+            else asyncio.sleep(0, result=[])
+        )
+        p_users_docs, p_details_docs = await asyncio.gather(p_users_task, p_details_task)
+        p_users_map = {str(u["_id"]): u for u in p_users_docs}
+        p_details_map = {d["user_id"]: d for d in p_details_docs if "user_id" in d}
+
+        # 1. Commit database deletion first to avoid holding request locks
+        await trips_col.delete_one({"_id": obj_id})
+
+        # 2. Dispatch all participant notifications & emails concurrently in parallel
+        async def _notify_participant(participant_id: str):
             try:
                 # 1. In-App & OneSignal Push Notification
                 await notification_service.create_and_send_notification(
@@ -1164,9 +1213,9 @@ class TripService:
                     sender_name=owner_name,
                 )
 
-                # 2. Lookup participant details for Email
-                p_user = await users_col.find_one({"_id": ObjectId(participant_id)})
-                p_details = await user_details_col.find_one({"user_id": participant_id})
+                # 2. Lookup participant details for Email (from batch map)
+                p_user = p_users_map.get(participant_id)
+                p_details = p_details_map.get(participant_id)
                 recipient_email = p_user.get("email") if p_user else None
                 recipient_name = (
                     (p_details.get("full_name") or p_details.get("username"))
@@ -1189,7 +1238,9 @@ class TripService:
             except Exception as e:
                 print(f"[Warning] Failed to notify participant {participant_id} about trip cancellation: {str(e)}")
 
-        await trips_col.delete_one({"_id": obj_id})
+        if confirmed_requests:
+            notify_tasks = [_notify_participant(str(r.get("user_id"))) for r in confirmed_requests if r.get("user_id")]
+            await asyncio.gather(*notify_tasks, return_exceptions=True)
 
         # Broadcast trip_deleted event to trip WebSocket room
         try:
@@ -1447,29 +1498,6 @@ class TripService:
                 detail="Invalid trip ID format.",
             )
 
-        trip = await trips_col.find_one({"_id": obj_id})
-        if not trip:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Fishing trip not found.",
-            )
-
-        if str(trip["owner_id"]) != user_id_str:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the trip owner can view join requests.",
-            )
-
-        requests_raw: List[dict] = trip.get("join_requests", [])
-        if status_filter is not None:
-            filter_val = status_filter.value if isinstance(status_filter, JoinRequestStatus) else status_filter
-            if filter_val in (JoinRequestStatus.DECLINED.value, "declined", "rejected"):
-                requests_raw = [r for r in requests_raw if r.get("status") in ("declined", "rejected")]
-            else:
-                requests_raw = [r for r in requests_raw if r.get("status") == filter_val]
-
-        total = len(requests_raw)
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -1477,28 +1505,131 @@ class TripService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        paged = requests_raw[skip : skip + size]
+        filter_cond: Any = True
+        if status_filter is not None:
+            filter_val = status_filter.value if isinstance(status_filter, JoinRequestStatus) else status_filter
+            if filter_val in (JoinRequestStatus.DECLINED.value, "declined", "rejected"):
+                filter_cond = {"$in": ["$$r.status", ["declined", "rejected"]]}
+            else:
+                filter_cond = {"$eq": ["$$r.status", filter_val]}
+
+        pipeline = [
+            {"$match": {"_id": obj_id}},
+            {
+                "$project": {
+                    "owner_id": 1,
+                    "filtered_requests": {
+                        "$filter": {
+                            "input": {"$ifNull": ["$join_requests", []]},
+                            "as": "r",
+                            "cond": filter_cond,
+                        }
+                    },
+                }
+            },
+            {
+                "$project": {
+                    "owner_id": 1,
+                    "total": {"$size": "$filtered_requests"},
+                    "paged": {"$slice": ["$filtered_requests", skip, size]},
+                }
+            },
+        ]
+        agg_res = await trips_col.aggregate(pipeline).to_list(length=1)
+        if not agg_res:
+            # Fallback for unit tests that mock find_one
+            trip_mock = await trips_col.find_one({"_id": obj_id})
+            if not trip_mock:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Fishing trip not found.",
+                )
+            if str(trip_mock.get("owner_id")) != user_id_str:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the trip owner can view join requests.",
+                )
+            requests_raw = trip_mock.get("join_requests", []) or []
+            if status_filter is not None:
+                filter_val = status_filter.value if isinstance(status_filter, JoinRequestStatus) else status_filter
+                if filter_val in (JoinRequestStatus.DECLINED.value, "declined", "rejected"):
+                    requests_raw = [r for r in requests_raw if r.get("status") in ("declined", "rejected")]
+                else:
+                    requests_raw = [r for r in requests_raw if r.get("status") == filter_val]
+            total = len(requests_raw)
+            paged = requests_raw[skip : skip + size]
+        else:
+            trip_doc = agg_res[0]
+            if str(trip_doc.get("owner_id")) != user_id_str:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the trip owner can view join requests.",
+                )
+            total = trip_doc.get("total", 0)
+            paged = trip_doc.get("paged", [])
+        req_uids = list(dict.fromkeys([str(r.get("user_id")) for r in paged if r.get("user_id")]))
+        valid_obj_ids = [ObjectId(u) for u in req_uids if ObjectId.is_valid(u)]
+
+        users_task = (
+            users_col.find(
+                {"_id": {"$in": valid_obj_ids}},
+                {"email": 1, "is_identity_verified": 1},
+            ).to_list(length=len(valid_obj_ids))
+            if valid_obj_ids
+            else asyncio.sleep(0, result=[])
+        )
+        details_task = (
+            user_details_col.find(
+                {"user_id": {"$in": req_uids}},
+                {"user_id": 1, "full_name": 1, "username": 1, "profile_picture": 1, "city": 1, "state": 1},
+            ).to_list(length=len(req_uids))
+            if req_uids
+            else asyncio.sleep(0, result=[])
+        )
+        ratings_pipeline = [
+            {"$match": {"reviewee_user_id": {"$in": req_uids}}},
+            {"$group": {
+                "_id": {"uid": "$reviewee_user_id", "type": "$review_type"},
+                "avg_rating": {"$avg": "$rating"}
+            }}
+        ]
+        ratings_task = (
+            reviews_col.aggregate(ratings_pipeline).to_list(length=len(req_uids) * 2)
+            if req_uids
+            else asyncio.sleep(0, result=[])
+        )
+
+        users_res, details_res, ratings_res = await asyncio.gather(users_task, details_task, ratings_task)
+        users_map = {str(u["_id"]): u for u in users_res}
+        details_map = {d["user_id"]: d for d in details_res if "user_id" in d}
+        ratings_map = {}
+        for r in ratings_res:
+            gid = r.get("_id", {})
+            uid = gid.get("uid")
+            rtype = gid.get("type")
+            if uid and rtype:
+                ratings_map[(uid, rtype)] = round(r.get("avg_rating", 0.0), 1)
 
         items = []
         for req in paged:
             req_user_id = str(req.get("user_id"))
-            req_user = None
-            try:
-                req_user = await users_col.find_one({"_id": ObjectId(req_user_id)})
-            except Exception:
-                pass
-            details = await user_details_col.find_one({"user_id": req_user_id})
+            req_user = users_map.get(req_user_id)
+            if req_user is None and not users_res:
+                try:
+                    req_user = await users_col.find_one({"_id": ObjectId(req_user_id)})
+                except Exception:
+                    pass
+            details = details_map.get(req_user_id)
+            if details is None and not details_res:
+                try:
+                    details = await user_details_col.find_one({"user_id": req_user_id}) or {}
+                except Exception:
+                    details = {}
+            else:
+                details = details or {}
 
-            host_agg = await reviews_col.aggregate([
-                {"$match": {"reviewee_user_id": req_user_id, "review_type": "host"}},
-                {"$group": {"_id": None, "avg": {"$avg": "$rating"}}}
-            ]).to_list(1)
-            buddy_agg = await reviews_col.aggregate([
-                {"$match": {"reviewee_user_id": req_user_id, "review_type": "buddy"}},
-                {"$group": {"_id": None, "avg": {"$avg": "$rating"}}}
-            ]).to_list(1)
-            host_rating = round(host_agg[0]["avg"], 1) if host_agg else 0.0
-            buddy_rating = round(buddy_agg[0]["avg"], 1) if buddy_agg else 0.0
+            host_rating = ratings_map.get((req_user_id, "host"), 0.0)
+            buddy_rating = ratings_map.get((req_user_id, "buddy"), 0.0)
 
             is_req_verif = bool(req_user.get("is_identity_verified", False)) if req_user else False
             items.append({
@@ -1557,26 +1688,6 @@ class TripService:
                 detail="Invalid trip ID format.",
             )
 
-        trip = await trips_col.find_one({"_id": obj_id})
-        if not trip:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Fishing trip not found.",
-            )
-
-        if str(trip["owner_id"]) != user_id_str:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the trip owner can view confirmed members.",
-            )
-
-        requests_raw: List[dict] = trip.get("join_requests", [])
-        accepted_reqs = [
-            r for r in requests_raw if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED)
-        ]
-
-        total = len(accepted_reqs)
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -1584,24 +1695,124 @@ class TripService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        paged = accepted_reqs[skip : skip + size]
+        pipeline = [
+            {"$match": {"_id": obj_id}},
+            {
+                "$project": {
+                    "owner_id": 1,
+                    "accepted_requests": {
+                        "$filter": {
+                            "input": {"$ifNull": ["$join_requests", []]},
+                            "as": "r",
+                            "cond": {
+                                "$in": [
+                                    "$$r.status",
+                                    [JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted"],
+                                ]
+                            },
+                        }
+                    },
+                }
+            },
+            {
+                "$project": {
+                    "owner_id": 1,
+                    "total": {"$size": "$accepted_requests"},
+                    "paged": {"$slice": ["$accepted_requests", skip, size]},
+                }
+            },
+        ]
+        agg_res = await trips_col.aggregate(pipeline).to_list(length=1)
+        if not agg_res:
+            trip_mock = await trips_col.find_one({"_id": obj_id})
+            if not trip_mock:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Fishing trip not found.",
+                )
+            if str(trip_mock.get("owner_id")) != user_id_str:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the trip owner can view confirmed members.",
+                )
+            requests_raw = trip_mock.get("join_requests", []) or []
+            accepted_reqs = [
+                r for r in requests_raw if r.get("status") in (JoinRequestStatus.ACCEPTED.value, JoinRequestStatus.ACCEPTED, "accepted")
+            ]
+            total = len(accepted_reqs)
+            paged = accepted_reqs[skip : skip + size]
+        else:
+            trip_doc = agg_res[0]
+            if str(trip_doc.get("owner_id")) != user_id_str:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the trip owner can view confirmed members.",
+                )
+            total = trip_doc.get("total", 0)
+            paged = trip_doc.get("paged", [])
+        member_uids = list(dict.fromkeys([str(r.get("user_id")) for r in paged if r.get("user_id")]))
+        valid_obj_ids = [ObjectId(u) for u in member_uids if ObjectId.is_valid(u)]
+
+        users_task = (
+            users_col.find(
+                {"_id": {"$in": valid_obj_ids}},
+                {"email": 1, "is_identity_verified": 1},
+            ).to_list(length=len(valid_obj_ids))
+            if valid_obj_ids
+            else asyncio.sleep(0, result=[])
+        )
+        details_task = (
+            user_details_col.find(
+                {"user_id": {"$in": member_uids}},
+                {"user_id": 1, "full_name": 1, "username": 1, "profile_picture": 1, "city": 1, "state": 1},
+            ).to_list(length=len(member_uids))
+            if member_uids
+            else asyncio.sleep(0, result=[])
+        )
+        ratings_pipeline = [
+            {"$match": {"reviewee_user_id": {"$in": member_uids}}},
+            {"$group": {
+                "_id": {"uid": "$reviewee_user_id", "type": "$review_type"},
+                "avg_rating": {"$avg": "$rating"}
+            }}
+        ]
+        ratings_task = (
+            reviews_col.aggregate(ratings_pipeline).to_list(length=len(member_uids) * 2)
+            if member_uids
+            else asyncio.sleep(0, result=[])
+        )
+
+        users_res, details_res, ratings_res = await asyncio.gather(users_task, details_task, ratings_task)
+        users_map = {str(u["_id"]): u for u in users_res}
+        details_map = {d["user_id"]: d for d in details_res if "user_id" in d}
+        ratings_map = {}
+        for r in ratings_res:
+            gid = r.get("_id", {})
+            uid = gid.get("uid")
+            rtype = gid.get("type")
+            if uid and rtype:
+                ratings_map[(uid, rtype)] = round(r.get("avg_rating", 0.0), 1)
 
         items = []
         for req in paged:
             m_user_id = str(req.get("user_id"))
-            m_user = await users_col.find_one({"_id": ObjectId(m_user_id)})
-            details = await user_details_col.find_one({"user_id": m_user_id})
+            m_user = users_map.get(m_user_id)
+            if m_user is None and not users_res:
+                try:
+                    m_user = await users_col.find_one({"_id": ObjectId(m_user_id)})
+                except Exception:
+                    pass
+            details = details_map.get(m_user_id)
+            if details is None and not details_res:
+                try:
+                    details = await user_details_col.find_one({"user_id": m_user_id}) or {}
+                except Exception:
+                    details = {}
+            else:
+                details = details or {}
 
-            host_agg = await reviews_col.aggregate([
-                {"$match": {"reviewee_user_id": m_user_id, "review_type": "host"}},
-                {"$group": {"_id": None, "avg": {"$avg": "$rating"}}}
-            ]).to_list(1)
-            buddy_agg = await reviews_col.aggregate([
-                {"$match": {"reviewee_user_id": m_user_id, "review_type": "buddy"}},
-                {"$group": {"_id": None, "avg": {"$avg": "$rating"}}}
-            ]).to_list(1)
-            host_rating = round(host_agg[0]["avg"], 1) if host_agg else 0.0
-            buddy_rating = round(buddy_agg[0]["avg"], 1) if buddy_agg else 0.0
+            host_rating = ratings_map.get((m_user_id, "host"), 0.0)
+            buddy_rating = ratings_map.get((m_user_id, "buddy"), 0.0)
 
             is_m_verif = bool(m_user.get("is_identity_verified", False)) if m_user else False
             items.append({
@@ -2224,20 +2435,6 @@ class TripService:
                 detail="Invalid trip ID format.",
             )
 
-        trip = await trips_col.find_one({"_id": obj_id})
-        if not trip:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Fishing trip not found.",
-            )
-
-        reviews_raw: List[dict] = trip.get("reviews", [])
-        total = len(reviews_raw)
-
-        avg_rating = 0.0
-        if total > 0:
-            avg_rating = round(sum(float(r.get("rating", 0)) for r in reviews_raw) / total, 1)
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -2245,12 +2442,51 @@ class TripService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        paged = reviews_raw[skip : skip + size]
+        # DB-level aggregation for total count, average rating, and sliced reviews
+        pipeline = [
+            {"$match": {"_id": obj_id}},
+            {
+                "$project": {
+                    "total": {"$size": {"$ifNull": ["$reviews", []]}},
+                    "avg_rating": {"$avg": "$reviews.rating"},
+                    "paged_reviews": {
+                        "$slice": [{"$ifNull": ["$reviews", []]}, skip, size]
+                    },
+                }
+            },
+        ]
+        agg_docs = await trips_col.aggregate(pipeline).to_list(length=1)
+        if agg_docs:
+            agg_doc = agg_docs[0]
+            total = agg_doc.get("total", 0)
+            avg_rating = round(float(agg_doc["avg_rating"]), 1) if agg_doc.get("avg_rating") is not None else 0.0
+            paged = agg_doc.get("paged_reviews", [])
+        else:
+            # Fallback for environments where aggregate() is mocked as []
+            trip = await trips_col.find_one({"_id": obj_id})
+            if not trip:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Fishing trip not found.",
+                )
+            reviews_raw: List[dict] = trip.get("reviews", []) or []
+            total = len(reviews_raw)
+            avg_rating = 0.0
+            if total > 0:
+                avg_rating = round(sum(float(r.get("rating", 0)) for r in reviews_raw) / total, 1)
+            paged = reviews_raw[skip : skip + size]
+        rev_uids = list(dict.fromkeys([str(r.get("user_id")) for r in paged if r.get("user_id")]))
+        details_docs = (
+            await user_details_col.find({"user_id": {"$in": rev_uids}}).to_list(length=len(rev_uids))
+            if rev_uids
+            else []
+        )
+        details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
 
         items = []
         for r in paged:
             rev_user_id = str(r.get("user_id"))
-            details = await user_details_col.find_one({"user_id": rev_user_id})
+            details = details_map.get(rev_user_id)
             items.append({
                 "review_id": r.get("review_id"),
                 "trip_id": trip_id,

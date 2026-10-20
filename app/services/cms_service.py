@@ -323,7 +323,7 @@ class CMSService:
         faqs_col = db["cms_faqs"]
         legal_info = await self.get_legal_company_info(db)
 
-        cursor = faqs_col.find({}).sort("order", 1)
+        cursor = faqs_col.find({}).sort("order", 1).limit(200)
         faqs = []
         async for doc in cursor:
             faqs.append({
@@ -346,7 +346,7 @@ class CMSService:
     async def get_all_faqs(self, db: AsyncIOMotorDatabase) -> List[Dict[str, Any]]:
         await self._ensure_seeded(db)
         faqs_col = db["cms_faqs"]
-        cursor = faqs_col.find({}).sort("order", 1)
+        cursor = faqs_col.find({}).sort("order", 1).limit(200)
         items = []
         async for doc in cursor:
             items.append({

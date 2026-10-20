@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
@@ -15,7 +16,7 @@ class PostHideService:
         if not user_id:
             return []
         hidden_col = db["user_hidden_posts"]
-        cursor = hidden_col.find({"user_id": user_id}, {"post_id": 1})
+        cursor = hidden_col.find({"user_id": user_id}, {"post_id": 1}).limit(1000)
         return [doc["post_id"] async for doc in cursor if "post_id" in doc]
 
     async def toggle_hide_post(self, db: AsyncIOMotorDatabase, user: dict, post_id: str) -> Dict[str, Any]:
@@ -116,37 +117,102 @@ class PostHideService:
         hidden_items = [doc async for doc in cursor]
 
         items = []
-        for h_doc in hidden_items:
-            pid = h_doc.get("post_id")
-            if not pid:
-                continue
-            try:
-                p_obj_id = ObjectId(pid)
-            except Exception:
-                continue
+        if hidden_items:
+            pids = [h_doc.get("post_id") for h_doc in hidden_items if h_doc.get("post_id")]
+            p_obj_ids = [ObjectId(pid) for pid in pids if ObjectId.is_valid(pid)]
 
-            post_doc = await posts_col.find_one({"_id": p_obj_id, "is_deleted": {"$ne": True}})
-            if not post_doc:
-                continue
+            posts_task = (
+                posts_col.find({"_id": {"$in": p_obj_ids}, "is_deleted": {"$ne": True}}).to_list(length=len(p_obj_ids))
+                if p_obj_ids
+                else asyncio.sleep(0, result=[])
+            )
+            likes_task = (
+                likes_col.find(
+                    {"post_id": {"$in": pids}, "user_id": user_id_str},
+                    {"post_id": 1, "reaction_type": 1},
+                ).to_list(length=len(pids))
+                if pids
+                else asyncio.sleep(0, result=[])
+            )
+            saved_task = (
+                saved_col.find(
+                    {"post_id": {"$in": pids}, "user_id": user_id_str},
+                    {"post_id": 1},
+                ).to_list(length=len(pids))
+                if pids
+                else asyncio.sleep(0, result=[])
+            )
+            shares_task = (
+                shares_col.find(
+                    {"post_id": {"$in": pids}, "user_id": user_id_str},
+                    {"post_id": 1},
+                ).to_list(length=len(pids))
+                if pids
+                else asyncio.sleep(0, result=[])
+            )
 
-            formatted = format_post_doc(post_doc)
-            formatted["is_hidden_by_me"] = True
+            posts_docs, likes_docs, saved_docs, shares_docs = await asyncio.gather(
+                posts_task, likes_task, saved_task, shares_task
+            )
 
-            liked = await likes_col.find_one({"post_id": pid, "user_id": user_id_str})
-            if liked:
-                formatted["is_liked"] = True
-                formatted["user_reaction"] = liked.get("reaction_type", "like")
-            else:
-                formatted["is_liked"] = False
-                formatted["user_reaction"] = None
+            posts_map = {str(p["_id"]): p for p in posts_docs}
+            likes_map = {l["post_id"]: l for l in likes_docs if "post_id" in l}
+            saved_set = {s["post_id"] for s in saved_docs if "post_id" in s}
+            shares_set = {sh["post_id"] for sh in shares_docs if "post_id" in sh}
 
-            saved = await saved_col.find_one({"post_id": pid, "user_id": user_id_str})
-            formatted["is_saved"] = saved is not None
+            for h_doc in hidden_items:
+                pid = h_doc.get("post_id")
+                if not pid:
+                    continue
+                try:
+                    p_obj_id = ObjectId(pid)
+                except Exception:
+                    continue
 
-            shared = await shares_col.find_one({"post_id": pid, "user_id": user_id_str})
-            formatted["is_shared"] = shared is not None
+                post_doc = posts_map.get(str(p_obj_id))
+                if not post_doc and not posts_docs:
+                    try:
+                        post_doc = await posts_col.find_one({"_id": p_obj_id, "is_deleted": {"$ne": True}})
+                    except Exception:
+                        pass
+                if not post_doc:
+                    continue
 
-            items.append(formatted)
+                formatted = format_post_doc(post_doc)
+                formatted["is_hidden_by_me"] = True
+
+                liked = likes_map.get(pid)
+                if liked is None and not likes_docs:
+                    try:
+                        liked = await likes_col.find_one({"post_id": pid, "user_id": user_id_str})
+                    except Exception:
+                        pass
+                if liked:
+                    formatted["is_liked"] = True
+                    formatted["user_reaction"] = liked.get("reaction_type", "like")
+                else:
+                    formatted["is_liked"] = False
+                    formatted["user_reaction"] = None
+
+                is_saved = pid in saved_set
+                if not is_saved and not saved_docs:
+                    try:
+                        s_doc = await saved_col.find_one({"post_id": pid, "user_id": user_id_str})
+                        is_saved = s_doc is not None
+                    except Exception:
+                        pass
+                formatted["is_saved"] = is_saved
+
+                is_shared = pid in shares_set
+                if not is_shared and not shares_docs:
+                    try:
+                        sh_doc = await shares_col.find_one({"post_id": pid, "user_id": user_id_str})
+                        is_shared = sh_doc is not None
+                    except Exception:
+                        pass
+                formatted["is_shared"] = is_shared
+
+                items.append(formatted)
 
         if items:
             author_uids = list({it.get("user_id") for it in items if it.get("user_id")})

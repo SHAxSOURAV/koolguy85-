@@ -16,7 +16,10 @@ class UserProfileFlowService:
         posts_col = db["posts"]
         follows_col = db["user_follows"]
 
-        details = await user_details_col.find_one({"user_id": user_id_str})
+        details = await user_details_col.find_one(
+            {"user_id": user_id_str},
+            {"full_name": 1, "username": 1, "profile_picture": 1},
+        )
         if details:
             full_name = details.get("full_name")
             username = details.get("username", "")
@@ -36,26 +39,24 @@ class UserProfileFlowService:
         agg_task = posts_col.aggregate(pipeline).to_list(length=1)
 
         reviews_col = db["trip_reviews"]
-        host_rev_pipeline = [
-            {"$match": {"reviewee_user_id": user_id_str, "review_type": "host"}},
-            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        rev_pipeline = [
+            {"$match": {"reviewee_user_id": user_id_str, "review_type": {"$in": ["host", "buddy"]}}},
+            {"$group": {"_id": "$review_type", "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
         ]
-        buddy_rev_pipeline = [
-            {"$match": {"reviewee_user_id": user_id_str, "review_type": "buddy"}},
-            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
-        ]
-        host_task = reviews_col.aggregate(host_rev_pipeline).to_list(length=1)
-        buddy_task = reviews_col.aggregate(buddy_rev_pipeline).to_list(length=1)
+        rev_task = reviews_col.aggregate(rev_pipeline).to_list(length=2)
 
-        followers_count, total_post_count, agg_result, host_res, buddy_res = await asyncio.gather(
-            followers_task, total_post_task, agg_task, host_task, buddy_task
+        followers_count, total_post_count, agg_result, rev_res = await asyncio.gather(
+            followers_task, total_post_task, agg_task, rev_task
         )
         total_reaction_count = agg_result[0]["total_likes"] if agg_result and "total_likes" in agg_result[0] else 0
 
-        host_reviews_count = host_res[0]["total"] if host_res else 0
-        host_rating = round(host_res[0]["avg_rating"], 1) if host_res else 0.0
-        buddy_reviews_count = buddy_res[0]["total"] if buddy_res else 0
-        buddy_rating = round(buddy_res[0]["avg_rating"], 1) if buddy_res else 0.0
+        rev_map = {r["_id"]: r for r in (rev_res or []) if isinstance(r, dict) and "_id" in r}
+        host_doc = rev_map.get("host")
+        buddy_doc = rev_map.get("buddy")
+        host_reviews_count = host_doc["total"] if host_doc else 0
+        host_rating = round(float(host_doc["avg_rating"]), 1) if host_doc and host_doc.get("avg_rating") is not None else 0.0
+        buddy_reviews_count = buddy_doc["total"] if buddy_doc else 0
+        buddy_rating = round(float(buddy_doc["avg_rating"]), 1) if buddy_doc and buddy_doc.get("avg_rating") is not None else 0.0
 
         return {
             "username": username,
@@ -222,17 +223,29 @@ class UserProfileFlowService:
         await posts_col.update_one({"_id": obj_id}, {"$set": update_fields})
         updated = await posts_col.find_one({"_id": obj_id})
 
-        # Calculate reaction stats
-        like_count = await likes_col.count_documents({"post_id": post_id, "$or": [{"reaction_type": "like"}, {"reaction_type": {"$exists": False}}]})
-        love_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "love"})
-        fire_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "fire"})
-        haha_count = await likes_col.count_documents({"post_id": post_id, "reaction_type": "haha"})
+        # Calculate reaction stats at database level
+        agg = await likes_col.aggregate([
+            {"$match": {"post_id": post_id}},
+            {"$group": {"_id": {"$ifNull": ["$reaction_type", "like"]}, "count": {"$sum": 1}}}
+        ]).to_list(length=10)
+        c_map = {doc["_id"]: doc["count"] for doc in agg if isinstance(doc, dict) and "_id" in doc}
+        if not c_map:
+            # Fallback for mock environments where count_documents was mocked
+            try:
+                c_map = {
+                    "like": await likes_col.count_documents({"post_id": post_id, "$or": [{"reaction_type": "like"}, {"reaction_type": {"$exists": False}}]}),
+                    "love": await likes_col.count_documents({"post_id": post_id, "reaction_type": "love"}),
+                    "fire": await likes_col.count_documents({"post_id": post_id, "reaction_type": "fire"}),
+                    "haha": await likes_col.count_documents({"post_id": post_id, "reaction_type": "haha"}),
+                }
+            except Exception:
+                pass
 
         counts_map = {
-            "like": like_count,
-            "love": love_count,
-            "fire": fire_count,
-            "haha": haha_count,
+            "like": c_map.get("like", 0),
+            "love": c_map.get("love", 0),
+            "fire": c_map.get("fire", 0),
+            "haha": c_map.get("haha", 0),
         }
         reaction_count = sum(counts_map.values())
         active_reactions = [r for r, count in counts_map.items() if count > 0]

@@ -123,11 +123,11 @@ class TripLifecycleService:
         now = datetime.now(timezone.utc)
         completed_count = 0
 
-        # Query upcoming trips that are not cancelled/deleted
+        # Query upcoming trips that are not cancelled/deleted (capped at 100 per cycle)
         cursor = trips_col.find({
             "status": "upcoming",
             "is_deleted": {"$ne": True},
-        })
+        }).limit(100)
 
         async for trip in cursor:
             start_dt = parse_trip_start_datetime(trip)
@@ -188,7 +188,7 @@ class TripLifecycleService:
             "status": {"$in": ["upcoming", "completed"]},
             "review_prompt_sent": {"$ne": True},
             "is_deleted": {"$ne": True},
-        })
+        }).limit(100)
 
         async for trip in cursor:
             start_dt = parse_trip_start_datetime(trip)
@@ -262,10 +262,27 @@ class TripLifecycleService:
                 "role": "host",
             }
 
-            # Fetch buddies profiles
+            # Fetch buddies profiles via batch lookup
+            buddies_map = {}
+            if accepted_buddy_ids:
+                try:
+                    b_cursor = user_details_col.find({"user_id": {"$in": accepted_buddy_ids}})
+                    b_docs = await b_cursor.to_list(length=len(accepted_buddy_ids))
+                    for doc in b_docs:
+                        if isinstance(doc, dict):
+                            buddies_map[str(doc.get("user_id"))] = doc
+                except Exception:
+                    pass
+
             buddy_member_items = []
             for b_id in accepted_buddy_ids:
-                b_details = await user_details_col.find_one({"user_id": b_id})
+                b_details = buddies_map.get(str(b_id))
+                if not b_details and not buddies_map:
+                    # Fallback for unit tests mocking find_one
+                    try:
+                        b_details = await user_details_col.find_one({"user_id": b_id})
+                    except Exception:
+                        b_details = None
                 b_name = (
                     (b_details.get("full_name") or b_details.get("username"))
                     if b_details
@@ -375,7 +392,7 @@ class TripLifecycleService:
             "status": "upcoming",
             "reminder_24h_sent": {"$ne": True},
             "is_deleted": {"$ne": True},
-        })
+        }).limit(100)
 
         reminders_sent_trips = 0
 

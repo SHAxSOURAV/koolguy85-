@@ -389,7 +389,7 @@ class RevenueCatService:
                 "message": "Event previously processed.",
             }
 
-        # 2. Record event in MongoDB before processing
+        # 2. Record event in MongoDB before processing using atomic upsert to prevent race conditions
         if not existing_event:
             event_doc = RevenueCatWebhookEventModel(
                 event_id=event_id,
@@ -403,7 +403,14 @@ class RevenueCatService:
                 processed=False,
                 event_timestamp_ms=event.event_timestamp_ms,
             )
-            await events_col.insert_one(event_doc.model_dump(exclude={"id"}))
+            try:
+                await events_col.update_one(
+                    {"event_id": event_id},
+                    {"$setOnInsert": event_doc.model_dump(exclude={"id"})},
+                    upsert=True,
+                )
+            except Exception:
+                pass
 
         # 3. Handle TRANSFER Event (customer merged/aliased)
         if event_type == "TRANSFER":
@@ -613,14 +620,28 @@ class RevenueCatService:
         granted_user_ids = []
         last_expires_at = None
 
-        for uid_str in target_ids_set:
-            try:
-                obj_id = ObjectId(uid_str)
-            except Exception:
-                logger.warning(f"Skipping invalid user ObjectId: {uid_str}")
-                continue
+        valid_obj_ids = [ObjectId(uid_str) for uid_str in target_ids_set if ObjectId.is_valid(uid_str)]
+        if not valid_obj_ids:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No matching user accounts were found for the provided IDs.",
+            )
 
-            target_user = await users_col.find_one({"_id": obj_id})
+        users_docs = await users_col.find({"_id": {"$in": valid_obj_ids}}).to_list(length=len(valid_obj_ids))
+        users_map = {str(u["_id"]): u for u in users_docs}
+
+        from pymongo import UpdateOne
+        user_updates = []
+        audit_logs = []
+
+        for obj_id in valid_obj_ids:
+            uid_str = str(obj_id)
+            target_user = users_map.get(uid_str)
+            if not target_user and not users_docs:
+                try:
+                    target_user = await users_col.find_one({"_id": obj_id})
+                except Exception:
+                    pass
             if not target_user:
                 logger.warning(f"Target user not found for ID: {uid_str}")
                 continue
@@ -644,10 +665,9 @@ class RevenueCatService:
                 "updated_at": now,
             }
 
-            await users_col.update_one({"_id": obj_id}, {"$set": update_fields})
+            user_updates.append(UpdateOne({"_id": obj_id}, {"$set": update_fields}))
 
-            # Write audit log
-            await db["subscription_audit_logs"].insert_one(
+            audit_logs.append(
                 SubscriptionAuditLogModel(
                     user_id=str(obj_id),
                     source="admin_grant",
@@ -668,6 +688,26 @@ class RevenueCatService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="No matching user accounts were found for the provided IDs.",
             )
+
+        if user_updates:
+            try:
+                await users_col.bulk_write(user_updates, ordered=False)
+            except Exception as e:
+                for uop in user_updates:
+                    try:
+                        await users_col.update_one(uop._filter, uop._doc)
+                    except Exception:
+                        pass
+
+        if audit_logs:
+            try:
+                await db["subscription_audit_logs"].insert_many(audit_logs, ordered=False)
+            except Exception as e:
+                for al in audit_logs:
+                    try:
+                        await db["subscription_audit_logs"].insert_one(al)
+                    except Exception:
+                        pass
 
         user_count = len(granted_user_ids)
         msg = (

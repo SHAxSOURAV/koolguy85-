@@ -42,7 +42,7 @@ class NotificationService:
                 "type": notification_type,
                 "target_id": target_id,
                 "created_at": {"$gte": ten_mins_ago},
-            })
+            }, {"_id": 1})
             if existing_notif:
                 logger.warning(
                     f"Duplicate {notification_type} notification suppressed for user {recipient_user_id} and target {target_id}"
@@ -70,7 +70,7 @@ class NotificationService:
         # Retrieve recipient user document for onesignal_id
         try:
             r_obj_id = ObjectId(recipient_user_id)
-            recipient_user = await users_col.find_one({"_id": r_obj_id})
+            recipient_user = await users_col.find_one({"_id": r_obj_id}, {"onesignal_id": 1})
         except Exception:
             recipient_user = None
 

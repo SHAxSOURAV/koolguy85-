@@ -213,10 +213,12 @@ class UserDetailsService:
                 "author.full_name": full_name,
                 "author.username": username,
             }
-            await db["posts"].update_many({"user_id": user_id_str}, {"$set": posts_author_update})
-            await db["post_comments"].update_many(
-                {"user_id": user_id_str},
-                {"$set": {"profile_picture": s3_url, "username": username}},
+            await asyncio.gather(
+                db["posts"].update_many({"user_id": user_id_str}, {"$set": posts_author_update}),
+                db["post_comments"].update_many(
+                    {"user_id": user_id_str},
+                    {"$set": {"profile_picture": s3_url, "username": username}},
+                ),
             )
         else:
             # Insert new user details

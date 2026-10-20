@@ -32,6 +32,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import httpx
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from pymongo import UpdateOne
 
 from app.core import geo_math as gm
 from app.core.config import settings
@@ -484,6 +485,7 @@ class CoastlineProvider:
         now = datetime.now(timezone.utc)
         col = db[COASTLINE_COLLECTION]
 
+        bulk_ops = []
         for tile in tiles:
             key = tile["tile_key"]
             quads = by_tile.get(key, [])
@@ -504,14 +506,19 @@ class CoastlineProvider:
                 "fetched_at": now,
                 "updated_at": now,
             }
-            try:
-                await col.update_one(
+            bulk_ops.append(
+                UpdateOne(
                     {"tile_key": key, "source": source.value},
                     {"$set": document},
                     upsert=True,
                 )
+            )
+
+        if bulk_ops:
+            try:
+                await col.bulk_write(bulk_ops, ordered=False)
             except Exception as exc:
-                logger.warning("Failed to persist coastline tile %s: %s", key, exc)
+                logger.warning("Failed to bulk persist coastline tiles: %s", exc)
 
 
 coastline_provider = CoastlineProvider()

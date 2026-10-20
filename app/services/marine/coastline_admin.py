@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
+from pymongo import UpdateOne
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core import geo_math as gm
@@ -124,40 +125,60 @@ class CoastlineAdminService:
         col = db[COASTLINE_COLLECTION]
         tiles_written = 0
 
-        for key, quads in by_tile.items():
-            if not replace_existing:
-                existing = await col.find_one(
-                    {"tile_key": key, "source": CoastlineSource.ADMIN.value},
-                    {"segments": 1},
-                )
-                if existing and existing.get("segments"):
-                    quads = list(existing["segments"]) + quads
+        tile_items = list(by_tile.items())
+        CHUNK_SIZE = 250
+        for i in range(0, len(tile_items), CHUNK_SIZE):
+            chunk = tile_items[i : i + CHUNK_SIZE]
+            chunk_keys = [k for k, _ in chunk]
 
-            bounds = tile_bounds[key]
-            try:
-                await col.update_one(
-                    {"tile_key": key, "source": CoastlineSource.ADMIN.value},
-                    {
-                        "$set": {
-                            "tile_key": key,
-                            "source": CoastlineSource.ADMIN.value,
-                            "tile_degrees": size,
-                            "min_lat": bounds["min_lat"],
-                            "min_lon": bounds["min_lon"],
-                            "max_lat": bounds["max_lat"],
-                            "max_lon": bounds["max_lon"],
-                            "segments": quads,
-                            "segment_count": len(quads),
-                            "label": label.strip() if label else None,
-                            "fetched_at": now,
-                            "updated_at": now,
-                        }
-                    },
-                    upsert=True,
+            existing_map: Dict[str, list] = {}
+            if not replace_existing:
+                cursor = col.find(
+                    {"tile_key": {"$in": chunk_keys}, "source": CoastlineSource.ADMIN.value},
+                    {"tile_key": 1, "segments": 1},
                 )
-                tiles_written += 1
-            except Exception as exc:
-                logger.warning("Failed to write admin coastline tile %s: %s", key, exc)
+                async for doc in cursor:
+                    existing_map[doc["tile_key"]] = doc.get("segments") or []
+
+            bulk_ops = []
+            for key, quads in chunk:
+                if not replace_existing and key in existing_map:
+                    quads = existing_map[key] + quads
+
+                bounds = tile_bounds[key]
+                bulk_ops.append(
+                    UpdateOne(
+                        {"tile_key": key, "source": CoastlineSource.ADMIN.value},
+                        {
+                            "$set": {
+                                "tile_key": key,
+                                "source": CoastlineSource.ADMIN.value,
+                                "tile_degrees": size,
+                                "min_lat": bounds["min_lat"],
+                                "min_lon": bounds["min_lon"],
+                                "max_lat": bounds["max_lat"],
+                                "max_lon": bounds["max_lon"],
+                                "segments": quads,
+                                "segment_count": len(quads),
+                                "label": label.strip() if label else None,
+                                "fetched_at": now,
+                                "updated_at": now,
+                            }
+                        },
+                        upsert=True,
+                    )
+                )
+
+            if bulk_ops:
+                try:
+                    res = await col.bulk_write(bulk_ops, ordered=False)
+                    upserted = getattr(res, "upserted_count", None)
+                    if isinstance(upserted, int):
+                        tiles_written += upserted + getattr(res, "modified_count", 0)
+                    else:
+                        tiles_written += len(bulk_ops)
+                except Exception as exc:
+                    logger.warning("Failed to bulk write coastline tiles chunk: %s", exc)
 
         if tiles_written == 0:
             raise HTTPException(

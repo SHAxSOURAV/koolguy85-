@@ -140,6 +140,7 @@ def _build_mock_collection(docs: list | None = None):
     col.update_one = AsyncMock(return_value=MagicMock(modified_count=1))
     col.delete_one = AsyncMock(return_value=MagicMock(deleted_count=1))
     col.delete_many = AsyncMock(return_value=MagicMock(deleted_count=0))
+    col.bulk_write = AsyncMock(return_value=MagicMock(upserted_count=1, modified_count=0))
     col.count_documents = AsyncMock(return_value=0)
     col.create_index = AsyncMock()
 

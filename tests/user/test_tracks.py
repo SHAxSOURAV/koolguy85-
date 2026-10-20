@@ -166,6 +166,59 @@ class TestTrackEndpoints:
         assert data["points"][1]["sequence"] == 2
         assert f"/api/v1/ws/tracks/{FAKE_TRACK_ID}" in data["websocket_url"]
 
+    async def test_get_track_points_chunked(self, client, mock_db_with_user, user_auth_header):
+        track_doc = make_track_doc(status="completed")
+        pt1 = make_point_doc(sequence=1)
+        pt2 = make_point_doc(point_id=str(ObjectId()), sequence=2)
+
+        mock_db_with_user["user_tracks"].find_one = AsyncMock(return_value=track_doc)
+        mock_db_with_user["track_points"].count_documents = AsyncMock(return_value=5)
+        mock_db_with_user["track_points"].find = MagicMock(return_value=make_mock_cursor([pt1, pt2]))
+
+        res = await client.get(
+            f"/api/v1/tracks/{FAKE_TRACK_ID}/points?skip=0&limit=2",
+            headers=user_auth_header,
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["track_id"] == FAKE_TRACK_ID
+        assert len(data["points"]) == 2
+        assert data["total_points"] == 5
+        assert data["skip"] == 0
+        assert data["limit"] == 2
+        assert data["has_more"] is True
+
+    async def test_record_point_stride_decimation(self, client, mock_db_with_user, user_auth_header):
+        # Create a track with already 500 preview points
+        initial_preview = [[26.0 + i * 0.001, -80.0 - i * 0.001] for i in range(500)]
+        track_doc = make_track_doc(status="recording")
+        track_doc["preview_polyline"] = initial_preview
+        track_doc["point_count"] = 500
+
+        mock_db_with_user["user_tracks"].find_one = AsyncMock(return_value=track_doc)
+        mock_db_with_user["track_points"].insert_one = AsyncMock(
+            return_value=MagicMock(inserted_id=ObjectId(FAKE_POINT_ID))
+        )
+        mock_db_with_user["user_tracks"].update_one = AsyncMock()
+
+        res = await client.post(
+            f"/api/v1/tracks/{FAKE_TRACK_ID}/point",
+            json={
+                "latitude": 27.123456,
+                "longitude": -81.654321,
+                "speed_mph": 25.0,
+            },
+            headers=user_auth_header,
+        )
+        assert res.status_code == 201
+        update_call = mock_db_with_user["user_tracks"].update_one.call_args
+        updated_preview = update_call[0][1]["$set"]["preview_polyline"]
+        # Decimated by stride 2 (250 points) + 1 new point = 251 points (<= 500)
+        assert len(updated_preview) == 251
+        assert updated_preview[-1] == [27.123456, -81.654321]
+        # Preserves initial journey start
+        assert updated_preview[0] == initial_preview[0]
+
     async def test_list_tracks(self, client, mock_db_with_user, user_auth_header):
         t1 = make_track_doc(track_id=str(ObjectId()))
         t2 = make_track_doc(track_id=str(ObjectId()))

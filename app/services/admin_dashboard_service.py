@@ -220,12 +220,15 @@ class AdminDashboardService:
 
         if search:
             s = search.strip()
-            matching_uds = user_details_col.find({
-                "$or": [
-                    {"full_name": {"$regex": s, "$options": "i"}},
-                    {"username": {"$regex": s, "$options": "i"}},
-                ]
-            })
+            matching_uds = user_details_col.find(
+                {
+                    "$or": [
+                        {"full_name": {"$regex": s, "$options": "i"}},
+                        {"username": {"$regex": s, "$options": "i"}},
+                    ]
+                },
+                {"user_id": 1},
+            ).limit(200)
             matched_uids = []
             async for ud in matching_uds:
                 matched_uids.append(ud.get("user_id"))
@@ -251,13 +254,29 @@ class AdminDashboardService:
             skip = (page - 1) * size
 
         total_task = users_col.count_documents(query)
-        docs_task = users_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        docs_task = users_col.find(
+            query,
+            {
+                "email": 1,
+                "created_at": 1,
+                "is_blocked": 1,
+                "blocked_reason": 1,
+                "is_hidden": 1,
+                "hidden_reason": 1,
+                "is_identity_verified": 1,
+                "is_verified": 1,
+                "is_onboarding_complete": 1,
+            },
+        ).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
         total, user_docs = await asyncio.gather(total_task, docs_task)
 
         items: List[Dict[str, Any]] = []
         if user_docs:
             uids = [str(u["_id"]) for u in user_docs]
-            details_docs = await user_details_col.find({"user_id": {"$in": uids}}).to_list(length=len(uids))
+            details_docs = await user_details_col.find(
+                {"user_id": {"$in": uids}},
+                {"user_id": 1, "full_name": 1, "username": 1, "profile_picture": 1},
+            ).to_list(length=len(uids))
             details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
 
             for user_doc in user_docs:

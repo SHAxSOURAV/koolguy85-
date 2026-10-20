@@ -59,7 +59,7 @@ async def get_current_user(
 
     # Check token blacklist
     tokens_col = db["token_blacklist"]
-    blacklisted = await tokens_col.find_one({"token": token})
+    blacklisted = await tokens_col.find_one({"token": token}, {"_id": 1})
     if blacklisted:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -86,7 +86,10 @@ async def get_current_user(
         )
 
     users_col = db["users"]
-    user = await users_col.find_one({"_id": obj_id})
+    user = await users_col.find_one(
+        {"_id": obj_id},
+        {"password_hash": 0, "otp_code": 0, "reset_otp_code": 0},
+    )
 
     if not user or not user.get("is_active", True):
         raise HTTPException(

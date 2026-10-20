@@ -153,26 +153,36 @@ class AdvertisementService:
         now = datetime.now(timezone.utc)
 
         query: Dict[str, Any] = {"is_deleted": {"$ne": True}}
+        filter_conditions = []
 
         if search and search.strip():
             s = search.strip()
-            query["$or"] = [
-                {"title": {"$regex": s, "$options": "i"}},
-                {"redirect_url": {"$regex": s, "$options": "i"}},
-            ]
+            filter_conditions.append({
+                "$or": [
+                    {"title": {"$regex": s, "$options": "i"}},
+                    {"redirect_url": {"$regex": s, "$options": "i"}},
+                ]
+            })
 
-        all_docs = await ads_col.find(query).sort("created_at", -1).to_list(length=1000)
+        if status_filter and status_filter.strip().lower() not in ["all", ""]:
+            sf = status_filter.strip().lower()
+            if sf == "paused":
+                filter_conditions.append({"is_active": False})
+            elif sf == "scheduled":
+                filter_conditions.append({"is_active": {"$ne": False}, "start_date": {"$gt": now}})
+            elif sf == "expired":
+                filter_conditions.append({"is_active": {"$ne": False}, "end_date": {"$lt": now}})
+            elif sf == "active":
+                filter_conditions.append({
+                    "is_active": {"$ne": False},
+                    "$and": [
+                        {"$or": [{"start_date": None}, {"start_date": {"$lte": now}}]},
+                        {"$or": [{"end_date": None}, {"end_date": {"$gte": now}}]},
+                    ]
+                })
 
-        # Apply status filtering in memory based on dynamic date calculation
-        filtered_docs = []
-        for idx, doc in enumerate(all_docs, 1):
-            doc_status = compute_ad_status(doc, now)
-            if status_filter and status_filter.strip().lower() not in ["all", ""]:
-                if doc_status.lower() != status_filter.strip().lower():
-                    continue
-            filtered_docs.append(doc)
-
-        total = len(filtered_docs)
+        if filter_conditions:
+            query["$and"] = filter_conditions
 
         if offset is not None:
             skip = max(0, offset)
@@ -181,7 +191,11 @@ class AdvertisementService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        paged_docs = filtered_docs[skip : skip + size]
+        total_task = ads_col.count_documents(query)
+        docs_task = ads_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+        total, paged_docs = await asyncio.gather(total_task, docs_task)
+        if total == 0 and paged_docs:
+            total = len(paged_docs)
         items = [format_advertisement_doc(doc, index_offset=skip + i + 1) for i, doc in enumerate(paged_docs)]
         has_more = (skip + len(items)) < total
 
@@ -401,7 +415,7 @@ class AdvertisementService:
             "is_active": True,
             "start_date": {"$lte": now},
             "end_date": {"$gte": now},
-        })
+        }).limit(100)
         active_list = []
         async for doc in cursor:
             active_list.append({

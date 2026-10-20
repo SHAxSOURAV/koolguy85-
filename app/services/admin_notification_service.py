@@ -98,7 +98,10 @@ class AdminNotificationService:
         # Trigger OneSignal push notification to admin users if onesignal_id registered
         try:
             users_col = db["users"]
-            admin_users = await users_col.find({"role": "Admin", "onesignal_id": {"$exists": True, "$ne": None}}).to_list(length=100)
+            admin_users = await users_col.find(
+                {"role": "Admin", "onesignal_id": {"$exists": True, "$ne": None}},
+                {"onesignal_id": 1},
+            ).to_list(length=100)
             admin_player_ids = [u["onesignal_id"] for u in admin_users if u.get("onesignal_id")]
             if admin_player_ids:
                 await onesignal_service.send_notification(
@@ -171,7 +174,10 @@ class AdminNotificationService:
 
         try:
             users_col = db["users"]
-            admin_users = await users_col.find({"role": "Admin", "onesignal_id": {"$exists": True, "$ne": None}}).to_list(length=100)
+            admin_users = await users_col.find(
+                {"role": "Admin", "onesignal_id": {"$exists": True, "$ne": None}},
+                {"onesignal_id": 1},
+            ).to_list(length=100)
             admin_player_ids = [u["onesignal_id"] for u in admin_users if u.get("onesignal_id")]
             if admin_player_ids:
                 await onesignal_service.send_notification(
@@ -327,7 +333,18 @@ class AdminNotificationService:
             formatted_docs = [format_notification_doc(d) for d in raw_docs]
             uids = list({f.get("user_id") for f in formatted_docs if f and f.get("user_id")})
 
-            details_docs = await user_details_col.find({"user_id": {"$in": uids}}).to_list(length=len(uids)) if uids else []
+            details_docs = await user_details_col.find(
+                {"user_id": {"$in": uids}},
+                {
+                    "user_id": 1,
+                    "full_name": 1,
+                    "username": 1,
+                    "profile_picture": 1,
+                    "city": 1,
+                    "state": 1,
+                    "experience_label": 1,
+                },
+            ).to_list(length=len(uids)) if uids else []
             details_map = {d["user_id"]: d for d in details_docs if "user_id" in d}
 
             for formatted in formatted_docs:

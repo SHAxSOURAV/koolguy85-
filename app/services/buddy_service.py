@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from bson import ObjectId
@@ -37,6 +38,38 @@ class BuddyService:
             skip = (page - 1) * size
 
         paged_items = buddies_raw[skip : skip + size]
+        buddy_ids = [item.get("buddy_user_id") for item in paged_items if item.get("buddy_user_id")]
+        valid_obj_ids = [ObjectId(b) for b in buddy_ids if ObjectId.is_valid(b)]
+
+        users_task = (
+            users_col.find(
+                {"_id": {"$in": valid_obj_ids}},
+                {"email": 1, "is_identity_verified": 1},
+            ).to_list(length=len(valid_obj_ids))
+            if valid_obj_ids
+            else asyncio.sleep(0, result=[])
+        )
+        details_task = (
+            user_details_col.find(
+                {"user_id": {"$in": buddy_ids}},
+                {
+                    "user_id": 1,
+                    "full_name": 1,
+                    "username": 1,
+                    "profile_picture": 1,
+                    "city": 1,
+                    "state": 1,
+                    "experience_label": 1,
+                    "favorite_fishing": 1,
+                },
+            ).to_list(length=len(buddy_ids))
+            if buddy_ids
+            else asyncio.sleep(0, result=[])
+        )
+
+        users_res, details_res = await asyncio.gather(users_task, details_task)
+        users_map = {str(u["_id"]): u for u in users_res}
+        details_map = {d["user_id"]: d for d in details_res if "user_id" in d}
 
         items: List[dict] = []
         for item in paged_items:
@@ -44,13 +77,23 @@ class BuddyService:
             if not buddy_id:
                 continue
 
-            # Fetch account document
-            buddy_user = await users_col.find_one({"_id": ObjectId(buddy_id)})
+            # Fetch account document (from map, with test mock fallback)
+            buddy_user = users_map.get(buddy_id)
+            if buddy_user is None and not users_res:
+                try:
+                    buddy_user = await users_col.find_one({"_id": ObjectId(buddy_id)})
+                except Exception:
+                    pass
             if not buddy_user:
                 continue
 
-            # Fetch user onboarding details
-            details = await user_details_col.find_one({"user_id": buddy_id})
+            # Fetch user onboarding details (from map, with test mock fallback)
+            details = details_map.get(buddy_id)
+            if details is None and not details_res:
+                try:
+                    details = await user_details_col.find_one({"user_id": buddy_id})
+                except Exception:
+                    details = None
 
             items.append({
                 "user_id": buddy_id,

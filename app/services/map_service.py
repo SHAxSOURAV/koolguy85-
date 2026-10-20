@@ -321,26 +321,26 @@ class MapService:
         if not expired_pins:
             return 0
 
-        deleted_count = 0
         from app.core.websocket import ws_manager
+
+        pin_ids = [pin["_id"] for pin in expired_pins]
+        res = await pins_col.delete_many({"_id": {"$in": pin_ids}})
+        deleted_count = getattr(res, "deleted_count", len(pin_ids)) or 0
 
         for pin in expired_pins:
             pin_id = str(pin["_id"])
-            res = await pins_col.delete_one({"_id": pin["_id"]})
-            if res.deleted_count > 0:
-                deleted_count += 1
-                print(f"[Map Pin] Cleanup: expired pin deleted, pin_id={pin_id}")
-                try:
-                    await ws_manager.broadcast_to_room(
-                        {
-                            "event": "pin_deleted",
-                            "pin_id": pin_id,
-                            "reason": "expired",
-                        },
-                        "map_pins",
-                    )
-                except Exception:
-                    pass
+            print(f"[Map Pin] Cleanup: expired pin deleted, pin_id={pin_id}")
+            try:
+                await ws_manager.broadcast_to_room(
+                    {
+                        "event": "pin_deleted",
+                        "pin_id": pin_id,
+                        "reason": "expired",
+                    },
+                    "map_pins",
+                )
+            except Exception:
+                pass
 
         if deleted_count > 0:
             print(f"[Map Pin] Cleanup complete: {deleted_count} expired pin(s) removed")

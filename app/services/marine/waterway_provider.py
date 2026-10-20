@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import httpx
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from pymongo import UpdateOne
 
 from app.core.config import settings
 
@@ -190,6 +191,7 @@ class WaterwayProvider:
                 ways = self._parse_elements(elements)
 
                 now = datetime.now(timezone.utc)
+                bulk_ops = []
                 for t in missing_tiles:
                     # Filter ways touching this tile's bbox
                     t_min_lat, t_min_lon = t["min_lat"], t["min_lon"]
@@ -200,19 +202,24 @@ class WaterwayProvider:
                         if any(t_min_lat <= p[0] <= t_max_lat and t_min_lon <= p[1] <= t_max_lon for p in geom):
                             tile_ways.append(w)
 
-                    await db[WATERWAY_COLLECTION].update_one(
-                        {"tile_key": t["tile_key"]},
-                        {
-                            "$set": {
-                                "tile_key": t["tile_key"],
-                                "tile_degrees": t["tile_degrees"],
-                                "fetched_at": now,
-                                "source": "overpass",
-                                "waterways": tile_ways,
-                            }
-                        },
-                        upsert=True,
+                    bulk_ops.append(
+                        UpdateOne(
+                            {"tile_key": t["tile_key"]},
+                            {
+                                "$set": {
+                                    "tile_key": t["tile_key"],
+                                    "tile_degrees": t["tile_degrees"],
+                                    "fetched_at": now,
+                                    "source": "overpass",
+                                    "waterways": tile_ways,
+                                }
+                            },
+                            upsert=True,
+                        )
                     )
+
+                if bulk_ops:
+                    await db[WATERWAY_COLLECTION].bulk_write(bulk_ops, ordered=False)
                 return len(missing_tiles)
             finally:
                 self._inflight.pop(fetch_key, None)

@@ -169,3 +169,14 @@ class TrackListResponse(BaseModel):
     """Paginated list of recorded tracks."""
     tracks: List[TrackSummaryResponse] = Field(default_factory=list)
     total_count: int = Field(..., description="Total count matching filter")
+
+
+class TrackPointsChunkResponse(BaseModel):
+    """Chunk of sequential GPS points for a track session."""
+    track_id: str = Field(..., description="Unique track session ID")
+    points: List[TrackPointResponse] = Field(default_factory=list, description="Chunk of GPS breadcrumb points")
+    total_points: int = Field(..., description="Total points recorded for this track")
+    skip: int = Field(0, description="Offset for pagination")
+    limit: int = Field(500, description="Chunk size limit")
+    has_more: bool = Field(False, description="Whether more points exist after this chunk")
+

@@ -422,7 +422,10 @@ async def websocket_track_stream(
             pass
         return
 
-    track = await db[TRACK_COLLECTION].find_one({"_id": track_obj_id, "user_id": user_id})
+    track = await db[TRACK_COLLECTION].find_one(
+        {"_id": track_obj_id, "user_id": user_id},
+        {"_id": 1, "title": 1, "status": 1, "point_count": 1},
+    )
     if not track:
         try:
             await websocket.accept()

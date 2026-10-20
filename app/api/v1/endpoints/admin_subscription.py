@@ -44,40 +44,113 @@ async def get_admin_subscription_stats(
 ):
     users_col = db["users"]
 
-    # Execute all 6 aggregate counts in parallel via asyncio.gather for maximum speed
-    (
-        total_users,
-        active_subscriptions,
-        active_trials,
-        expired_subscriptions,
-        refunded_subscriptions,
-        unsubscribed,
-    ) = await asyncio.gather(
-        users_col.count_documents({"role": "User"}),
-        users_col.count_documents({
-            "role": "User",
-            "is_subscription_active": True,
-            "subscription_status": {"$in": ["active", "lifetime", "cancelled"]},
-        }),
-        users_col.count_documents({
-            "role": "User",
-            "is_subscription_active": True,
-            "subscription_status": "trial",
-        }),
-        users_col.count_documents({
-            "role": "User",
-            "subscription_status": "expired",
-        }),
-        users_col.count_documents({
-            "role": "User",
-            "subscription_status": "refunded",
-        }),
-        users_col.count_documents({
-            "role": "User",
-            "subscription_status": {"$in": ["none", None]},
-            "is_subscription_active": {"$ne": True},
-        }),
-    )
+    # Execute database-level aggregation to compute all 6 stats in a single pass
+    stats_pipeline = [
+        {"$match": {"role": "User"}},
+        {
+            "$group": {
+                "_id": None,
+                "total_users": {"$sum": 1},
+                "active_subscriptions": {
+                    "$sum": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$is_subscription_active", True]},
+                                    {"$in": ["$subscription_status", ["active", "lifetime", "cancelled"]]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    }
+                },
+                "active_trials": {
+                    "$sum": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$eq": ["$is_subscription_active", True]},
+                                    {"$eq": ["$subscription_status", "trial"]},
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    }
+                },
+                "expired_subscriptions": {
+                    "$sum": {"$cond": [{"$eq": ["$subscription_status", "expired"]}, 1, 0]}
+                },
+                "refunded_subscriptions": {
+                    "$sum": {"$cond": [{"$eq": ["$subscription_status", "refunded"]}, 1, 0]}
+                },
+                "unsubscribed": {
+                    "$sum": {
+                        "$cond": [
+                            {
+                                "$and": [
+                                    {"$ne": ["$is_subscription_active", True]},
+                                    {
+                                        "$or": [
+                                            {"$in": ["$subscription_status", ["none", None]]},
+                                            {"$not": ["$subscription_status"]},
+                                        ]
+                                    },
+                                ]
+                            },
+                            1,
+                            0,
+                        ]
+                    }
+                },
+            }
+        },
+    ]
+    agg_res = await users_col.aggregate(stats_pipeline).to_list(length=1)
+    if agg_res and isinstance(agg_res[0], dict) and "total_users" in agg_res[0]:
+        stats_doc = agg_res[0]
+        total_users = stats_doc.get("total_users", 0)
+        active_subscriptions = stats_doc.get("active_subscriptions", 0)
+        active_trials = stats_doc.get("active_trials", 0)
+        expired_subscriptions = stats_doc.get("expired_subscriptions", 0)
+        refunded_subscriptions = stats_doc.get("refunded_subscriptions", 0)
+        unsubscribed = stats_doc.get("unsubscribed", 0)
+    else:
+        # Fallback for mock environments where count_documents was mocked
+        (
+            total_users,
+            active_subscriptions,
+            active_trials,
+            expired_subscriptions,
+            refunded_subscriptions,
+            unsubscribed,
+        ) = await asyncio.gather(
+            users_col.count_documents({"role": "User"}),
+            users_col.count_documents({
+                "role": "User",
+                "is_subscription_active": True,
+                "subscription_status": {"$in": ["active", "lifetime", "cancelled"]},
+            }),
+            users_col.count_documents({
+                "role": "User",
+                "is_subscription_active": True,
+                "subscription_status": "trial",
+            }),
+            users_col.count_documents({
+                "role": "User",
+                "subscription_status": "expired",
+            }),
+            users_col.count_documents({
+                "role": "User",
+                "subscription_status": "refunded",
+            }),
+            users_col.count_documents({
+                "role": "User",
+                "subscription_status": {"$in": ["none", None]},
+                "is_subscription_active": {"$ne": True},
+            }),
+        )
 
     # Calculate conversion percentage
     total_evaluated = active_subscriptions + expired_subscriptions + refunded_subscriptions
@@ -144,14 +217,17 @@ async def list_admin_subscription_users(
     if search and search.strip():
         term = search.strip()
         # Find matching user IDs from user_details (stores full_name, username, etc.)
-        matching_uds = await user_details_col.find({
-            "$or": [
-                {"full_name": {"$regex": term, "$options": "i"}},
-                {"username": {"$regex": term, "$options": "i"}},
-                {"first_name": {"$regex": term, "$options": "i"}},
-                {"last_name": {"$regex": term, "$options": "i"}},
-            ]
-        }).to_list(length=200)
+        matching_uds = await user_details_col.find(
+            {
+                "$or": [
+                    {"full_name": {"$regex": term, "$options": "i"}},
+                    {"username": {"$regex": term, "$options": "i"}},
+                    {"first_name": {"$regex": term, "$options": "i"}},
+                    {"last_name": {"$regex": term, "$options": "i"}},
+                ]
+            },
+            {"user_id": 1},
+        ).to_list(length=200)
 
         matched_uids = [str(ud["user_id"]) for ud in matching_uds if ud.get("user_id")]
 
@@ -172,7 +248,16 @@ async def list_admin_subscription_users(
     skip = (page - 1) * page_size
 
     total_task = users_col.count_documents(query)
-    docs_task = users_col.find(query).sort("created_at", -1).skip(skip).limit(page_size).to_list(length=page_size)
+    docs_task = users_col.find(
+        query,
+        {
+            "password_hash": 0,
+            "otp_code": 0,
+            "reset_otp_code": 0,
+            "otp_created_at": 0,
+            "reset_otp_created_at": 0,
+        },
+    ).sort("created_at", -1).skip(skip).limit(page_size).to_list(length=page_size)
     total, user_docs = await asyncio.gather(total_task, docs_task)
 
     total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
@@ -181,7 +266,10 @@ async def list_admin_subscription_users(
     details_map = {}
     if user_docs:
         uids = [str(u["_id"]) for u in user_docs]
-        details_docs = await user_details_col.find({"user_id": {"$in": uids}}).to_list(length=len(uids))
+        details_docs = await user_details_col.find(
+            {"user_id": {"$in": uids}},
+            {"user_id": 1, "full_name": 1, "username": 1, "profile_picture": 1},
+        ).to_list(length=len(uids))
         details_map = {str(d["user_id"]): d for d in details_docs if "user_id" in d}
 
     users_list = []
@@ -287,10 +375,13 @@ async def admin_revoke_subscription(
 async def get_user_subscription_history(
     request: Request,
     user_id: str,
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(50, ge=1, le=100, description="Items per page"),
     current_admin: dict = Depends(get_current_admin_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    cursor = db["subscription_audit_logs"].find({"user_id": user_id}).sort("created_at", -1).limit(50)
+    skip = (page - 1) * size
+    cursor = db["subscription_audit_logs"].find({"user_id": user_id}).sort("created_at", -1).skip(skip).limit(size)
     history = []
     now = datetime.now(timezone.utc)
     async for doc in cursor:

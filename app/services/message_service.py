@@ -105,9 +105,10 @@ class MessageService:
 
         # Find blocked user IDs
         blocks_col = db["user_blocks"]
-        block_cursor = blocks_col.find({
-            "$or": [{"blocker_id": current_user_id}, {"blocked_id": current_user_id}]
-        })
+        block_cursor = blocks_col.find(
+            {"$or": [{"blocker_id": current_user_id}, {"blocked_id": current_user_id}]},
+            {"blocker_id": 1, "blocked_id": 1},
+        ).limit(1000)
         blocked_ids = set()
         async for b_doc in block_cursor:
             blocked_ids.add(b_doc.get("blocked_id") if b_doc.get("blocker_id") == current_user_id else b_doc.get("blocker_id"))
@@ -123,25 +124,31 @@ class MessageService:
                 {"username": {"$regex": q, "$options": "i"}},
             ]
 
-        cursor = user_details_col.find(ud_filter)
+        cursor = user_details_col.find(ud_filter, {"user_id": 1}).limit(100)
         matched_uids = []
         async for ud in cursor:
             matched_uids.append(ud.get("user_id"))
 
         # Also search email prefix in users collection
         if q:
-            u_cursor = users_col.find({
-                "email": {"$regex": q, "$options": "i"},
-                "_id": {"$ne": current_user["_id"]}
-            })
+            u_cursor = users_col.find(
+                {
+                    "email": {"$regex": q, "$options": "i"},
+                    "_id": {"$ne": current_user["_id"]},
+                },
+                {"_id": 1},
+            ).limit(100)
             async for udoc in u_cursor:
                 uid_str = str(udoc["_id"])
                 if uid_str not in blocked_ids and uid_str not in matched_uids:
                     matched_uids.append(uid_str)
 
-        # If no query provided, return all non-blocked users
+        # If no query provided, return non-blocked users (capped at 100)
         if not q and not matched_uids:
-            all_u_cursor = users_col.find({"_id": {"$ne": current_user["_id"]}})
+            all_u_cursor = users_col.find(
+                {"_id": {"$ne": current_user["_id"]}},
+                {"_id": 1},
+            ).limit(100)
             async for udoc in all_u_cursor:
                 uid_str = str(udoc["_id"])
                 if uid_str not in blocked_ids and uid_str not in matched_uids:
@@ -335,9 +342,6 @@ class MessageService:
             {"$sort": {"last_message_time": -1}},
         ]
 
-        conv_agg = await messages_col.aggregate(pipeline).to_list(length=1000)
-        total = len(conv_agg)
-
         if offset is not None:
             skip = max(0, offset)
             page = (skip // size) + 1 if size > 0 else 1
@@ -345,7 +349,26 @@ class MessageService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        page_convs = conv_agg[skip : skip + size]
+        facet_pipeline = pipeline + [
+            {
+                "$facet": {
+                    "metadata": [{"$count": "total"}],
+                    "data": [{"$skip": skip}, {"$limit": size}],
+                }
+            }
+        ]
+
+        agg_res = await messages_col.aggregate(facet_pipeline).to_list(length=1)
+        if agg_res and isinstance(agg_res[0], dict):
+            if "data" in agg_res[0]:
+                total = agg_res[0]["metadata"][0]["total"] if agg_res[0].get("metadata") else 0
+                page_convs = agg_res[0].get("data", [])
+            else:
+                total = len(agg_res)
+                page_convs = agg_res[skip : skip + size]
+        else:
+            total = 0
+            page_convs = []
         other_uids = [c["_id"] for c in page_convs]
 
         total_unread_conversations = 0

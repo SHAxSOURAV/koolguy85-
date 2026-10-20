@@ -109,7 +109,10 @@ class PostService:
 
     async def get_author_summary(self, db: AsyncIOMotorDatabase, user_id_str: str) -> Optional[dict]:
         user_details_col = db["user_details"]
-        details = await user_details_col.find_one({"user_id": user_id_str})
+        details = await user_details_col.find_one(
+            {"user_id": user_id_str},
+            {"user_id": 1, "full_name": 1, "username": 1, "profile_picture": 1},
+        )
         if not details:
             return {
                 "user_id": user_id_str,
@@ -236,7 +239,7 @@ class PostService:
 
             async def _fetch_follows():
                 try:
-                    f_cursor = follows_col.find({"follower_id": current_user_id}, {"following_id": 1})
+                    f_cursor = follows_col.find({"follower_id": current_user_id}, {"following_id": 1}).limit(1000)
                     return [doc["following_id"] async for doc in f_cursor if "following_id" in doc]
                 except Exception:
                     return []
@@ -247,7 +250,7 @@ class PostService:
                     b_cursor = b_col.find(
                         {"$or": [{"user_id": current_user_id}, {"buddy_user_id": current_user_id}]},
                         {"user_id": 1, "buddy_user_id": 1}
-                    )
+                    ).limit(1000)
                     b_set = set()
                     async for b_doc in b_cursor:
                         if b_doc.get("user_id") == current_user_id:
@@ -433,7 +436,8 @@ class PostService:
 
         if current_user_id and post_ids:
             likes_task = likes_col.find(
-                {"post_id": {"$in": post_ids}, "user_id": current_user_id}
+                {"post_id": {"$in": post_ids}, "user_id": current_user_id},
+                {"post_id": 1, "reaction_type": 1},
             ).to_list(length=len(post_ids))
 
             saved_task = db["saved_posts"].find(
@@ -464,7 +468,10 @@ class PostService:
         user_ids = list({doc.get("user_id") for doc in paged_docs if doc.get("user_id")})
         author_map = {}
         if user_ids:
-            details_docs = await db["user_details"].find({"user_id": {"$in": user_ids}}).to_list(length=len(user_ids))
+            details_docs = await db["user_details"].find(
+                {"user_id": {"$in": user_ids}},
+                {"user_id": 1, "full_name": 1, "username": 1, "profile_picture": 1},
+            ).to_list(length=len(user_ids))
             for ud in details_docs:
                 u_id = ud.get("user_id")
                 username = ud.get("username", "")
@@ -567,10 +574,10 @@ class PostService:
         if author_summary:
             formatted["author"] = author_summary
         if current_user_id:
-            likes_task = likes_col.find_one({"post_id": post_id, "user_id": current_user_id})
-            saved_task = db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
-            shares_task = db["post_shares"].find_one({"post_id": post_id, "user_id": current_user_id})
-            hidden_task = db["user_hidden_posts"].find_one({"post_id": post_id, "user_id": current_user_id})
+            likes_task = likes_col.find_one({"post_id": post_id, "user_id": current_user_id}, {"reaction_type": 1})
+            saved_task = db["saved_posts"].find_one({"post_id": post_id, "user_id": current_user_id}, {"_id": 1})
+            shares_task = db["post_shares"].find_one({"post_id": post_id, "user_id": current_user_id}, {"_id": 1})
+            hidden_task = db["user_hidden_posts"].find_one({"post_id": post_id, "user_id": current_user_id}, {"_id": 1})
 
             liked, saved_doc, shared_doc, hidden_doc = await asyncio.gather(
                 likes_task, saved_task, shares_task, hidden_task
@@ -845,7 +852,7 @@ class PostService:
         target_ids = [post_id, obj_id, str(obj_id)]
 
         # 1. Collect all comment IDs belonging to this post
-        comments_cursor = db["post_comments"].find({"post_id": {"$in": target_ids}}, {"_id": 1})
+        comments_cursor = db["post_comments"].find({"post_id": {"$in": target_ids}}, {"_id": 1}).limit(5000)
         comment_ids_list = [str(c["_id"]) async for c in comments_cursor]
 
         # 2. Delete all notifications associated with this post and its comments
@@ -864,7 +871,23 @@ class PostService:
         except Exception:
             pass
 
-        # 3. Delete uploaded images from AWS S3
+        # 3. Commit database deletion first
+        await posts_col.delete_one({"_id": obj_id})
+        await db["post_likes"].delete_many({"post_id": {"$in": target_ids}})
+        await db["post_comments"].delete_many({"post_id": {"$in": target_ids}})
+        if len(comment_ids_list) > 500:
+            await db["comment_reactions"].delete_many({"post_id": {"$in": target_ids}})
+            for i in range(0, len(comment_ids_list), 500):
+                sub_chunk = comment_ids_list[i : i + 500]
+                await db["comment_reactions"].delete_many({"comment_id": {"$in": sub_chunk}})
+        else:
+            await db["comment_reactions"].delete_many({"$or": [{"post_id": {"$in": target_ids}}, {"comment_id": {"$in": comment_ids_list}}]})
+        await db["saved_posts"].delete_many({"post_id": {"$in": target_ids}})
+        await db["post_shares"].delete_many({"post_id": {"$in": target_ids}})
+        await db["user_hidden_posts"].delete_many({"post_id": {"$in": target_ids}})
+        await db["post_reports"].delete_many({"post_id": {"$in": target_ids}})
+
+        # 4. Safely delete uploaded images from AWS S3 after database deletion succeeds
         post_images = existing_post.get("images") or []
         for img_url in post_images:
             if img_url and isinstance(img_url, str):
@@ -874,15 +897,6 @@ class PostService:
                         s3_service.delete_file(parsed_path)
                 except Exception:
                     pass
-
-        await posts_col.delete_one({"_id": obj_id})
-        await db["post_likes"].delete_many({"post_id": {"$in": target_ids}})
-        await db["post_comments"].delete_many({"post_id": {"$in": target_ids}})
-        await db["comment_reactions"].delete_many({"$or": [{"post_id": {"$in": target_ids}}, {"comment_id": {"$in": comment_ids_list}}]})
-        await db["saved_posts"].delete_many({"post_id": {"$in": target_ids}})
-        await db["post_shares"].delete_many({"post_id": {"$in": target_ids}})
-        await db["user_hidden_posts"].delete_many({"post_id": {"$in": target_ids}})
-        await db["post_reports"].delete_many({"post_id": {"$in": target_ids}})
 
         return {"message": "Post deleted successfully."}
 

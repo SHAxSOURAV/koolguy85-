@@ -325,10 +325,10 @@ class TestAdminVerification:
         }
 
         mock_db_with_user["user_verifications"].find = MagicMock(return_value=make_mock_cursor([doc1]))
-        mock_db_with_user["user_verifications"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+        mock_db_with_user["user_verifications"].update_many = AsyncMock(return_value=MagicMock(modified_count=1))
 
         purged = await verification_service.cleanup_rejected_verifications_after_3_days(mock_db_with_user)
         assert purged == 1
-        assert mock_db_with_user["user_verifications"].update_one.called
+        assert mock_db_with_user["user_verifications"].update_many.called
 
 

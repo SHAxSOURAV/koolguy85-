@@ -40,7 +40,7 @@ class UserPublicProfileService:
             )
 
         # 2. Verify target user existence
-        target_user = await users_col.find_one({"_id": obj_id})
+        target_user = await users_col.find_one({"_id": obj_id}, {"email": 1})
         if not target_user:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -60,7 +60,7 @@ class UserPublicProfileService:
                     {"blocker_id": current_user_id, "blocked_id": target_user_id},
                     {"blocker_id": target_user_id, "blocked_id": current_user_id},
                 ]
-            })
+            }, {"_id": 1})
             if block_exists:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -69,7 +69,7 @@ class UserPublicProfileService:
             follow_task = follows_col.find_one({
                 "follower_id": current_user_id,
                 "following_id": target_user_id,
-            })
+            }, {"_id": 1})
             unread_task = messages_col.count_documents({
                 "sender_id": target_user_id,
                 "recipient_id": current_user_id,
@@ -83,14 +83,9 @@ class UserPublicProfileService:
             {"$group": {"_id": None, "total_likes": {"$sum": "$likes_count"}}},
         ]
 
-        host_rev_pipeline = [
-            {"$match": {"reviewee_user_id": target_user_id, "review_type": "host"}},
-            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
-        ]
-
-        buddy_rev_pipeline = [
-            {"$match": {"reviewee_user_id": target_user_id, "review_type": "buddy"}},
-            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        reviews_pipeline = [
+            {"$match": {"reviewee_user_id": target_user_id, "review_type": {"$in": ["host", "buddy"]}}},
+            {"$group": {"_id": "$review_type", "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
         ]
 
         hosted_query = {
@@ -120,8 +115,7 @@ class UserPublicProfileService:
         following_task = follows_col.count_documents({"follower_id": target_user_id})
         posts_task = posts_col.count_documents({"user_id": target_user_id, "is_deleted": {"$ne": True}})
         likes_task = posts_col.aggregate(pipeline_likes).to_list(length=1)
-        host_agg_task = reviews_col.aggregate(host_rev_pipeline).to_list(length=1)
-        buddy_agg_task = reviews_col.aggregate(buddy_rev_pipeline).to_list(length=1)
+        reviews_agg_task = reviews_col.aggregate(reviews_pipeline).to_list(length=2)
         hosted_trips_task = trips_col.count_documents(hosted_query)
         joined_trips_task = trips_col.count_documents(joined_query)
 
@@ -131,8 +125,7 @@ class UserPublicProfileService:
             following_task,
             posts_task,
             likes_task,
-            host_agg_task,
-            buddy_agg_task,
+            reviews_agg_task,
             hosted_trips_task,
             joined_trips_task,
         ]
@@ -148,12 +141,11 @@ class UserPublicProfileService:
         following_count = results[2]
         total_posts_count = results[3]
         agg_res = results[4]
-        host_agg = results[5]
-        buddy_agg = results[6]
-        hosted_trips_count = results[7]
-        joined_trips_count = results[8]
+        rev_agg = results[5]
+        hosted_trips_count = results[6]
+        joined_trips_count = results[7]
 
-        idx = 9
+        idx = 8
         is_following = False
         if follow_task is not None:
             is_following = bool(results[idx])
@@ -170,10 +162,13 @@ class UserPublicProfileService:
             if agg_res and "total_likes" in agg_res[0]
             else 0
         )
-        host_reviews_count = host_agg[0]["total"] if host_agg else 0
-        host_rating = round(host_agg[0]["avg_rating"], 1) if host_agg else 0.0
-        buddy_reviews_count = buddy_agg[0]["total"] if buddy_agg else 0
-        buddy_rating = round(buddy_agg[0]["avg_rating"], 1) if buddy_agg else 0.0
+        rev_map = {r["_id"]: r for r in (rev_agg or []) if isinstance(r, dict) and "_id" in r}
+        host_doc = rev_map.get("host")
+        buddy_doc = rev_map.get("buddy")
+        host_reviews_count = host_doc["total"] if host_doc else 0
+        host_rating = round(float(host_doc["avg_rating"]), 1) if host_doc and host_doc.get("avg_rating") is not None else 0.0
+        buddy_reviews_count = buddy_doc["total"] if buddy_doc else 0
+        buddy_rating = round(float(buddy_doc["avg_rating"]), 1) if buddy_doc and buddy_doc.get("avg_rating") is not None else 0.0
 
         # Username with safe fallback to email prefix
         username = (
