@@ -34,10 +34,15 @@ jobs:
             git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/koolguy85-.git main
             git reset --hard FETCH_HEAD
 
-            # 3. Build and restart Docker container with zero downtime
-            sudo docker compose up -d --build --remove-orphans
+            # 3. Build new Docker image first (minimizes downtime)
+            sudo docker compose build reelcircle-all
 
-            # 4. Clean up dangling unused images to save disk space
+            # 4. Safely stop and recreate container to prevent 'removal in progress' deadlock
+            sudo docker compose stop reelcircle-all || true
+            sudo docker rm -f reelcircle_all 2>/dev/null || true
+            sudo docker compose up -d --remove-orphans
+
+            # 5. Clean up dangling unused images to save disk space
             sudo docker image prune -f
 
             echo "✅ Container successfully updated and running on AWS!"
