@@ -30,7 +30,7 @@ class EmailService:
         try:
             msg = EmailMessage()
             from_addr = settings.FROM_EMAIL or settings.SMTP_USER
-            msg["From"] = f"Reel Circle Fishing <{from_addr}>"
+            msg["From"] = f"ReelCircle Fishing <{from_addr}>"
             msg["To"] = to_email
             msg["Subject"] = subject
             msg.set_content(body)
@@ -59,8 +59,16 @@ class EmailService:
         otp_code: str,
         expire_minutes: int,
         security_text: str,
-        app_name: str = "Reel Circle Fishing",
+        app_name: str = "ReelCircle Fishing",
+        logo_url: Optional[str] = None,
     ) -> str:
+        if not logo_url:
+            logo_url = getattr(
+                settings,
+                "BRAND_LOGO_URL",
+                "https://amzn-s3-reelcircle-bucket.s3.eu-north-1.amazonaws.com/brand/logo_brand.png",
+            )
+
         return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -82,18 +90,15 @@ class EmailService:
 
                     <!-- Brand Header -->
                     <tr>
-                        <td style="background-color: #081726; padding: 30px 24px 22px 24px; text-align: center; border-bottom: 1px solid #132E4A;">
+                        <td style="background-color: #081726; padding: 28px 24px 20px 24px; text-align: center; border-bottom: 1px solid #132E4A;">
                             <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center">
                                 <tr>
                                     <td align="center">
-                                        <div style="font-family: 'Montserrat', 'Impact', 'Segoe UI', Arial, sans-serif; font-size: 26px; font-weight: 900; font-style: italic; letter-spacing: 1.5px; color: #FFFFFF; text-transform: uppercase;">
-                                            REEL<span style="color: #7ED321;">CIRCLE</span>
-                                        </div>
-                                        <div style="font-size: 10px; font-weight: 800; letter-spacing: 5px; color: #38BDF8; text-transform: uppercase; margin-top: 3px;">
-                                            F I S H I N G
-                                        </div>
+                                        <a href="https://reelcirclefishing.com" target="_blank" style="text-decoration: none; display: inline-block;">
+                                            <img src="{logo_url}" alt="{app_name}" width="200" height="41" border="0" style="display: block; width: 200px; max-width: 100%; height: auto; margin: 0 auto; outline: none; text-decoration: none; border: 0;" />
+                                        </a>
                                         <!-- Connect • Fish • Explore pill -->
-                                        <div style="margin-top: 10px;">
+                                        <div style="margin-top: 12px;">
                                             <span style="display: inline-block; background-color: rgba(126, 211, 33, 0.12); border: 1px solid rgba(126, 211, 33, 0.3); color: #7ED321; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; padding: 3px 12px; border-radius: 9999px;">
                                                 Connect &bull; Fish &bull; Explore
                                             </span>
@@ -157,7 +162,7 @@ class EmailService:
                             </div>
 
                             <p style="margin: 0; font-size: 12px; color: #64748B; text-align: center; line-height: 1.5;">
-                                Never share this code with anyone. Reel Circle will never ask for your verification code.
+                                Never share this code with anyone. ReelCircle will never ask for your verification code.
                             </p>
 
                         </td>
@@ -206,11 +211,11 @@ class EmailService:
             f"This code will expire in {settings.OTP_EXPIRE_MINUTES} minutes.\n\n"
             f"If you did not request this verification code, please ignore this email.\n\n"
             f"Best regards,\n"
-            f"The Reel Circle Fishing Team"
+            f"The ReelCircle Fishing Team"
         )
         html_content = EmailService._build_otp_email_html(
             headline="Verify Your Email Address",
-            subtitle="Welcome to Reel Circle! Use the 6-digit verification code below to verify your email address and join the angler community:",
+            subtitle="Welcome to ReelCircle! Use the 6-digit verification code below to verify your email address and join the angler community:",
             badge_text="🛡️ Email Verification",
             otp_code=otp,
             expire_minutes=settings.OTP_EXPIRE_MINUTES,
@@ -241,11 +246,11 @@ class EmailService:
             f"This code will expire in {settings.OTP_EXPIRE_MINUTES} minutes.\n\n"
             f"If you did not request a password reset, please ignore this email.\n\n"
             f"Best regards,\n"
-            f"The Reel Circle Fishing Team"
+            f"The ReelCircle Fishing Team"
         )
         html_content = EmailService._build_otp_email_html(
             headline="Password Reset Request",
-            subtitle="We received a request to reset the password for your Reel Circle account. Use the 6-digit code below to set up a new password:",
+            subtitle="We received a request to reset the password for your ReelCircle account. Use the 6-digit code below to set up a new password:",
             badge_text="🔐 Security Verification",
             otp_code=otp,
             expire_minutes=settings.OTP_EXPIRE_MINUTES,
@@ -273,7 +278,12 @@ class EmailService:
         reason: Optional[str] = None,
     ) -> None:
         """Send a beautifully designed trip cancellation email to a confirmed participant."""
-        app_name = settings.PROJECT_NAME or "Fishing Buddy"
+        app_name = "ReelCircle Fishing"
+        logo_url = getattr(
+            settings,
+            "BRAND_LOGO_URL",
+            "https://amzn-s3-reelcircle-bucket.s3.eu-north-1.amazonaws.com/brand/logo_brand.png",
+        )
         subject = f"[{app_name}] Trip Cancelled: {trip_title}"
         safe_recipient = recipient_name or "Angler"
         safe_owner = owner_name or "The trip host"
@@ -325,10 +335,10 @@ class EmailService:
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 580px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.03);">
                     <!-- Brand Header -->
                     <tr>
-                        <td style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 28px 32px; text-align: center;">
-                            <span style="display: inline-block; font-size: 22px; font-weight: 800; color: #38bdf8; letter-spacing: 0.5px; text-decoration: none;">
-                                🎣 {app_name}
-                            </span>
+                        <td style="background: linear-gradient(135deg, #081726 0%, #0f172a 100%); padding: 26px 32px; text-align: center;">
+                            <a href="https://reelcirclefishing.com" target="_blank" style="text-decoration: none; display: inline-block;">
+                                <img src="{logo_url}" alt="{app_name}" width="200" height="41" border="0" style="display: block; width: 200px; max-width: 100%; height: auto; margin: 0 auto; outline: none; text-decoration: none; border: 0;" />
+                            </a>
                         </td>
                     </tr>
 

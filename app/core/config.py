@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     AWS_SECRET_ACCESS_KEY: str = ""
     AWS_REGION: str = "eu-north-1"
     AWS_S3_BUCKET_NAME: str = "amzn-s3-bol-automation"
+    BRAND_LOGO_URL: str = "https://amzn-s3-reelcircle-bucket.s3.eu-north-1.amazonaws.com/brand/logo_brand.png"
 
     # OneSignal Configuration
     ONESIGNAL_APP_ID: str = ""

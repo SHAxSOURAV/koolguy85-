@@ -14,7 +14,7 @@ if ($Mode -eq "admin") {
     $env:SERVER_MODE = "user"
 }
 
-Write-Host "Starting Reel Circle API Server [$Mode mode] on http://0.0.0.0:$Port/docs with hot-reload..." -ForegroundColor Green
+Write-Host "Starting ReelCircle API Server [$Mode mode] on http://0.0.0.0:$Port/docs with hot-reload..." -ForegroundColor Green
 
 if (Test-Path ".venv\Scripts\python.exe") {
     & .venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port $Port --reload

@@ -66,15 +66,15 @@ def create_app(mode: Optional[str] = None) -> FastAPI:
     server_mode = (mode or os.getenv("SERVER_MODE", settings.SERVER_MODE)).strip().lower()
 
     if server_mode == "admin":
-        title = "Reel Circle Admin API"
-        description = "Reel Circle Admin Management & Dashboard API (Port 7778)"
+        title = "ReelCircle Admin API"
+        description = "ReelCircle Admin Management & Dashboard API (Port 7778)"
     elif server_mode == "user":
-        title = "Reel Circle User API"
-        description = "Reel Circle Mobile & Community User API (Port 7777)"
+        title = "ReelCircle User API"
+        description = "ReelCircle Mobile & Community User API (Port 7777)"
     else:
         server_mode = "all"
-        title = "Reel Circle API (All Sections)"
-        description = "Reel Circle Complete API with User and Admin Sections (Port 7776)"
+        title = "ReelCircle API (All Sections)"
+        description = "ReelCircle Complete API with User and Admin Sections (Port 7776)"
 
     fastapi_app = FastAPI(
         title=title,
@@ -108,7 +108,7 @@ def create_app(mode: Optional[str] = None) -> FastAPI:
     async def root(request: Request):
         return {
             "status": "healthy",
-            "message": f"Reel Circle api is running [{server_mode} mode]",
+            "message": f"ReelCircle api is running [{server_mode} mode]",
             "mode": server_mode,
             "docs": "/docs",
             "database": settings.MONGO_DB_NAME,
