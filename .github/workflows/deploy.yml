@@ -29,9 +29,9 @@ jobs:
 
             cd /home/ubuntu/koolguy85-website
 
-            # 1. Fetch latest code for website branch
-            git fetch origin website
-            git reset --hard origin/website
+            # 1. Fetch latest code for website branch using ephemeral GitHub token
+            git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/koolguy85-.git website
+            git reset --hard FETCH_HEAD
 
             # 2. Build and restart container cleanly
             sudo docker compose build --no-cache
