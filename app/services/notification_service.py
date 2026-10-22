@@ -85,11 +85,13 @@ class NotificationService:
                 "sender_name": sender_name,
                 "sender_avatar": sender_avatar,
             }
-            await onesignal_service.send_notification(
-                player_ids=[player_id],
-                title=title,
-                message=message,
-                data=push_data,
+            asyncio.create_task(
+                onesignal_service.send_notification(
+                    player_ids=[player_id],
+                    title=title,
+                    message=message,
+                    data=push_data,
+                )
             )
 
         # Broadcast real-time notification over WebSocket if user is connected

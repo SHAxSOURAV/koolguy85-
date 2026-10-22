@@ -438,6 +438,7 @@ class TrackService:
         activity_type: Optional[str] = None,
         limit: int = 50,
         skip: int = 0,
+        include_polyline: bool = False,
     ) -> Dict[str, Any]:
         """Lists user's recorded tracks with pagination."""
         user_id = str(user["_id"])
@@ -448,10 +449,11 @@ class TrackService:
         if activity_type:
             query["activity_type"] = activity_type
 
+        projection = None if include_polyline else {"preview_polyline": 0}
         total_count = await db[TRACK_COLLECTION].count_documents(query)
         cursor = (
             db[TRACK_COLLECTION]
-            .find(query)
+            .find(query, projection)
             .sort("created_at", -1)
             .skip(max(0, int(skip)))
             .limit(min(100, max(1, int(limit))))

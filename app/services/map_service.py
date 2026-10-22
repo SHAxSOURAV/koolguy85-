@@ -54,6 +54,7 @@ class MapService:
             pins_col = db["community_map_pins"]
             await pins_col.create_index([("location", "2dsphere")])
             await pins_col.create_index([("expires_at", 1)], expireAfterSeconds=0)
+            await pins_col.create_index([("expires_at", 1), ("created_at", -1)])
 
             saved_col = db["saved_locations"]
             await saved_col.create_index([("location", "2dsphere")])

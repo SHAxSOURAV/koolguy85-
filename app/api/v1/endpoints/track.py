@@ -202,6 +202,7 @@ async def list_tracks(
     activity_type: Optional[str] = Query(None, description="Filter by activity (boat, fishing, etc.)"),
     limit: int = Query(50, ge=1, le=100, description="Items per page"),
     skip: int = Query(0, ge=0, description="Items to skip"),
+    include_polyline: bool = Query(False, description="Whether to include preview polyline coordinates (default: false for fast loading)"),
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
@@ -212,6 +213,7 @@ async def list_tracks(
         activity_type=activity_type,
         limit=limit,
         skip=skip,
+        include_polyline=include_polyline,
     )
     return TrackListResponse(**result)
 
