@@ -29,9 +29,9 @@ jobs:
 
             cd /home/ubuntu/koolguy85-dashboard
 
-            # 1. Fetch latest code for dashboard branch
-            git fetch origin dashboard
-            git reset --hard origin/dashboard
+            # 1. Fetch latest code for dashboard branch using ephemeral GitHub token
+            git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/koolguy85-.git dashboard
+            git reset --hard FETCH_HEAD
 
             # 2. Rebuild and start container cleanly
             sudo docker compose build --no-cache
