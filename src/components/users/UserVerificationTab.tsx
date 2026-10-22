@@ -70,7 +70,7 @@ export default function UserVerificationTab({
     refetch: refetchUserVerif,
   } = useGetUserVerificationQuery(userId, { skip: !userId });
 
-  // 3. Fallback or direct fetch using verification ID route (supported on remote server 16.16.106.222)
+  // 3. Fallback or direct fetch using verification ID route (supported on remote server api.reelcirclefishing.com)
   const activeVerificationId =
     userVerifData?.verification?.id || verificationIdFromProp;
 

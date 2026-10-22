@@ -17,7 +17,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 # Environment variables must be present at build time for NEXT_PUBLIC_*
-ARG NEXT_PUBLIC_API_BASE_URL=http://16.16.106.222:7776
+ARG NEXT_PUBLIC_API_BASE_URL=https://api.reelcirclefishing.com
 ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production

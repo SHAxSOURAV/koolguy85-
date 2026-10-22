@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        - NEXT_PUBLIC_API_BASE_URL=http://16.16.106.222:7776
+        - NEXT_PUBLIC_API_BASE_URL=https://api.reelcirclefishing.com
     container_name: reelcircle_dashboard
     restart: unless-stopped
     env_file:
@@ -13,6 +13,7 @@ services:
       - NODE_ENV=production
       - PORT=4000
       - HOSTNAME=0.0.0.0
+      - NEXT_PUBLIC_API_BASE_URL=https://api.reelcirclefishing.com
     ports:
       - "4000:4000"
     healthcheck:
