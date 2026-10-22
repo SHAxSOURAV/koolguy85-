@@ -1,9 +1,12 @@
-name: Deploy Website to AWS EC2
+name: Deploy Website to AWS EC2 (Docker CI/CD)
 
 on:
   push:
     branches:
-      - main
+      - website
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
@@ -22,10 +25,19 @@ jobs:
           port: 22
           script: |
             set -e
-            echo "?? Deploying latest Next.js website to EC2..."
-            cd /home/ubuntu/koolguy85-website || cd /home/ubuntu/website
-            git fetch origin main
-            git reset --hard origin/main
-            docker compose up -d --build --remove-orphans
-            docker image prune -f
-            echo "? Website successfully updated and running on AWS!"
+            echo "🚀 Deploying latest Next.js website to EC2..."
+
+            cd /home/ubuntu/koolguy85-website
+
+            # 1. Fetch latest code for website branch
+            git fetch origin website
+            git reset --hard origin/website
+
+            # 2. Build and restart container cleanly
+            sudo docker compose build --no-cache
+            sudo docker compose up -d --remove-orphans
+
+            # 3. Clean up dangling images
+            sudo docker image prune -f
+
+            echo "✅ Website successfully updated and running on AWS!"
