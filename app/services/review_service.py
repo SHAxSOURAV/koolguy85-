@@ -401,26 +401,33 @@ class ReviewService:
             if not u_check:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User profile not found.")
 
-        # 1. Host Reviews Summary (reviews received when user hosted a trip)
-        host_pipeline = [
-            {"$match": {"reviewee_user_id": target_user_id, "review_type": "host"}},
-            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+        # Single facet aggregation for both Host and Buddy stats in 1 DB roundtrip
+        summary_pipeline = [
+            {"$match": {"reviewee_user_id": target_user_id}},
+            {
+                "$facet": {
+                    "host": [
+                        {"$match": {"review_type": "host"}},
+                        {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+                    ],
+                    "buddy": [
+                        {"$match": {"review_type": "buddy"}},
+                        {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
+                    ],
+                }
+            },
         ]
-        host_res = await reviews_col.aggregate(host_pipeline).to_list(length=1)
-        host_summary = {
-            "total_reviews": host_res[0]["total"] if host_res else 0,
-            "average_rating": round(host_res[0]["avg_rating"], 1) if host_res else 0.0,
-        }
+        facet_res = await reviews_col.aggregate(summary_pipeline).to_list(length=1)
+        host_items = facet_res[0].get("host", []) if facet_res else []
+        buddy_items = facet_res[0].get("buddy", []) if facet_res else []
 
-        # 2. Buddy Reviews Summary (reviews received when user joined as a participant)
-        buddy_pipeline = [
-            {"$match": {"reviewee_user_id": target_user_id, "review_type": "buddy"}},
-            {"$group": {"_id": None, "total": {"$sum": 1}, "avg_rating": {"$avg": "$rating"}}},
-        ]
-        buddy_res = await reviews_col.aggregate(buddy_pipeline).to_list(length=1)
+        host_summary = {
+            "total_reviews": host_items[0]["total"] if host_items else 0,
+            "average_rating": round(host_items[0]["avg_rating"], 1) if host_items else 0.0,
+        }
         buddy_summary = {
-            "total_reviews": buddy_res[0]["total"] if buddy_res else 0,
-            "average_rating": round(buddy_res[0]["avg_rating"], 1) if buddy_res else 0.0,
+            "total_reviews": buddy_items[0]["total"] if buddy_items else 0,
+            "average_rating": round(buddy_items[0]["avg_rating"], 1) if buddy_items else 0.0,
         }
 
         # Query items based on review_type filter

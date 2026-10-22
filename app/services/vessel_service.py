@@ -43,6 +43,7 @@ class VesselService:
             col = db[VESSEL_COLLECTION]
             await col.create_index([("user_id", 1), ("created_at", -1)])
             await col.create_index([("user_id", 1), ("is_default", 1)])
+            await col.create_index([("user_id", 1), ("is_default", -1), ("created_at", -1)])
             self._indexes_ready = True
         except Exception as exc:
             logger.warning("Vessel index creation notice: %s", exc)

@@ -104,10 +104,12 @@ class AdminNotificationService:
             ).to_list(length=100)
             admin_player_ids = [u["onesignal_id"] for u in admin_users if u.get("onesignal_id")]
             if admin_player_ids:
-                await onesignal_service.send_notification(
-                    player_ids=admin_player_ids,
-                    title=title,
-                    message=message,
+                asyncio.create_task(
+                    onesignal_service.send_notification(
+                        player_ids=admin_player_ids,
+                        title=title,
+                        message=message,
+                    )
                 )
         except Exception as e:
             print(f"[Warning] Failed to send OneSignal admin push notification: {str(e)}")

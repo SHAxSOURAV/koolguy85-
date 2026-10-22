@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from bson import ObjectId
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.config import settings
@@ -98,7 +98,6 @@ class AuthService:
         existing_user = await find_user_by_email(users_col, email)
 
         now = datetime.now(timezone.utc)
-        hashed_pwd = hash_password(request.password)
 
         if existing_user:
             if existing_user.get("is_verified"):
@@ -107,6 +106,9 @@ class AuthService:
                     detail="Email is already registered and verified. Please sign in.",
                 )
 
+        hashed_pwd = hash_password(request.password)
+
+        if existing_user:
             # Re-signup for unverified user:
             # Check if active OTP exists and was generated recently (< 60s ago).
             # If so, reuse it so rapid re-submits or slow SMTP don't invalidate the code in flight.
@@ -167,7 +169,12 @@ class AuthService:
             "otp_debug": otp_code,
         }
 
-    async def verify_email(self, db: AsyncIOMotorDatabase, request: VerifyEmailRequest) -> Dict[str, Any]:
+    async def verify_email(
+        self,
+        db: AsyncIOMotorDatabase,
+        request: VerifyEmailRequest,
+        background_tasks: Optional[BackgroundTasks] = None,
+    ) -> Dict[str, Any]:
         users_col = db["users"]
         email = normalize_email(request.email)
         user = await find_user_by_email(users_col, email)
@@ -226,13 +233,24 @@ class AuthService:
         await users_col.update_one({"_id": user["_id"]}, {"$set": update_fields})
         user.update(update_fields)
 
-        # Trigger OneSignal welcome push notification if onesignal_id present
+        # Trigger OneSignal welcome push notification asynchronously
         if request.onesignal_id:
-            await onesignal_service.send_notification(
-                player_ids=[request.onesignal_id],
-                title="Email Verified",
-                message="Your email has been verified successfully!",
-            )
+            if background_tasks:
+                background_tasks.add_task(
+                    onesignal_service.send_notification,
+                    player_ids=[request.onesignal_id],
+                    title="Email Verified",
+                    message="Your email has been verified successfully!",
+                )
+            else:
+                import asyncio
+                asyncio.create_task(
+                    onesignal_service.send_notification(
+                        player_ids=[request.onesignal_id],
+                        title="Email Verified",
+                        message="Your email has been verified successfully!",
+                    )
+                )
 
         access_token = create_access_token(str(user["_id"]), role=user.get("role", "User"))
         refresh_token = create_refresh_token(str(user["_id"]), role=user.get("role", "User"))

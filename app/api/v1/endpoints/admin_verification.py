@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.api.v1.endpoints.auth import get_current_admin_user
@@ -282,12 +282,14 @@ async def update_verification_status(
 async def delete_verification_documents(
     request: Request,
     verification_id: str,
+    background_tasks: BackgroundTasks,
     admin_user: dict = Depends(get_current_admin_user),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     result = await verification_service.purge_verification_documents(
         db=db,
         verification_id=verification_id,
+        background_tasks=background_tasks,
     )
     return VerificationResponse(**result)
 

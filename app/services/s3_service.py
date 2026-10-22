@@ -56,20 +56,55 @@ class S3Service:
             logger.error(f"S3 delete error for {object_name}: {e}")
             return False
 
-    def delete_file_by_url(self, file_url: str) -> bool:
-        """Extract object key from S3 URL and delete it from the configured bucket."""
+    def extract_key_from_url(self, file_url: str):
+        """Extract object key from S3 URL."""
         if not file_url or not isinstance(file_url, str):
-            return False
+            return None
         try:
             from urllib.parse import urlparse
             parsed = urlparse(file_url)
             path = parsed.path.lstrip("/")
             if settings.AWS_S3_BUCKET_NAME and path.startswith(f"{settings.AWS_S3_BUCKET_NAME}/"):
                 path = path[len(settings.AWS_S3_BUCKET_NAME) + 1:]
-            return self.delete_file(path)
+            return path
         except Exception as e:
-            logger.error(f"Failed to delete file from URL {file_url}: {e}")
+            logger.error(f"Failed to parse key from URL {file_url}: {e}")
+            return None
+
+    def delete_file_by_url(self, file_url: str) -> bool:
+        """Extract object key from S3 URL and delete it from the configured bucket."""
+        path = self.extract_key_from_url(file_url)
+        if not path:
             return False
+        return self.delete_file(path)
+
+    def delete_files_batch(self, file_urls: list) -> bool:
+        """Batch delete multiple files from S3 using a single network round-trip."""
+        client = self.get_client()
+        if not client or not file_urls:
+            return False
+        keys = []
+        for u in file_urls:
+            k = self.extract_key_from_url(u)
+            if k:
+                keys.append({"Key": k})
+        if not keys:
+            return False
+        try:
+            client.delete_objects(
+                Bucket=settings.AWS_S3_BUCKET_NAME,
+                Delete={"Objects": keys, "Quiet": True},
+            )
+            logger.info(f"Batch deleted {len(keys)} files from S3")
+            return True
+        except (BotoCoreError, ClientError) as e:
+            logger.error(f"S3 batch delete error: {e}")
+            return False
+
+    async def delete_files_batch_async(self, file_urls: list) -> bool:
+        """Asynchronously batch delete multiple files from S3 in worker thread."""
+        import asyncio
+        return await asyncio.to_thread(self.delete_files_batch, file_urls)
 
 
 s3_service = S3Service()

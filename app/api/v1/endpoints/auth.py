@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Dict, Optional
 from bson import ObjectId
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -186,9 +186,10 @@ async def signup(
 async def verify_email(
     request: Request,
     body: VerifyEmailRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    result = await auth_service.verify_email(db, body)
+    result = await auth_service.verify_email(db, body, background_tasks=background_tasks)
     return TokenResponse(**result)
 
 

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from bson import ObjectId
-from fastapi import HTTPException, UploadFile, status
+from fastapi import BackgroundTasks, HTTPException, UploadFile, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.models.verification import IDType, VerificationRequestModel, VerificationStatus
@@ -671,6 +671,7 @@ class VerificationService:
         self,
         db: AsyncIOMotorDatabase,
         verification_id: str,
+        background_tasks: Optional[BackgroundTasks] = None,
     ) -> Dict[str, Any]:
         """
         Manually purge NID/document files (front, back, selfie) from AWS S3 and database.
@@ -694,18 +695,19 @@ class VerificationService:
                 detail="Verification request not found.",
             )
 
-        # Delete files from S3 if present
+        # Batch delete files from S3 asynchronously in the background
         urls_to_delete = [
-            doc.get("id_front_url"),
-            doc.get("id_back_url"),
-            doc.get("selfie_url"),
+            u for u in [
+                doc.get("id_front_url"),
+                doc.get("id_back_url"),
+                doc.get("selfie_url"),
+            ] if u
         ]
-        for url in urls_to_delete:
-            if url:
-                try:
-                    s3_service.delete_file_by_url(url)
-                except Exception as e:
-                    logger.warning(f"Failed to delete S3 file {url}: {e}")
+        if urls_to_delete:
+            if background_tasks:
+                background_tasks.add_task(s3_service.delete_files_batch, urls_to_delete)
+            else:
+                asyncio.create_task(s3_service.delete_files_batch_async(urls_to_delete))
 
         now = datetime.now(timezone.utc)
         update_fields = {
@@ -747,20 +749,16 @@ class VerificationService:
 
         cursor = verifications_col.find(query).limit(100)
         purged_ids = []
+        all_urls_to_delete = []
         async for doc in cursor:
-            urls_to_delete = [
-                doc.get("id_front_url"),
-                doc.get("id_back_url"),
-                doc.get("selfie_url"),
-            ]
-            for url in urls_to_delete:
-                if url:
-                    try:
-                        s3_service.delete_file_by_url(url)
-                    except Exception as e:
-                        logger.warning(f"Failed to delete S3 file {url}: {e}")
-
+            for field in ("id_front_url", "id_back_url", "selfie_url"):
+                u = doc.get(field)
+                if u:
+                    all_urls_to_delete.append(u)
             purged_ids.append(doc["_id"])
+
+        if all_urls_to_delete:
+            asyncio.create_task(s3_service.delete_files_batch_async(all_urls_to_delete))
 
         if purged_ids:
             await verifications_col.update_many(

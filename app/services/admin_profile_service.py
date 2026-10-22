@@ -34,15 +34,9 @@ def compute_initials(full_name: Optional[str], email: Optional[str]) -> str:
 class AdminProfileService:
     async def get_admin_profile(self, db: AsyncIOMotorDatabase, current_admin: dict) -> Dict[str, Any]:
         admin_id = str(current_admin["_id"])
-        users_col = db["users"]
+        admin_u = current_admin
         user_details_col = db["user_details"]
-
-        u_task = users_col.find_one({"_id": ObjectId(admin_id)})
-        ud_task = user_details_col.find_one({"user_id": admin_id})
-        admin_u, ud = await asyncio.gather(u_task, ud_task)
-
-        if not admin_u:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Admin account not found.")
+        ud = await user_details_col.find_one({"user_id": admin_id})
 
         email = admin_u.get("email", "")
         full_name = ud.get("full_name") if ud else email.split("@")[0].capitalize()
