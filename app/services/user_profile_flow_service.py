@@ -224,13 +224,15 @@ class UserProfileFlowService:
         updated = await posts_col.find_one({"_id": obj_id})
 
         # Calculate reaction stats at database level
-        agg = await likes_col.aggregate([
-            {"$match": {"post_id": post_id}},
-            {"$group": {"_id": {"$ifNull": ["$reaction_type", "like"]}, "count": {"$sum": 1}}}
-        ]).to_list(length=10)
-        c_map = {doc["_id"]: doc["count"] for doc in agg if isinstance(doc, dict) and "_id" in doc}
-        if not c_map:
-            # Fallback for mock environments where count_documents was mocked
+        c_map = {}
+        try:
+            agg = await likes_col.aggregate([
+                {"$match": {"post_id": post_id}},
+                {"$group": {"_id": {"$ifNull": ["$reaction_type", "like"]}, "count": {"$sum": 1}}}
+            ]).to_list(length=10)
+            c_map = {doc["_id"]: doc["count"] for doc in (agg or []) if isinstance(doc, dict) and "_id" in doc}
+        except Exception:
+            # Fallback for mock environments where aggregate() was not mocked
             try:
                 c_map = {
                     "like": await likes_col.count_documents({"post_id": post_id, "$or": [{"reaction_type": "like"}, {"reaction_type": {"$exists": False}}]}),

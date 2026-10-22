@@ -227,11 +227,10 @@ class MapService:
             query["longitude"] = {"$gte": min_lng, "$lte": max_lng}
         # Radius filter
         elif lat is not None and lng is not None and radius_miles is not None:
-            radius_meters = radius_miles * 1609.34
+            radius_radians = radius_miles / 3963.2
             query["location"] = {
-                "$nearSphere": {
-                    "$geometry": {"type": "Point", "coordinates": [lng, lat]},
-                    "$maxDistance": radius_meters,
+                "$geoWithin": {
+                    "$centerSphere": [[lng, lat], radius_radians]
                 }
             }
 

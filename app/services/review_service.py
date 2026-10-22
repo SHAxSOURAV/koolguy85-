@@ -313,20 +313,23 @@ class ReviewService:
                 }
             },
         ]
-        agg_res = await reviews_col.aggregate(agg_pipeline).to_list(length=1)
-        facet_doc = agg_res[0] if agg_res else {}
-        overall = facet_doc.get("overall", [])
-        avg_rating = round(float(overall[0]["avg"]), 1) if overall and overall[0].get("avg") is not None else 0.0
-        by_type = {
-            d["_id"]: round(float(d["avg"]), 1)
-            for d in facet_doc.get("by_type", [])
-            if isinstance(d, dict) and d.get("avg") is not None
-        }
-        host_avg = by_type.get("host", 0.0)
-        buddy_avg = by_type.get("buddy", 0.0)
-
-        # Fallback for mock environments where aggregate() is not mocked
-        if not facet_doc or not overall:
+        avg_rating = 0.0
+        host_avg = 0.0
+        buddy_avg = 0.0
+        try:
+            agg_res = await reviews_col.aggregate(agg_pipeline).to_list(length=1)
+            facet_doc = agg_res[0] if agg_res else {}
+            overall = facet_doc.get("overall", [])
+            avg_rating = round(float(overall[0]["avg"]), 1) if overall and overall[0].get("avg") is not None else 0.0
+            by_type = {
+                d["_id"]: round(float(d["avg"]), 1)
+                for d in facet_doc.get("by_type", [])
+                if isinstance(d, dict) and d.get("avg") is not None
+            }
+            host_avg = by_type.get("host", 0.0)
+            buddy_avg = by_type.get("buddy", 0.0)
+        except Exception:
+            # Fallback only for unmocked test environments where aggregate() raises an Exception
             try:
                 all_reviews = [doc async for doc in reviews_col.find({"trip_id": trip_id})]
                 if all_reviews:

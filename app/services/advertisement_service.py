@@ -191,13 +191,25 @@ class AdvertisementService:
             page = max(1, page)
             skip = (page - 1) * size
 
-        total_task = ads_col.count_documents(query)
-        docs_task = ads_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
-        total, paged_docs = await asyncio.gather(total_task, docs_task)
-        if total == 0 and paged_docs:
-            total = len(paged_docs)
+        if skip == 0:
+            raw_docs = await ads_col.find(query).sort("created_at", -1).limit(size + 1).to_list(length=size + 1)
+            if len(raw_docs) <= size:
+                paged_docs = raw_docs
+                total = len(paged_docs)
+                has_more = False
+            else:
+                paged_docs = raw_docs[:size]
+                has_more = True
+                total = await ads_col.count_documents(query)
+        else:
+            total_task = ads_col.count_documents(query)
+            docs_task = ads_col.find(query).sort("created_at", -1).skip(skip).limit(size).to_list(length=size)
+            total, paged_docs = await asyncio.gather(total_task, docs_task)
+            if total == 0 and paged_docs:
+                total = len(paged_docs)
+            has_more = (skip + len(paged_docs)) < total
+
         items = [format_advertisement_doc(doc, index_offset=skip + i + 1) for i, doc in enumerate(paged_docs)]
-        has_more = (skip + len(items)) < total
 
         return {
             "items": items,
