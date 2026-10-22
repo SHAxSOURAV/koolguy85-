@@ -3,7 +3,7 @@ name: Deploy Backend to AWS EC2 (Docker CI/CD)
 on:
   push:
     branches:
-      - main
+      - backend
 
 permissions:
   contents: read
@@ -28,11 +28,11 @@ jobs:
             echo "🚀 Deploying latest Docker container to EC2..."
 
             # 1. Navigate to project directory
-            cd /home/ubuntu/koolguy85 || cd /home/ubuntu/backend
+            cd /home/ubuntu/koolguy85
 
-            # 2. Pull latest code from GitHub using GitHub Token
-            git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/koolguy85-.git main
-            git reset --hard FETCH_HEAD
+            # 2. Pull latest code from GitHub
+            git fetch origin backend
+            git reset --hard origin/backend
 
             # 3. Build new Docker image first (minimizes downtime)
             sudo docker compose build reelcircle-all
@@ -45,4 +45,4 @@ jobs:
             # 5. Clean up dangling unused images to save disk space
             sudo docker image prune -f
 
-            echo "✅ Container successfully updated and running on AWS!"
+            echo "✅ Backend container successfully updated and running on AWS!"
