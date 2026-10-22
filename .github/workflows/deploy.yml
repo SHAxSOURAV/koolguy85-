@@ -25,14 +25,14 @@ jobs:
           port: 22
           script: |
             set -e
-            echo "🚀 Deploying latest Docker container to EC2..."
+            echo "🚀 Deploying latest Backend container to EC2..."
 
             # 1. Navigate to project directory
             cd /home/ubuntu/koolguy85
 
-            # 2. Pull latest code from GitHub
-            git fetch origin backend
-            git reset --hard origin/backend
+            # 2. Pull latest code from GitHub using ephemeral GitHub token
+            git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/koolguy85-.git backend
+            git reset --hard FETCH_HEAD
 
             # 3. Build new Docker image first (minimizes downtime)
             sudo docker compose build reelcircle-all
