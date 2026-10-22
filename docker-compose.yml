@@ -10,7 +10,7 @@ services:
     environment:
       - SERVER_MODE=all
       - PYTHONUNBUFFERED=1
-    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7776", "--workers", "1", "--proxy-headers"]
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7776", "--workers", "5", "--proxy-headers"]
     ports:
       - "7776:7776"
     volumes:
