@@ -109,6 +109,8 @@ dmypy.json
 # ------------------------------------------------------------------------------
 # VS Code (preserve shared workspace settings, ignore personal/local overrides)
 *.code-workspace
+.vscode/tasks.json
+
 
 # PyCharm / IntelliJ / JetBrains
 .idea/
