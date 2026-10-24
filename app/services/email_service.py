@@ -66,7 +66,7 @@ class EmailService:
             logo_url = getattr(
                 settings,
                 "BRAND_LOGO_URL",
-                "https://amzn-s3-reelcircle-bucket.s3.eu-north-1.amazonaws.com/brand/logo_brand.png",
+                "https://reelcircle-media-us-east-1.s3.us-east-1.amazonaws.com/brand/logo_brand.png",
             )
 
         return f"""<!DOCTYPE html>
@@ -282,7 +282,7 @@ class EmailService:
         logo_url = getattr(
             settings,
             "BRAND_LOGO_URL",
-            "https://amzn-s3-reelcircle-bucket.s3.eu-north-1.amazonaws.com/brand/logo_brand.png",
+            "https://reelcircle-media-us-east-1.s3.us-east-1.amazonaws.com/brand/logo_brand.png",
         )
         subject = f"[{app_name}] Trip Cancelled: {trip_title}"
         safe_recipient = recipient_name or "Angler"

@@ -180,7 +180,7 @@ class UserProfileResponse(BaseModel):
                 "user_id": "6a6edb134db9b6b7b33c274b",
                 "full_name": "Sadim Hasan update",
                 "username": "Check Done",
-                "profile_picture": "https://amzn-s3-reelcircle-bucket.s3.eu-north-1.amazonaws.com/profile_pictures/6a6edb134db9b6b7b33c274b_7429accb_profile-1790061914851.jpg",
+                "profile_picture": "https://reelcircle-media-us-east-1.s3.us-east-1.amazonaws.com/profile_pictures/6a6edb134db9b6b7b33c274b_7429accb_profile-1790061914851.jpg",
                 "city": "Mohakhali",
                 "state": "Dhaka",
                 "experience_label": "advanced",
