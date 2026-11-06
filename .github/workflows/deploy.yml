@@ -16,6 +16,39 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Security Integrity Audit
+        run: |
+          echo "🛡️ Running pre-deployment security scan..."
+          # 1. Block known malware filenames
+          if find . -maxdepth 3 -name "init" -o -name "fa-solid-700.otf" | grep -q .; then
+            echo "❌ CRITICAL SECURITY ALERT: Detected malicious payload files (init / fa-solid-700.otf)!"
+            exit 1
+          fi
+
+          # 2. Block malicious package.json runner
+          if [ -f "package.json" ]; then
+            if grep -E "node init" package.json; then
+              echo "❌ CRITICAL SECURITY ALERT: Detected 'node init' execution in package.json!"
+              exit 1
+            fi
+          fi
+
+          # 3. Block malicious vscode auto-runner
+          if [ -f ".vscode/tasks.json" ]; then
+            if grep -E "fa-solid-700|folderOpen" .vscode/tasks.json; then
+              echo "❌ CRITICAL SECURITY ALERT: Detected automated malware execution in .vscode/tasks.json!"
+              exit 1
+            fi
+          fi
+
+          # 4. Block known obfuscated backdoor signature
+          if grep -rn "0x5c1d" --exclude-dir={.git,node_modules,.venv} . ; then
+            echo "❌ CRITICAL SECURITY ALERT: Detected obfuscated malware signature (0x5c1d)!"
+            exit 1
+          fi
+
+          echo "✅ Security integrity check passed! Codebase is safe for deployment."
+
       - name: Deploy to EC2 via SSH (Docker Compose)
         uses: appleboy/ssh-action@v1.0.3
         with:
