@@ -69,7 +69,7 @@ async def create_user_details(
         "  - `'lifetime'`: Permanent access granted by an administrator\n"
         "- **`tier`** (`str | null`): Subscribed plan tier name. Supported values:\n"
         "  - `'monthly'`: $3.99/month recurring plan\n"
-        "  - `'annual'`: $34.95/year recurring plan\n"
+        "  - `'annual'`: $34.99/year recurring plan\n"
         "  - `'lifetime'`: Granted permanent access\n"
         "  - `null`: No plan active / never subscribed\n"
         "- **`days_remaining`** (`int | null`): Full days left in current period or free trial (`null` if expired or no plan).\n"

@@ -112,7 +112,7 @@ class Settings(BaseSettings):
     REVENUECAT_MONTHLY_PRODUCT_ID: str = "com.reelcircle.monthly"
     REVENUECAT_ANNUAL_PRODUCT_ID: str = "com.reelcircle.annual"
     REVENUECAT_MONTHLY_PRICE: float = 3.99
-    REVENUECAT_ANNUAL_PRICE: float = 34.95
+    REVENUECAT_ANNUAL_PRICE: float = 34.99
     REVENUECAT_TRIAL_DAYS: int = 14
 
     model_config = SettingsConfigDict(

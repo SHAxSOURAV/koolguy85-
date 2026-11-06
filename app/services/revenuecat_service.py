@@ -39,7 +39,7 @@ class RevenueCatService:
 
     def get_subscription_plans(self) -> SubscriptionPlansResponse:
         """
-        Returns the configured subscription pricing tiers ($3.99/mo and $34.95/yr with 14-day free trial).
+        Returns the configured subscription pricing tiers ($3.99/mo and $34.99/yr with 14-day free trial).
         """
         monthly_plan = SubscriptionPlanItem(
             id=settings.REVENUECAT_MONTHLY_PRODUCT_ID,

@@ -99,7 +99,7 @@ class UserSubscriptionSummary(BaseModel):
         description=(
             "Subscribed plan tier / name. Supported values:\n"
             "- 'monthly': $3.99/month recurring plan\n"
-            "- 'annual': $34.95/year recurring plan\n"
+            "- 'annual': $34.99/year recurring plan\n"
             "- 'lifetime': Granted permanent access\n"
             "- null: No subscribed plan"
         ),

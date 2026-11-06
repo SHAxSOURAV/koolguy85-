@@ -29,7 +29,7 @@ router = APIRouter(prefix="/subscriptions", tags=["Subscriptions & RevenueCat"])
     
     Supported plans:
     - **Monthly**: $3.99 / month with 14 days free trial.
-    - **Annual**: $34.95 / year with 14 days free trial (Save ~27%).
+    - **Annual**: $34.99 / year with 14 days free trial (Save ~27%).
     
     The response contains the target entitlement ID (`gi_premium` or configured `RC_ENTITLEMENT_ID`)
     which unlocks full application functionality upon purchase.

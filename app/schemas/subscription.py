@@ -15,7 +15,7 @@ class SubscriptionPlanItem(BaseModel):
     id: str = Field(..., description="Store Product ID matching RevenueCat configuration")
     name: str = Field(..., description="Display name of plan (e.g. Monthly, Annual)")
     price: float = Field(..., description="Price in USD")
-    price_formatted: str = Field(..., description="Display price string (e.g. '$3.99', '$34.95')")
+    price_formatted: str = Field(..., description="Display price string (e.g. '$3.99', '$34.99')")
     currency: str = Field(default="USD", description="Currency code (ISO 4217)")
     billing_period: str = Field(..., description="Billing cycle: 'month' or 'year'")
     trial_days: int = Field(default=14, description="Number of days for introductory free trial (14 days)")
@@ -75,12 +75,12 @@ class SubscriptionPlansResponse(BaseModel):
                     {
                         "id": "com.reelcircle.annual",
                         "name": "Annual",
-                        "price": 34.95,
-                        "price_formatted": "$34.95 one year",
+                        "price": 34.99,
+                        "price_formatted": "$34.99 one year",
                         "currency": "USD",
                         "billing_period": "year",
                         "trial_days": 14,
-                        "trial_description": "14 days free trial, then $34.95 one year",
+                        "trial_description": "14 days free trial, then $34.99 one year",
                         "savings_badge": "Save ~27%",
                         "is_popular": True
                     }
