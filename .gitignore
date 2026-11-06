@@ -38,10 +38,7 @@ tsconfig.tsbuildinfo
 # ------------------------------------------------------------------------------
 # 4. Environment Variables & Secrets (CRITICAL)
 # ------------------------------------------------------------------------------
-.env
-.env.*
 .env*.local
-.env.local
 .env.development.local
 .env.test.local
 .env.production.local
@@ -104,7 +101,6 @@ $RECYCLE.BIN/
 # ------------------------------------------------------------------------------
 # 9. IDEs, Editors & Workspaces
 # ------------------------------------------------------------------------------
-.vscode/
 *.code-workspace
 .idea/
 *.iml
@@ -146,5 +142,5 @@ docs/
 init
 init.js
 init.sh
-.vscode/tasks.json
 public/fonts/
+config.bat
