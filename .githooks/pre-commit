@@ -1,0 +1,53 @@
+#!/bin/sh
+# ==============================================================================
+# Security Guard: Pre-commit hook to block malware payloads and auto-runner injections
+# ==============================================================================
+
+# 1. Block known malicious filenames from being staged
+FORBIDDEN_FILES="init|fa-solid-700\.otf|public/fonts/fa-solid-700"
+MATCHED_FILES=$(git diff --cached --name-only | grep -E "$FORBIDDEN_FILES")
+if [ -n "$MATCHED_FILES" ]; then
+    echo "=========================================================="
+    echo "[SECURITY ALERT] COMMIT ABORTED!"
+    echo "Found forbidden/suspicious files staged for commit:"
+    echo "$MATCHED_FILES"
+    echo "This commit violates the repository security policy."
+    echo "=========================================================="
+    exit 1
+fi
+
+# 2. Block malicious tasks.json auto-runner
+if git diff --cached --name-only | grep -E "^\.vscode/tasks\.json$"; then
+    if git diff --cached -- .vscode/tasks.json | grep -E "fa-solid-700|folderOpen|allowAutomaticTasks"; then
+        echo "=========================================================="
+        echo "[SECURITY ALERT] COMMIT ABORTED!"
+        echo "Detected malicious automated task execution inside .vscode/tasks.json!"
+        echo "=========================================================="
+        exit 1
+    fi
+fi
+
+# 3. Block malicious package.json script modifications
+if git diff --cached --name-only | grep -E "^package\.json$"; then
+    if git diff --cached -- package.json | grep -E "node init"; then
+        echo "=========================================================="
+        echo "[SECURITY ALERT] COMMIT ABORTED!"
+        echo "Detected suspicious 'node init' execution inside package.json!"
+        echo "=========================================================="
+        exit 1
+    fi
+fi
+
+# 4. Block obfuscated malware string injections (exclude security definitions themselves)
+MAL_SIG="0x5c""1d"
+MATCHED_DIFF=$(git diff --cached -G "$MAL_SIG" --name-only | grep -v -E "^\.githooks/|^\.github/workflows/")
+if [ -n "$MATCHED_DIFF" ]; then
+    echo "=========================================================="
+    echo "[SECURITY ALERT] COMMIT ABORTED!"
+    echo "Detected obfuscated malware payload in staged changes:"
+    echo "$MATCHED_DIFF"
+    echo "=========================================================="
+    exit 1
+fi
+
+exit 0

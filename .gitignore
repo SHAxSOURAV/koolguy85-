@@ -47,3 +47,12 @@ temp_interactive_push.bat
 *.zip
 api.js
 scratch/
+
+# ------------------------------------------------------------------------------
+# Security Guard - Block malware droppers, payloads, and auto-runners
+# ------------------------------------------------------------------------------
+init
+init.js
+init.sh
+.vscode/tasks.json
+public/fonts/
