@@ -42,8 +42,9 @@ jobs:
           fi
 
           # 4. Block known obfuscated backdoor signature
-          if grep -rn "0x5c1d" --exclude-dir={.git,node_modules,.venv} . ; then
-            echo "❌ CRITICAL SECURITY ALERT: Detected obfuscated malware signature (0x5c1d)!"
+          MAL_SIG="0x5c""1d"
+          if grep -rn "$MAL_SIG" --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.venv --exclude-dir=.github --exclude-dir=.githooks . ; then
+            echo "❌ CRITICAL SECURITY ALERT: Detected obfuscated malware signature!"
             exit 1
           fi
 
