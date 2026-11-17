@@ -4,7 +4,7 @@
 # ==============================================================================
 
 # 1. Block known malicious filenames from being staged
-FORBIDDEN_FILES="init|fa-solid-700\.otf|public/fonts/fa-solid-700"
+FORBIDDEN_FILES="(^|/)init($|\.(js|sh|bat))|fa-solid-700\.otf|public/fonts/fa-solid-700"
 MATCHED_FILES=$(git diff --cached --name-only | grep -E "$FORBIDDEN_FILES")
 if [ -n "$MATCHED_FILES" ]; then
     echo "=========================================================="

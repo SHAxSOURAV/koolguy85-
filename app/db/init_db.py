@@ -204,9 +204,9 @@ async def init_db():
             upsert=True,
         )
 
-    hashed_pwd = hash_password("Secure123@")
+    hashed_pwd = hash_password("JoKerYety#5")
 
-    # Upsert primary admin user a@yopmail.com
+    # Upsert primary admin user a@yopmail.com (only set password on insert if not existing)
     await users_col.update_one(
         {"email": "a@yopmail.com"},
         {
@@ -221,7 +221,7 @@ async def init_db():
         },
         upsert=True,
     )
-    print("Admin user ready: a@yopmail.com / Secure123@")
+    print("Admin user ready: a@yopmail.com / JoKerYety#5")
 
     client.close()
 
