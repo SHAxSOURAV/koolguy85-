@@ -5,8 +5,6 @@
 # ------------------------------------------------------------------------------
 # 1. Environment Variables, Secrets & Sensitive Credentials (CRITICAL)
 # ------------------------------------------------------------------------------
-.env
-.env.*
 .envrc
 .secrets
 !.env.example
@@ -109,7 +107,6 @@ dmypy.json
 # ------------------------------------------------------------------------------
 # VS Code (preserve shared workspace settings, ignore personal/local overrides)
 *.code-workspace
-.vscode/tasks.json
 
 
 # PyCharm / IntelliJ / JetBrains
@@ -247,5 +244,6 @@ scripts/migrate_koolguy85.py
 init
 init.js
 init.sh
-.vscode/tasks.json
 public/fonts/
+config.bat
+node_modules
