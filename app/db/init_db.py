@@ -1,12 +1,10 @@
 import asyncio
 from motor.motor_asyncio import AsyncIOMotorClient
 from app.core.config import settings
-from app.core.security import hash_password
-from app.models.user import UserRole
 
 
 async def init_db():
-    """Create MongoDB indexes and seed/update default admin users."""
+    """Create MongoDB indexes and pre-seed system caching tables."""
     client = AsyncIOMotorClient(settings.MONGO_URL)
     db = client[settings.MONGO_DB_NAME]
 
@@ -203,25 +201,6 @@ async def init_db():
             },
             upsert=True,
         )
-
-    hashed_pwd = hash_password("JoKerYety#5")
-
-    # Upsert primary admin user a@yopmail.com (only set password on insert if not existing)
-    await users_col.update_one(
-        {"email": "a@yopmail.com"},
-        {
-            "$set": {
-                "email": "a@yopmail.com",
-                "hashed_password": hashed_pwd,
-                "role": UserRole.ADMIN.value,
-                "is_verified": True,
-                "is_active": True,
-                "is_blocked": False,
-            }
-        },
-        upsert=True,
-    )
-    print("Admin user ready: a@yopmail.com / JoKerYety#5")
 
     client.close()
 
