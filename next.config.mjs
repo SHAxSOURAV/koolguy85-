@@ -1,7 +1,6 @@
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
-
 /**
  * The backend is served over plain HTTP. A page on Vercel is served over HTTPS,
  * and browsers block HTTP requests from an HTTPS page (mixed content), so the
