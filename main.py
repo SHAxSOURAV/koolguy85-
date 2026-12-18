@@ -9,10 +9,6 @@ from fastapi.middleware.gzip import GZipMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
-import helpers.date_helper
-import helpers.file_helper
-import helpers.string_helper
-import helpers.validation_helper
 
 from app.core.dependencies import get_request_timezone
 
@@ -27,8 +23,6 @@ from app.services.trip_lifecycle_service import run_trip_lifecycle_worker
 from app.services.verification_service import run_rejected_verifications_cleanup_worker
 
 
-import utils.transport
-import utils.session
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Connect to MongoDB & Seed/Update default admin on startup
