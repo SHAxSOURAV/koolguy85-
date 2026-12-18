@@ -10,21 +10,21 @@ export function SiteFooter() {
         <div className="flex gap-3.5" aria-label="Social links">
           <a
             className="grid size-[39px] place-items-center rounded-[10px] bg-[#243208]"
-            href="https://www.facebook.com/ReelCircleFishingFL"
+            href="https://www.facebook.com"
             aria-label="Facebook"
           >
             <Image src="/icon/facebook.svg" alt="Facebook" width={18} height={18} />
           </a>
           <a
             className="grid size-[39px] place-items-center rounded-[10px] bg-[#243208]"
-            href="https://www.instagram.com/reelcirclefishing/"
+            href="https://www.instagram.com"
             aria-label="Instagram"
           >
             <Image src="/icon/instagram.svg" alt="Instagram" width={18} height={18} />
           </a>
           <a
             className="grid size-[39px] place-items-center rounded-[10px] bg-[#243208]"
-            href="https://www.youtube.com/@ReelCircleFishing/shorts"
+            href="https://www.youtube.com"
             aria-label="YouTube"
           >
             <Image src="/icon/youtube.svg" alt="YouTube" width={18} height={18} />
@@ -37,7 +37,7 @@ export function SiteFooter() {
         </div>
         <p className="text-xs text-white text-end">
           <em>
-            <span className="text-accent">©</span> 2026 ReelCircle Fishing LLC. All
+            <span className="text-accent">©</span> 2026 Marine Social Navigation. All
             <br className="max-[600px]:hidden" /> rights reserved.
           </em>
         </p>

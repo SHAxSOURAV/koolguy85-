@@ -45,7 +45,7 @@ export function Hero() {
                 href="https://www.apple.com/app-store/"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Download ReelCircle Fishing on the App Store"
+                aria-label="Download Marine Social Navigation on the App Store"
                 className="flex h-12 min-w-[142px] items-center gap-2 rounded-lg border border-white/35 bg-black px-3 text-white transition-transform hover:-translate-y-0.5"
               >
                 <Image src="/icon/app-store.svg" alt="" width={28} height={28} />
@@ -58,7 +58,7 @@ export function Hero() {
                 href="https://play.google.com/store"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Get ReelCircle Fishing on Google Play"
+                aria-label="Get Marine Social Navigation on Google Play"
                 className="flex h-12 min-w-[142px] items-center gap-2 rounded-lg border border-white/35 bg-black px-3 text-white transition-transform hover:-translate-y-0.5"
               >
                 <Image src="/icon/play-store.svg" alt="" width={28} height={28} />
@@ -79,7 +79,7 @@ export function Hero() {
         <div className="relative flex justify-end max-[1100px]:justify-center">
           <Image
             src="/images/banner/mobile.png"
-            alt="ReelCircle Fish ID and community app screens"
+            alt="Marine Social Navigation Fish ID and community app screens"
             width={768}
             height={768}
             priority

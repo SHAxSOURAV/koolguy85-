@@ -1,6 +1,6 @@
 import { ContactForm } from "@/components/ui/ContactForm";
 
-export const metadata = { title: "Contact & Support | ReelCircle Fishing" };
+export const metadata = { title: "Contact & Support | Marine Social Navigation" };
 
 export default function ContactPage() {
   return (

@@ -16,13 +16,13 @@ export function AboutSection() {
         <div className="max-w-[620px]">
           <h1 className="m-0 text-[52px] font-black leading-tight uppercase max-[1100px]:text-4xl max-[600px]:text-3xl">
             <span className="block text-accent mb-2 text-2xl">
-              ABOUT REELCIRCLE
+              ABOUT Marine Social Navigation
             </span>
             <span className="block text-white">JOIN THE CIRCLE</span>
             <span className="block mt-1 text-gradient-g1">START FISHING</span>
           </h1>
           <p className="mt-6 text-base leading-relaxed text-[#d4dce0] font-medium max-[600px]:text-sm">
-            REEL CIRCLE is more than a fishing app-it's a community built to help anglers connect, learn, and spend more time on the water. Whether you're new to fishing or have years of experience, you'll find opportunities to improve your skills, meet local anglers, and discover new places to fish.
+            Marine Social Navigation is more than a fishing app-it's a community built to help anglers connect, learn, and spend more time on the water. Whether you're new to fishing or have years of experience, you'll find opportunities to improve your skills, meet local anglers, and discover new places to fish.
           </p>
         </div>
       </div>

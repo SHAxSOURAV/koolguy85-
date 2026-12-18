@@ -81,7 +81,7 @@ export function WhyJoinSection() {
             <ShieldAlert size={18} strokeWidth={1.8} aria-hidden="true" />
           </span>
           <p className="mt-2 text-[13px] leading-[1.25] font-medium text-[#171717] max-[600px]:text-xs">
-            Knowledge and experience are shared by members of the REEL CIRCLE community
+            Knowledge and experience are shared by members of the Marine Social Navigation community
             <br className="max-[600px]:hidden" /> through fishing trips, conversations, and time
             on the water.
           </p>

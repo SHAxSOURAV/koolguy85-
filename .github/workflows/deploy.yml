@@ -61,10 +61,10 @@ jobs:
             set -e
             echo "🚀 Deploying latest Next.js website to EC2..."
 
-            cd /home/ubuntu/koolguy85-website
+            cd /home/ubuntu/marine-social-navigation-website
 
             # 1. Fetch latest code for website branch using ephemeral GitHub token
-            git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/koolguy85-.git website
+            git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/marine-social-navigation-api.git website
             git reset --hard FETCH_HEAD
 
             # 2. Build and restart container cleanly

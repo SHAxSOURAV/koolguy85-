@@ -7,9 +7,7 @@ export interface CMSDocumentResponse {
 const API_BASE_URL =
   process.env.INTERNAL_API_URL ||
   process.env.NEXT_PUBLIC_API_URL ||
-  (process.env.NODE_ENV === "production"
-    ? "https://api.reelcirclefishing.com"
-    : "http://localhost:7777");
+  "http://localhost:7777";
 
 /**
  * Fetch Terms & Conditions from Backend API.

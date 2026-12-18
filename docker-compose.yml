@@ -1,17 +1,17 @@
 services:
-  reelcircle-website:
+  marine-nav-website:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: reelcircle_website
+    container_name: marine_nav_website
     restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
       - NODE_ENV=production
       - PORT=3000
-      - NEXT_PUBLIC_API_URL=https://api.reelcirclefishing.com
-      - INTERNAL_API_URL=https://api.reelcirclefishing.com
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:7777}
+      - INTERNAL_API_URL=${INTERNAL_API_URL:-http://localhost:7777}
     logging:
       driver: "json-file"
       options:

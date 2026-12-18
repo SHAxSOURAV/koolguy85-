@@ -55,3 +55,6 @@ init.js
 init.sh
 public/fonts/
 config.bat
+.env
+.env.*
+.vscode/

@@ -3,8 +3,8 @@ import { termsData } from "@/components/legal/legalData";
 import { getTermsAndConditions } from "@/lib/api";
 
 export const metadata = {
-  title: "Terms & Conditions | ReelCircle Fishing",
-  description: "Terms & Conditions for ReelCircle Fishing platform.",
+  title: "Terms & Conditions | Marine Social Navigation",
+  description: "Terms & Conditions for Marine Social Navigation platform.",
 };
 
 export default async function TermsPage() {

@@ -3,8 +3,8 @@ import { privacyData } from "@/components/legal/legalData";
 import { getPrivacyPolicy } from "@/lib/api";
 
 export const metadata = {
-  title: "Privacy Policy | ReelCircle Fishing",
-  description: "Privacy Policy for ReelCircle Fishing platform.",
+  title: "Privacy Policy | Marine Social Navigation",
+  description: "Privacy Policy for Marine Social Navigation platform.",
 };
 
 export default async function PrivacyPolicyPage() {
