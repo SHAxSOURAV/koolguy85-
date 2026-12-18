@@ -15,7 +15,7 @@ class TermsAndConditionsResponse(BaseModel):
             "example": {
                 "title": "Terms & Conditions",
                 "last_updated": "14 March 2026",
-                "content": "By accessing or using ReelCircle, you agree to comply with..."
+                "content": "By accessing or using Marine Social Navigation, you agree to comply with..."
             }
         }
     )
@@ -50,22 +50,22 @@ class PrivacyPolicyUpdateRequest(BaseModel):
 
 
 class LegalCompanyInfoResponse(BaseModel):
-    company_name: str = "ReelCircle"
+    company_name: str = "Marine Social Navigation"
     business_type: str = "Fishing Community & Social Networking Platform"
     registered_address: str = "To Be Confirmed"
     jurisdiction: str = "To Be Confirmed"
-    contact_email: str = "support@reelcircle.com"
-    official_website: str = "https://www.reelcircle.com"
+    contact_email: str = "support@example.com"
+    official_website: str = "https://www.example.com"
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "company_name": "ReelCircle",
+                "company_name": "Marine Social Navigation",
                 "business_type": "Fishing Community & Social Networking Platform",
                 "registered_address": "To Be Confirmed",
                 "jurisdiction": "To Be Confirmed",
-                "contact_email": "support@reelcircle.com",
-                "official_website": "https://www.reelcircle.com"
+                "contact_email": "support@example.com",
+                "official_website": "https://www.example.com"
             }
         }
     )
@@ -105,8 +105,8 @@ class FAQUpdateRequest(BaseModel):
 
 class HelpAndSupportResponse(BaseModel):
     faqs: List[FAQItemResponse] = Field(default_factory=list)
-    contact_email: str = "support@reelcircle.com"
-    official_website: str = "https://www.reelcircle.com"
+    contact_email: str = "support@example.com"
+    official_website: str = "https://www.example.com"
 
 
 # --- Support Contact Schemas ---

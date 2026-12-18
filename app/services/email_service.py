@@ -30,7 +30,7 @@ class EmailService:
         try:
             msg = EmailMessage()
             from_addr = settings.FROM_EMAIL or settings.SMTP_USER
-            msg["From"] = f"ReelCircle Fishing <{from_addr}>"
+            msg["From"] = f"Marine Social Navigation Fishing <{from_addr}>"
             msg["To"] = to_email
             msg["Subject"] = subject
             msg.set_content(body)
@@ -59,14 +59,14 @@ class EmailService:
         otp_code: str,
         expire_minutes: int,
         security_text: str,
-        app_name: str = "ReelCircle Fishing",
+        app_name: str = "Marine Social Navigation Fishing",
         logo_url: Optional[str] = None,
     ) -> str:
         if not logo_url:
             logo_url = getattr(
                 settings,
                 "BRAND_LOGO_URL",
-                "https://reelcircle-media-us-east-1.s3.us-east-1.amazonaws.com/brand/logo_brand.png",
+                "https://your-bucket.s3.us-east-1.amazonaws.com/brand/logo_brand.png",
             )
 
         return f"""<!DOCTYPE html>
@@ -94,7 +94,7 @@ class EmailService:
                             <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center">
                                 <tr>
                                     <td align="center">
-                                        <a href="https://reelcirclefishing.com" target="_blank" style="text-decoration: none; display: inline-block;">
+                                        <a href="https://marine-navfishing.com" target="_blank" style="text-decoration: none; display: inline-block;">
                                             <img src="{logo_url}" alt="{app_name}" width="200" height="41" border="0" style="display: block; width: 200px; max-width: 100%; height: auto; margin: 0 auto; outline: none; text-decoration: none; border: 0;" />
                                         </a>
                                         <!-- Connect • Fish • Explore pill -->
@@ -162,7 +162,7 @@ class EmailService:
                             </div>
 
                             <p style="margin: 0; font-size: 12px; color: #64748B; text-align: center; line-height: 1.5;">
-                                Never share this code with anyone. ReelCircle will never ask for your verification code.
+                                Never share this code with anyone. Marine Social Navigation will never ask for your verification code.
                             </p>
 
                         </td>
@@ -179,8 +179,8 @@ class EmailService:
                             </div>
                             <div style="font-size: 12px; color: #64748B; line-height: 1.6;">
                                 Need assistance? Reach out to us at 
-                                <a href="mailto:support@reelcirclefishing.com" style="color: #38BDF8; text-decoration: none; font-weight: 600;">
-                                    support@reelcirclefishing.com
+                                <a href="mailto:support@marine-navfishing.com" style="color: #38BDF8; text-decoration: none; font-weight: 600;">
+                                    support@marine-navfishing.com
                                 </a>
                             </div>
                             <div style="font-size: 11px; color: #475569; margin-top: 12px;">
@@ -211,11 +211,11 @@ class EmailService:
             f"This code will expire in {settings.OTP_EXPIRE_MINUTES} minutes.\n\n"
             f"If you did not request this verification code, please ignore this email.\n\n"
             f"Best regards,\n"
-            f"The ReelCircle Fishing Team"
+            f"The Marine Social Navigation Fishing Team"
         )
         html_content = EmailService._build_otp_email_html(
             headline="Verify Your Email Address",
-            subtitle="Welcome to ReelCircle! Use the 6-digit verification code below to verify your email address and join the angler community:",
+            subtitle="Welcome to Marine Social Navigation! Use the 6-digit verification code below to verify your email address and join the angler community:",
             badge_text="🛡️ Email Verification",
             otp_code=otp,
             expire_minutes=settings.OTP_EXPIRE_MINUTES,
@@ -246,11 +246,11 @@ class EmailService:
             f"This code will expire in {settings.OTP_EXPIRE_MINUTES} minutes.\n\n"
             f"If you did not request a password reset, please ignore this email.\n\n"
             f"Best regards,\n"
-            f"The ReelCircle Fishing Team"
+            f"The Marine Social Navigation Fishing Team"
         )
         html_content = EmailService._build_otp_email_html(
             headline="Password Reset Request",
-            subtitle="We received a request to reset the password for your ReelCircle account. Use the 6-digit code below to set up a new password:",
+            subtitle="We received a request to reset the password for your Marine Social Navigation account. Use the 6-digit code below to set up a new password:",
             badge_text="🔐 Security Verification",
             otp_code=otp,
             expire_minutes=settings.OTP_EXPIRE_MINUTES,
@@ -278,11 +278,11 @@ class EmailService:
         reason: Optional[str] = None,
     ) -> None:
         """Send a beautifully designed trip cancellation email to a confirmed participant."""
-        app_name = "ReelCircle Fishing"
+        app_name = "Marine Social Navigation Fishing"
         logo_url = getattr(
             settings,
             "BRAND_LOGO_URL",
-            "https://reelcircle-media-us-east-1.s3.us-east-1.amazonaws.com/brand/logo_brand.png",
+            "https://your-bucket.s3.us-east-1.amazonaws.com/brand/logo_brand.png",
         )
         subject = f"[{app_name}] Trip Cancelled: {trip_title}"
         safe_recipient = recipient_name or "Angler"
@@ -336,7 +336,7 @@ class EmailService:
                     <!-- Brand Header -->
                     <tr>
                         <td style="background: linear-gradient(135deg, #081726 0%, #0f172a 100%); padding: 26px 32px; text-align: center;">
-                            <a href="https://reelcirclefishing.com" target="_blank" style="text-decoration: none; display: inline-block;">
+                            <a href="https://marine-navfishing.com" target="_blank" style="text-decoration: none; display: inline-block;">
                                 <img src="{logo_url}" alt="{app_name}" width="200" height="41" border="0" style="display: block; width: 200px; max-width: 100%; height: auto; margin: 0 auto; outline: none; text-decoration: none; border: 0;" />
                             </a>
                         </td>

@@ -24,10 +24,10 @@ async def test_get_subscription_plans(user_client):
     monthly = next(p for p in data["plans"] if p["billing_period"] == "month")
     annual = next(p for p in data["plans"] if p["billing_period"] == "year")
 
-    assert monthly["price"] == 3.99
-    assert monthly["trial_days"] == 14
-    assert annual["price"] == 34.95
-    assert annual["trial_days"] == 14
+    assert monthly["price"] == settings.REVENUECAT_MONTHLY_PRICE
+    assert monthly["trial_days"] == settings.REVENUECAT_TRIAL_DAYS
+    assert annual["price"] == settings.REVENUECAT_ANNUAL_PRICE
+    assert annual["trial_days"] == settings.REVENUECAT_TRIAL_DAYS
 
 
 @pytest.mark.asyncio
@@ -160,7 +160,7 @@ async def test_revenuecat_webhook_initial_purchase_trial(user_client, mock_db):
             "id": "evt_rc_trial_001",
             "type": "INITIAL_PURCHASE",
             "app_user_id": target_user_id,
-            "product_id": "com.reelcircle.monthly",
+            "product_id": "com.marinenav.monthly",
             "entitlement_id": "gi_premium",
             "entitlement_ids": ["gi_premium"],
             "period_type": "TRIAL",
@@ -267,7 +267,7 @@ async def test_revenuecat_webhook_refund_revokes_access_immediately(user_client,
             "id": "evt_rc_refund_001",
             "type": "CANCELLATION",
             "app_user_id": target_user_id,
-            "product_id": "com.reelcircle.monthly",
+            "product_id": "com.marinenav.monthly",
             "cancel_reason": "CUSTOMER_SUPPORT",
             "expiration_at_ms": future_exp_ms,
             "environment": "PRODUCTION",

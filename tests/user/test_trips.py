@@ -587,17 +587,17 @@ class TestTripActionsTimezone:
 class TestTripMemberVerification:
     async def test_trip_detail_confirmed_buddy_shows_verified(self, client, mock_db_with_user, user_auth_header):
         other_host_id = str(ObjectId())
-        koolguy_buddy_id = str(ObjectId())
+        sample_buddy_id = str(ObjectId())
 
         trip_doc = make_trip_doc(trip_id=FAKE_TRIP_ID, owner_id=other_host_id)
         trip_doc["join_requests"] = [
-            {"user_id": koolguy_buddy_id, "status": "accepted", "requested_at": NOW, "responded_at": NOW}
+            {"user_id": sample_buddy_id, "status": "accepted", "requested_at": NOW, "responded_at": NOW}
         ]
         mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
 
         buddy_user_doc = {
-            "_id": ObjectId(koolguy_buddy_id),
-            "email": "koolguy@example.com",
+            "_id": ObjectId(sample_buddy_id),
+            "email": "buddy@example.com",
             "is_identity_verified": True,
         }
         host_user_doc = {
@@ -610,7 +610,7 @@ class TestTripMemberVerification:
             in_list = q.get("_id", {}).get("$in", []) if isinstance(q, dict) else []
             results = []
             for oid in in_list:
-                if oid == ObjectId(koolguy_buddy_id):
+                if oid == ObjectId(sample_buddy_id):
                     results.append(buddy_user_doc)
                 elif oid == ObjectId(other_host_id):
                     results.append(host_user_doc)
@@ -618,7 +618,7 @@ class TestTripMemberVerification:
 
         mock_db_with_user["users"].find = MagicMock(side_effect=mock_users_find)
         mock_db_with_user["user_details"].find = MagicMock(return_value=make_mock_cursor([
-            {"user_id": koolguy_buddy_id, "full_name": "Koolguy", "username": "koolguy85"},
+            {"user_id": sample_buddy_id, "full_name": "SampleBuddy", "username": "marine_navigation"},
             {"user_id": other_host_id, "full_name": "Trip Host", "username": "host85"},
         ]))
 
@@ -627,22 +627,22 @@ class TestTripMemberVerification:
         data = resp.json()
         assert len(data["joined_members"]) == 1
         buddy = data["joined_members"][0]
-        assert buddy["user_id"] == koolguy_buddy_id
+        assert buddy["user_id"] == sample_buddy_id
         assert buddy["is_identity_verified"] is True
         assert buddy["is_verified"] is True
 
     async def test_trip_confirmed_members_endpoint_shows_verified(self, client, mock_db_with_user, user_auth_header):
-        koolguy_buddy_id = str(ObjectId())
+        sample_buddy_id = str(ObjectId())
         trip_doc = make_trip_doc(owner_id=FAKE_USER_ID)
         trip_doc["join_requests"] = [
-            {"user_id": koolguy_buddy_id, "status": "accepted", "requested_at": NOW, "responded_at": NOW}
+            {"user_id": sample_buddy_id, "status": "accepted", "requested_at": NOW, "responded_at": NOW}
         ]
         mock_db_with_user["trips"].find_one = AsyncMock(return_value=trip_doc)
 
         current_user_doc = make_user_doc(user_id=FAKE_USER_ID)
         buddy_user_doc = {
-            "_id": ObjectId(koolguy_buddy_id),
-            "email": "koolguy@example.com",
+            "_id": ObjectId(sample_buddy_id),
+            "email": "buddy@example.com",
             "is_identity_verified": True,
         }
 
@@ -651,15 +651,15 @@ class TestTripMemberVerification:
                 qid = q.get("_id")
                 if qid == ObjectId(FAKE_USER_ID):
                     return current_user_doc
-                if qid == ObjectId(koolguy_buddy_id):
+                if qid == ObjectId(sample_buddy_id):
                     return buddy_user_doc
             return None
 
         mock_db_with_user["users"].find_one = AsyncMock(side_effect=mock_user_find_one)
         mock_db_with_user["user_details"].find_one = AsyncMock(return_value={
-            "user_id": koolguy_buddy_id,
-            "full_name": "Koolguy",
-            "username": "koolguy85"
+            "user_id": sample_buddy_id,
+            "full_name": "SampleBuddy",
+            "username": "marine_navigation"
         })
 
         resp = await client.get(f"/api/v1/trips/{FAKE_TRIP_ID}/members", headers=user_auth_header)

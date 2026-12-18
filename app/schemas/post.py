@@ -156,7 +156,7 @@ class SharePostResponse(BaseModel):
                 "share_url": "http://10.10.28.191:7777/api/v1/posts/64f8a9e102f4a56c7d8e9f05",
                 "shares_count": 1,
                 "title": "Beautiful Sunset at Mohakhali Lake",
-                "message": "Check out this community post on KoolGuy85!"
+                "message": "Check out this community post on Marine Social Navigation!"
             }
         }
     )

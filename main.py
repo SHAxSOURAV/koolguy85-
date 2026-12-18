@@ -67,15 +67,15 @@ def create_app(mode: Optional[str] = None) -> FastAPI:
     server_mode = (mode or os.getenv("SERVER_MODE", settings.SERVER_MODE)).strip().lower()
 
     if server_mode == "admin":
-        title = "ReelCircle Admin API"
-        description = "ReelCircle Admin Management & Dashboard API (Port 7778)"
+        title = "Marine Social Navigation Admin API"
+        description = "Marine Social Navigation Admin Management & Dashboard API (Port 7778)"
     elif server_mode == "user":
-        title = "ReelCircle User API"
-        description = "ReelCircle Mobile & Community User API (Port 7777)"
+        title = "Marine Social Navigation User API"
+        description = "Marine Social Navigation Mobile & Community User API (Port 7777)"
     else:
         server_mode = "all"
-        title = "ReelCircle API (All Sections)"
-        description = "ReelCircle Complete API with User and Admin Sections (Port 7776)"
+        title = "Marine Social Navigation API (All Sections)"
+        description = "Marine Social Navigation Complete API with User and Admin Sections (Port 7776)"
 
     fastapi_app = FastAPI(
         title=title,
@@ -90,10 +90,15 @@ def create_app(mode: Optional[str] = None) -> FastAPI:
     fastapi_app.state.limiter = limiter
     fastapi_app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-    # Configure CORS Middleware
+    # Configure CORS Middleware (set ALLOWED_ORIGINS env var in production)
+    _origins_raw = os.getenv(
+        "ALLOWED_ORIGINS",
+        "http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173",
+    ).strip()
+    _allowed_origins = [o.strip() for o in _origins_raw.split(",") if o.strip()]
     fastapi_app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=_allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -109,7 +114,7 @@ def create_app(mode: Optional[str] = None) -> FastAPI:
     async def root(request: Request):
         return {
             "status": "healthy",
-            "message": f"ReelCircle api is running [{server_mode} mode]",
+            "message": f"Marine Social Navigation api is running [{server_mode} mode]",
             "mode": server_mode,
             "docs": "/docs",
             "database": settings.MONGO_DB_NAME,

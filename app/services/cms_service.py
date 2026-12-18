@@ -12,25 +12,25 @@ DEFAULT_TERMS = {
     "page_key": "terms_and_conditions",
     "title": "Terms & Conditions",
     "last_updated": "14 March 2026",
-    "content": """By accessing or using ReelCircle, you agree to comply with and be bound by these Terms & Conditions. These Terms govern your access to the mobile application, website, interactive fishing map, community features, and related services provided by ReelCircle.
+    "content": """By accessing or using Marine Social Navigation, you agree to comply with and be bound by these Terms & Conditions. These Terms govern your access to the mobile application, website, interactive fishing map, community features, and related services provided by Marine Social Navigation.
 
 Acceptance of Terms
-By creating an account, accessing the platform, or sharing content, or using any ReelCircle services, you confirm that you have read, understood, and accepted these Terms. If you do not agree with any part of these Terms, please discontinue using the platform.
+By creating an account, accessing the platform, or sharing content, or using any Marine Social Navigation services, you confirm that you have read, understood, and accepted these Terms. If you do not agree with any part of these Terms, please discontinue using the platform.
 
 Purpose of the Platform
-ReelCircle is a social platform built for anglers to share fishing experiences, discover fishing locations, connect with other fishing enthusiasts, and explore community-generated content.
+Marine Social Navigation is a social platform built for anglers to share fishing experiences, discover fishing locations, connect with other fishing enthusiasts, and explore community-generated content.
 
-ReelCircle does not guarantee the accuracy, safety, legality, or accessibility of any fishing locations or user-generated content shared on the platform.
+Marine Social Navigation does not guarantee the accuracy, safety, legality, or accessibility of any fishing locations or user-generated content shared on the platform.
 
 User Accounts
 Users are responsible for maintaining the confidentiality of their account credentials and ensuring all information provided is accurate and up to date.
 
-ReelCircle reserves the right to suspend or remove accounts that violate platform policies or community guidelines.
+Marine Social Navigation reserves the right to suspend or remove accounts that violate platform policies or community guidelines.
 
 User Content
 Users may upload fishing photos, videos, comments, fishing spot information, and other content.
 
-By submitting content, you grant ReelCircle permission to display and distribute your content within the platform while you retain ownership of your original content.
+By submitting content, you grant Marine Social Navigation permission to display and distribute your content within the platform while you retain ownership of your original content.
 
 Fishing Spots
 Fishing locations shared by users are community-generated and may change over time. Users are responsible for verifying local regulations, obtaining required permits, and following environmental guidelines before visiting any location.
@@ -43,13 +43,13 @@ Users agree not to:
 - Upload copyrighted content without permission
 - Attempt unauthorized access to the platform
 
-ReelCircle may remove content or suspend accounts that violate these guidelines.
+Marine Social Navigation may remove content or suspend accounts that violate these guidelines.
 
 Intellectual Property
-All platform branding, interface designs, graphics, software, and related materials are owned by ReelCircle or its licensors and may not be copied or redistributed without written permission.
+All platform branding, interface designs, graphics, software, and related materials are owned by Marine Social Navigation or its licensors and may not be copied or redistributed without written permission.
 
 Limitation of Liability
-ReelCircle is not responsible for user-generated content, personal injuries, environmental conditions, or damages resulting from visits to community-shared fishing locations.
+Marine Social Navigation is not responsible for user-generated content, personal injuries, environmental conditions, or damages resulting from visits to community-shared fishing locations.
 
 Account Suspension
 We reserve the right to suspend or terminate accounts that violate these Terms or engage in abusive or fraudulent behavior.
@@ -63,7 +63,7 @@ DEFAULT_PRIVACY = {
     "page_key": "privacy_policy",
     "title": "Privacy Policy",
     "last_updated": "14 March 2026",
-    "content": """Your privacy is important to us. This Privacy Policy explains how ReelCircle collects, uses, stores, and protects your personal information.
+    "content": """Your privacy is important to us. This Privacy Policy explains how Marine Social Navigation collects, uses, stores, and protects your personal information.
 
 Information We Collect
 We may collect:
@@ -103,31 +103,31 @@ You may:
 - Request data removal
 
 Children's Privacy
-ReelCircle is intended for users meeting the minimum legal age required by local laws.
+Marine Social Navigation is intended for users meeting the minimum legal age required by local laws.
 
 Policy Updates
 This Privacy Policy may be updated periodically. Continued use of the platform indicates acceptance of the revised policy.
 
 Contact
-For privacy-related questions, please contact the ReelCircle support team at support@reelcircle.com.""",
+For privacy-related questions, please contact the Marine Social Navigation support team at support@example.com.""",
     "updated_at": datetime.now(timezone.utc),
 }
 
 DEFAULT_LEGAL_INFO = {
     "page_key": "legal_company_info",
-    "company_name": "ReelCircle",
+    "company_name": "Marine Social Navigation",
     "business_type": "Fishing Community & Social Networking Platform",
     "registered_address": "To Be Confirmed",
     "jurisdiction": "To Be Confirmed",
-    "contact_email": "support@reelcircle.com",
-    "official_website": "https://www.reelcircle.com",
+    "contact_email": "support@example.com",
+    "official_website": "https://www.example.com",
     "updated_at": datetime.now(timezone.utc),
 }
 
 DEFAULT_FAQS = [
     {
-        "question": "How does ReelCircle work?",
-        "answer": "ReelCircle helps anglers share fishing experiences, discover fishing spots, and connect with a community of fishing enthusiasts.",
+        "question": "How does Marine Social Navigation work?",
+        "answer": "Marine Social Navigation helps anglers share fishing experiences, discover fishing spots, and connect with a community of fishing enthusiasts.",
         "order": 1,
     },
     {
@@ -146,8 +146,8 @@ DEFAULT_FAQS = [
         "order": 4,
     },
     {
-        "question": "Is ReelCircle free to use?",
-        "answer": "Yes, ReelCircle is completely free to join and use for all fishing enthusiasts.",
+        "question": "Is Marine Social Navigation free to use?",
+        "answer": "Yes, Marine Social Navigation is completely free to join and use for all fishing enthusiasts.",
         "order": 5,
     },
     {
@@ -281,12 +281,12 @@ class CMSService:
         await self._ensure_seeded(db)
         doc = await db["cms_content"].find_one({"page_key": "legal_company_info"})
         res = {
-            "company_name": doc.get("company_name", "ReelCircle"),
+            "company_name": doc.get("company_name", "Marine Social Navigation"),
             "business_type": doc.get("business_type", "Fishing Community & Social Networking Platform"),
             "registered_address": doc.get("registered_address", "To Be Confirmed"),
             "jurisdiction": doc.get("jurisdiction", "To Be Confirmed"),
-            "contact_email": doc.get("contact_email", "support@reelcircle.com"),
-            "official_website": doc.get("official_website", "https://www.reelcircle.com"),
+            "contact_email": doc.get("contact_email", "support@example.com"),
+            "official_website": doc.get("official_website", "https://www.example.com"),
         }
         self._set_cache("legal_company_info", res)
         return res

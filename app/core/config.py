@@ -10,12 +10,12 @@ class Settings(BaseSettings):
     SERVER_MODE: str = "all"
 
     # MongoDB Settings
-    MONGO_URL: str = "mongodb+srv://new_user_0:Q70h3dmIcznI8hrr@cluster0.f5qcyev.mongodb.net/?appName=Cluster0"
-    MONGO_DB_NAME: str = "koolguy85"
+    MONGO_URL: str = "mongodb://localhost:27017"
+    MONGO_DB_NAME: str = "marine_navigation"
 
     # Security & JWT Settings
-    JWT_SECRET_KEY: str = "super-secret-jwt-key-change-this-in-production"
-    ADMIN_CREATION_SECRET: str = "rc_admin_secret_2026_x9k2"
+    JWT_SECRET_KEY: str = "change-this-jwt-secret-key-in-production-32bytes"
+    ADMIN_CREATION_SECRET: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -29,14 +29,14 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
-    FROM_EMAIL: str = "noreply@gixy.app"
+    FROM_EMAIL: str = "noreply@example.com"
 
     # AWS S3 Configuration
     AWS_ACCESS_KEY_ID: str = ""
     AWS_SECRET_ACCESS_KEY: str = ""
     AWS_REGION: str = "us-east-1"
-    AWS_S3_BUCKET_NAME: str = "reelcircle-media-us-east-1"
-    BRAND_LOGO_URL: str = "https://reelcircle-media-us-east-1.s3.us-east-1.amazonaws.com/brand/logo_brand.png"
+    AWS_S3_BUCKET_NAME: str = "marine-nav-media"
+    BRAND_LOGO_URL: str = "https://your-bucket.s3.us-east-1.amazonaws.com/brand/logo_brand.png"
 
     # OneSignal Configuration
     ONESIGNAL_APP_ID: str = ""
@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     OVERPASS_MAX_ATTEMPTS: int = 3
     OVERPASS_MAX_CONCURRENCY: int = 2
     # Contact string sent in User-Agent, as the Overpass usage policy asks for.
-    OVERPASS_USER_AGENT: str = "ReelCircle-Marine-Routing/1.0 (admin@reelcircle.com)"
+    OVERPASS_USER_AGENT: str = "Marine-Social-Navigation/1.0 (admin@example.com)"
 
     # Coastline cache grid. 0.5 deg is roughly 55 km of latitude per cell.
     MARINE_COASTLINE_TILE_DEGREES: float = 0.5
@@ -109,8 +109,8 @@ class Settings(BaseSettings):
     REVENUECAT_WEBHOOK_AUTH_TOKEN: str = ""
     RC_ENTITLEMENT_ID: str = "gi_premium"
     REVENUECAT_API_TIMEOUT_SECONDS: float = 10.0
-    REVENUECAT_MONTHLY_PRODUCT_ID: str = "com.reelcircle.monthly"
-    REVENUECAT_ANNUAL_PRODUCT_ID: str = "com.reelcircle.annual"
+    REVENUECAT_MONTHLY_PRODUCT_ID: str = "com.marinenav.monthly"
+    REVENUECAT_ANNUAL_PRODUCT_ID: str = "com.marinenav.annual"
     REVENUECAT_MONTHLY_PRICE: float = 3.99
     REVENUECAT_ANNUAL_PRICE: float = 34.99
     REVENUECAT_TRIAL_DAYS: int = 14

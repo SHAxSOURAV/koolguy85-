@@ -350,7 +350,7 @@ class TripLifecycleService:
                     message=host_notif_message,
                     target_id=trip_id,
                     sender_id=None,
-                    sender_name="ReelCircle",
+                    sender_name="Marine Social Navigation",
                     sender_avatar=None,
                 )
                 from app.core.websocket import ws_manager
@@ -485,7 +485,7 @@ class TripLifecycleService:
                     message=f"Reminder: You are hosting '{trip_name}' in {hours_label}! Make sure everything is ready.",
                     target_id=trip_id,
                     sender_id=None,
-                    sender_name="ReelCircle",
+                    sender_name="Marine Social Navigation",
                     sender_avatar=None,
                 )
                 from app.core.websocket import ws_manager

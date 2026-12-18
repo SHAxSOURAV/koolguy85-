@@ -24,12 +24,12 @@ CMS_DOCS = {
     },
     "legal_company_info": {
         "page_key": "legal_company_info",
-        "company_name": "ReelCircle Inc.",
+        "company_name": "Marine Social Navigation Inc.",
         "business_type": "Fishing Platform",
         "registered_address": "123 Ocean Blvd",
         "jurisdiction": "Delaware",
-        "contact_email": "support@reelcircle.com",
-        "official_website": "https://www.reelcircle.com",
+        "contact_email": "support@example.com",
+        "official_website": "https://www.example.com",
     },
 }
 
@@ -94,13 +94,13 @@ class TestAdminCMSLegalCompanyInfo:
     async def test_get_legal_info(self, admin_client, admin_auth_header):
         resp = await admin_client.get("/api/v1/admin/cms/legal-company-info", headers=admin_auth_header)
         assert resp.status_code == 200
-        assert resp.json()["company_name"] == "ReelCircle Inc."
+        assert resp.json()["company_name"] == "Marine Social Navigation Inc."
 
     async def test_update_legal_info(self, admin_client, admin_auth_header):
-        CMS_DOCS["legal_company_info"]["company_name"] = "ReelCircle LLC"
+        CMS_DOCS["legal_company_info"]["company_name"] = "Marine Social Navigation LLC"
         resp = await admin_client.put(
             "/api/v1/admin/cms/legal-company-info",
-            json={"company_name": "ReelCircle LLC"},
+            json={"company_name": "Marine Social Navigation LLC"},
             headers=admin_auth_header,
         )
         assert resp.status_code == 200

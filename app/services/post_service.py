@@ -1022,7 +1022,7 @@ class PostService:
             "share_url": share_url,
             "shares_count": unique_shares,
             "title": post_title,
-            "message": f"Check out this community post on KoolGuy85: '{post_title}'",
+            "message": f"Check out this community post on Marine Social Navigation: '{post_title}'",
             "already_shared": already_shared,
         }
 

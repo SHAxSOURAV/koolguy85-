@@ -1,4 +1,4 @@
-"""Send Push Notification CLI Script for ReelCircle.
+"""Send Push Notification CLI Script for Marine Social Navigation.
 
 Usage Examples:
     # 1. Send push notification to ALL users & all devices:
@@ -80,7 +80,7 @@ class Colors:
 
 def print_banner():
     print(f"\n{Colors.CYAN}{Colors.BOLD}{'=' * 65}")
-    print(f"       🎣 REELCIRCLE PUSH NOTIFICATION SENDER")
+    print(f"       🎣 MARINE SOCIAL NAVIGATION PUSH NOTIFICATION SENDER")
     print(f"{'=' * 65}{Colors.RESET}\n")
 
 
@@ -123,7 +123,7 @@ async def create_in_app_notification(
             message=message,
             target_id="system_announcement",
             sender_id=None,
-            sender_name="ReelCircle",
+            sender_name="Marine Social Navigation",
             sender_avatar=None,
             is_read=False,
             created_at=datetime.now(timezone.utc),
@@ -244,8 +244,8 @@ async def main_async(args):
         client.close()
         return
 
-    title = args.title or "🎣 ReelCircle Test Push"
-    message = args.message or "Hello! Push notifications are working perfectly on ReelCircle 🚀"
+    title = args.title or "🎣 Marine Social Navigation Test Push"
+    message = args.message or "Hello! Push notifications are working perfectly on Marine Social Navigation 🚀"
 
     print(f"\n{Colors.BOLD}📝 Notification Payload:{Colors.RESET}")
     print(f"  • Title:   {Colors.CYAN}{title}{Colors.RESET}")
@@ -356,7 +356,7 @@ async def main_async(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Send Push Notification to ReelCircle users.")
+    parser = argparse.ArgumentParser(description="Send Push Notification to Marine Social Navigation users.")
     parser.add_argument(
         "--mode",
         choices=["all", "users", "broadcast"],

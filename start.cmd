@@ -14,7 +14,7 @@ if /I "%MODE%"=="admin" (
     set SERVER_MODE=user
 )
 
-echo Starting ReelCircle API Server [%MODE% mode] on http://0.0.0.0:%PORT%/docs with hot-reload...
+echo Starting Marine Social Navigation API Server [%MODE% mode] on http://0.0.0.0:%PORT%/docs with hot-reload...
 if exist ".venv\Scripts\python.exe" (
     .venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port %PORT% --reload
 ) else (

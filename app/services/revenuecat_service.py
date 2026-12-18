@@ -73,7 +73,7 @@ class RevenueCatService:
             trial_policy_note=(
                 f"All subscription plans include a {settings.REVENUECAT_TRIAL_DAYS}-day free trial. "
                 "After the free trial concludes, an active subscription is strictly required to continue "
-                "accessing ReelCircle marine navigation, map pins, fish identification, and community features."
+                "accessing Marine Social Navigation marine navigation, map pins, fish identification, and community features."
             ),
             plans=[monthly_plan, annual_plan],
         )

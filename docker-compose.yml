@@ -1,9 +1,9 @@
 services:
-  reelcircle-all:
+  marine-nav-api:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: reelcircle_all
+    container_name: marine_nav_api
     restart: unless-stopped
     env_file:
       - .env

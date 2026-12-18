@@ -219,13 +219,12 @@ def user_app(mock_db_with_user):
          patch("app.db.init_db.init_db", new_callable=AsyncMock), \
          patch("app.services.trip_lifecycle_service.run_trip_lifecycle_worker", new_callable=AsyncMock), \
          patch("app.services.verification_service.run_rejected_verifications_cleanup_worker", new_callable=AsyncMock), \
-         patch("app.services.s3_service.s3_service") as mock_s3, \
+         patch("app.services.s3_service.S3Service.upload_file", return_value="https://s3.example.com/test.jpg"), \
+         patch("app.services.s3_service.S3Service.delete_file", return_value=True), \
+         patch("app.services.s3_service.S3Service.delete_file_by_url", return_value=True), \
          patch("app.services.email_service.email_service") as mock_email, \
          patch("app.services.onesignal_service.onesignal_service") as mock_onesignal:
 
-        mock_s3.upload_file = MagicMock(return_value="https://s3.example.com/test.jpg")
-        mock_s3.delete_file = MagicMock(return_value=True)
-        mock_s3.delete_file_by_url = MagicMock(return_value=True)
         mock_email.generate_otp = MagicMock(return_value="123456")
         mock_email.send_otp_email = AsyncMock()
         mock_email.send_reset_password_otp = AsyncMock()
@@ -256,13 +255,12 @@ def admin_app(mock_db_with_user):
          patch("app.db.init_db.init_db", new_callable=AsyncMock), \
          patch("app.services.trip_lifecycle_service.run_trip_lifecycle_worker", new_callable=AsyncMock), \
          patch("app.services.verification_service.run_rejected_verifications_cleanup_worker", new_callable=AsyncMock), \
-         patch("app.services.s3_service.s3_service") as mock_s3, \
+         patch("app.services.s3_service.S3Service.upload_file", return_value="https://s3.example.com/test.jpg"), \
+         patch("app.services.s3_service.S3Service.delete_file", return_value=True), \
+         patch("app.services.s3_service.S3Service.delete_file_by_url", return_value=True), \
          patch("app.services.email_service.email_service") as mock_email, \
          patch("app.services.onesignal_service.onesignal_service") as mock_onesignal:
 
-        mock_s3.upload_file = MagicMock(return_value="https://s3.example.com/test.jpg")
-        mock_s3.delete_file = MagicMock(return_value=True)
-        mock_s3.delete_file_by_url = MagicMock(return_value=True)
         mock_email.generate_otp = MagicMock(return_value="123456")
         mock_email.send_otp_email = AsyncMock()
         mock_email.send_reset_password_otp = AsyncMock()
