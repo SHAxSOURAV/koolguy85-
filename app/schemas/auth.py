@@ -214,7 +214,7 @@ class CreateAdminRequest(BaseModel):
                 "email": "x@yopmail.com",
                 "password": "Secure123@",
                 "confirm_password": "Secure123@",
-                "secret_key": "rc_admin_secret_2026_x9k2"
+                "secret_key": "your_admin_creation_secret"
             }
         }
     )

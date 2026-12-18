@@ -43,10 +43,6 @@ Backend/
 ├── tests/                   # 460+ automated unit & integration tests
 │   ├── admin/               # Admin panel endpoint tests
 │   └── user/                # Mobile user & navigation endpoint tests
-├── GPS_TRACK_DEVELOPER_GUIDE.md        # Mobile integration guide for GPS tracking
-├── GPS_TRACK_API_DOCUMENTATION.md      # Full REST & WebSocket GPS tracking spec
-├── MARINE_ROUTE_API_DOCUMENTATION.md   # Marine navigation and routing reference
-├── WEBSOCKET_UNREAD_COUNTERS_API_DOC.md# Realtime unread counter specs
 ├── main.py                  # FastAPI application entry point
 ├── Dockerfile               # Container build definition
 └── docker-compose.yml       # Local stack orchestration
@@ -68,8 +64,9 @@ cp .env.example .env
 ```
 
 Key environment variables:
-* `MONGO_URL`: MongoDB connection string
-* `SECRET_KEY`: JWT signing secret
+* `MONGO_URL` & `MONGO_DB_NAME`: MongoDB connection string and database name
+* `JWT_SECRET_KEY` & `ADMIN_CREATION_SECRET`: JWT signing and admin bootstrap secrets
+* `ALLOWED_ORIGINS`: Comma-separated list of allowed CORS origins
 * `ONESIGNAL_APP_ID` & `ONESIGNAL_REST_API_KEY`: Push notification credentials
 * `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`: Media storage
 
@@ -132,9 +129,6 @@ Administrative and operational tools are organized in `scripts/`:
 
 ---
 
-## 📚 API Integration Guides
+## 📚 Interactive API Docs
 
-* [GPS Track Developer Guide (Mobile)](GPS_TRACK_DEVELOPER_GUIDE.md)
-* [GPS Track API Full Reference](GPS_TRACK_API_DOCUMENTATION.md)
-* [Marine Route Planning API](MARINE_ROUTE_API_DOCUMENTATION.md)
-* [WebSocket Unread Counters](WEBSOCKET_UNREAD_COUNTERS_API_DOC.md)
+Once running, full OpenAPI/Swagger and ReDoc documentation is available at `/docs` and `/redoc`.

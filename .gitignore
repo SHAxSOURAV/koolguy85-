@@ -229,8 +229,6 @@ temp_*.ps1
 docs/
 *_GUIDE.md
 *_guide.md
-!GPS_TRACK_DEVELOPER_GUIDE.md
-PUSH_NOTIFICATION_AND_DEEPLINK_DOCUMENTATION.md
 
 .gitignore
 

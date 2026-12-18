@@ -10,12 +10,12 @@ class Settings(BaseSettings):
     SERVER_MODE: str = "all"
 
     # MongoDB Settings
-    MONGO_URL: str = "mongodb+srv://new_user_0:Q70h3dmIcznI8hrr@cluster0.f5qcyev.mongodb.net/?appName=Cluster0"
+    MONGO_URL: str = "mongodb://localhost:27017"
     MONGO_DB_NAME: str = "marine_navigation"
 
     # Security & JWT Settings
-    JWT_SECRET_KEY: str = "super-secret-jwt-key-change-this-in-production"
-    ADMIN_CREATION_SECRET: str = "rc_admin_secret_2026_x9k2"
+    JWT_SECRET_KEY: str = "change-this-jwt-secret-key-in-production-32bytes"
+    ADMIN_CREATION_SECRET: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
-    FROM_EMAIL: str = "noreply@gixy.app"
+    FROM_EMAIL: str = "noreply@example.com"
 
     # AWS S3 Configuration
     AWS_ACCESS_KEY_ID: str = ""
