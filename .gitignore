@@ -1,5 +1,5 @@
 # ==============================================================================
-# Git Ignore for KoolGuy85 Next.js Dashboard
+# Git Ignore for Marine Social Navigation Next.js Dashboard
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
@@ -144,3 +144,6 @@ init.js
 init.sh
 public/fonts/
 config.bat
+.env
+.env.*
+.vscode/

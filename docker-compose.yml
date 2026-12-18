@@ -1,11 +1,11 @@
 services:
-  reelcircle-dashboard:
+  marine-nav-dashboard:
     build:
       context: .
       dockerfile: Dockerfile
       args:
-        - NEXT_PUBLIC_API_BASE_URL=https://api.reelcirclefishing.com
-    container_name: reelcircle_dashboard
+        - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL:-http://localhost:7778}
+    container_name: marine_nav_dashboard
     restart: unless-stopped
     env_file:
       - .env
@@ -13,7 +13,7 @@ services:
       - NODE_ENV=production
       - PORT=4000
       - HOSTNAME=0.0.0.0
-      - NEXT_PUBLIC_API_BASE_URL=https://api.reelcirclefishing.com
+      - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL:-http://localhost:7778}
     ports:
       - "4000:4000"
     healthcheck:

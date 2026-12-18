@@ -13,7 +13,7 @@ export default function LogoIcon({
       <div className="flex flex-col items-center justify-center w-10 h-10">
         <Image 
           src="/logo/meta-logo.png" 
-          alt="Reel Circle Logo" 
+          alt="Marine Social Navigation Logo" 
           width={40} 
           height={40} 
           className="object-contain"

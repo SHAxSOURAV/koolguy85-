@@ -6,7 +6,7 @@ import "antd/dist/reset.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Reel Circle Fishing",
+  title: "Marine Social Navigation Admin",
   description: "Modern Admin Dashboard built with Next.js, TypeScript, Ant Design, and Tailwind CSS",
   icons: {
     icon: [{ url: "/favicon.ico?v=2", type: "image/x-icon" }],
