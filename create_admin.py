@@ -25,7 +25,7 @@ from app.models.user import UserRole
 async def create_admin(
     email: str,
     password: str,
-    name: str = "ReelCircle Admin",
+    name: str = "Marine Social Navigation Admin",
     username: str = "@admin",
     phone: str = "+1 512 555 0199",
 ):
@@ -109,9 +109,9 @@ async def create_admin(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Create or update an Admin user in MongoDB.")
-    parser.add_argument("--name", default="ReelCircle Admin", help="Admin full name (default: ReelCircle Admin)")
+    parser.add_argument("--name", default="Marine Social Navigation Admin", help="Admin full name (default: Marine Social Navigation Admin)")
     parser.add_argument("--username", default="@admin", help="Admin username handle (default: @admin)")
-    parser.add_argument("--email", default="admin@reelcircle.com", help="Admin email address (default: admin@reelcircle.com)")
+    parser.add_argument("--email", default="admin@example.com", help="Admin email address (default: admin@example.com)")
     parser.add_argument("--password", default="Admin@2026!", help="Admin password (default: Admin@2026!)")
     parser.add_argument("--phone", default="+1 512 555 0199", help="Admin phone number (default: +1 512 555 0199)")
     args = parser.parse_args()

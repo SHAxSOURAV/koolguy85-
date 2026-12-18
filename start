@@ -13,7 +13,7 @@ else
     export SERVER_MODE=user
 fi
 
-echo "Starting ReelCircle API Server [$MODE mode] on http://0.0.0.0:$PORT/docs with hot-reload..."
+echo "Starting Marine Social Navigation API Server [$MODE mode] on http://0.0.0.0:$PORT/docs with hot-reload..."
 
 if [ -f ".venv/Scripts/python.exe" ]; then
     .venv/Scripts/python.exe -m uvicorn main:app --host 0.0.0.0 --port $PORT --reload

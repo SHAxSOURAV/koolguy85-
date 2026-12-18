@@ -56,7 +56,7 @@ class TripReviewResponse(BaseModel):
                     "user_id": "66cd1234567890abcdef1234",
                     "full_name": "Ben Angler",
                     "username": "@ben_angler",
-                    "profile_picture": "https://reelcircle-media.s3.amazonaws.com/avatars/ben.jpg",
+                    "profile_picture": "https://marine-nav-media.s3.amazonaws.com/avatars/ben.jpg",
                     "is_verified": True
 
                 },
@@ -64,7 +64,7 @@ class TripReviewResponse(BaseModel):
                     "user_id": "66cd9876543210fedcba4321",
                     "full_name": "John Captain",
                     "username": "@captain_john",
-                    "profile_picture": "https://reelcircle-media.s3.amazonaws.com/avatars/john.jpg",
+                    "profile_picture": "https://marine-nav-media.s3.amazonaws.com/avatars/john.jpg",
                     "is_verified": True
 
                 },

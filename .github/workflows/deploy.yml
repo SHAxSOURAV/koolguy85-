@@ -62,18 +62,18 @@ jobs:
             echo "🚀 Deploying latest Backend container to EC2..."
 
             # 1. Navigate to project directory
-            cd /home/ubuntu/koolguy85
+            cd /home/ubuntu/marine-social-navigation-api
 
             # 2. Pull latest code from GitHub using ephemeral GitHub token
-            git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/koolguy85-.git backend
+            git fetch https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/SHAxSOURAV/marine-social-navigation-api.git backend
             git reset --hard FETCH_HEAD
 
             # 3. Build new Docker image first (minimizes downtime)
-            sudo docker compose build reelcircle-all
+            sudo docker compose build marine-nav-api
 
             # 4. Safely stop and recreate container to prevent 'removal in progress' deadlock
-            sudo docker compose stop reelcircle-all || true
-            sudo docker rm -f reelcircle_all 2>/dev/null || true
+            sudo docker compose stop marine-nav-api || true
+            sudo docker rm -f marine_nav_api 2>/dev/null || true
             sudo docker compose up -d --remove-orphans
 
             # 5. Clean up dangling unused images to save disk space

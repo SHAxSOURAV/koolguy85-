@@ -106,8 +106,8 @@ class TestHelpAndSupport:
 
         legal_doc = {
             "page_key": "legal_company_info",
-            "contact_email": "support@reelcircle.com",
-            "official_website": "https://www.reelcircle.com",
+            "contact_email": "support@example.com",
+            "official_website": "https://www.example.com",
         }
         faq_doc = {
             "_id": ObjectId(),
@@ -180,13 +180,13 @@ class TestLegalPages:
 
         mock_db_with_user["cms_content"].find_one = AsyncMock(return_value={
             "page_key": "legal_company_info",
-            "company_name": "ReelCircle Inc.",
+            "company_name": "Marine Social Navigation Inc.",
             "business_type": "Fishing App",
             "registered_address": "123 Ocean St",
             "jurisdiction": "Delaware",
-            "contact_email": "support@reelcircle.com",
-            "official_website": "https://www.reelcircle.com",
+            "contact_email": "support@example.com",
+            "official_website": "https://www.example.com",
         })
         resp = await client.get("/api/v1/profile/legal-company-info", headers=user_auth_header)
         assert resp.status_code == 200
-        assert resp.json()["company_name"] == "ReelCircle Inc."
+        assert resp.json()["company_name"] == "Marine Social Navigation Inc."

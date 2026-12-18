@@ -97,7 +97,7 @@ class TestAdminForgotPassword:
 
 class TestCreateAdmin:
     async def test_create_admin_success(self, admin_client, mock_db_with_user):
-        secret = settings.ADMIN_CREATION_SECRET or "koolguy85_secret_admin_key"
+        secret = settings.ADMIN_CREATION_SECRET or "replace_with_admin_secret"
         resp = await admin_client.post(
             f"/api/v1/auth/admin/create-admin?secret_key={secret}",
             json={

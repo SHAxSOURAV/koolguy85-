@@ -403,7 +403,7 @@ wheels = [
 ]
 
 [[package]]
-name = "koolguy85"
+name = "marine_navigation"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -1,7 +1,7 @@
 # 🚀 GPS Track Recording & Breadcrumb Path History — API Documentation
 
-> **Production Base URL:** `https://api.reelcirclefishing.com/api/v1`  
-> **Production WebSocket:** `wss://api.reelcirclefishing.com/api/v1/ws/tracks/{track_id}?token=<access_token>`  
+> **Production Base URL:** `https://api.marine-navfishing.com/api/v1`  
+> **Production WebSocket:** `wss://api.marine-navfishing.com/api/v1/ws/tracks/{track_id}?token=<access_token>`  
 > **Local Base URL:** `http://localhost:7777/api/v1`  
 > **Local WebSocket:** `ws://localhost:7777/api/v1/ws/tracks/{track_id}?token=<access_token>`  
 > **Auth:** All endpoints require `Authorization: Bearer <access_token>` header.
@@ -148,7 +148,7 @@ Content-Type: application/json
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `title` | `string` | No | Auto-generated (`"Track on Sep 27, 2026 03:02 PM"`) | Name for the track (1–150 chars) |
-| `activity_type` | `string` | No | `"boat"` | One of: `boat`, `fishing`, `kayak`, `sailing`, `drive`, `walk` |
+| `activity_type` | `string` | No | `"boat"` | One of: `boat`, `marine`, `kayak`, `sailing`, `drive`, `walk` |
 | `vessel_profile_id` | `string` | No | `null` | Saved vessel profile ID to link with this trip |
 | `notes` | `string` | No | `null` | Free-form notes (max 2000 chars) |
 | `replace_active` | `boolean` | No | `false` | If `true`, auto-completes any currently active track instead of returning `409` |
@@ -475,7 +475,7 @@ Authorization: Bearer <access_token>
 | Param | Type | Default | Description |
 |---|---|---|---|
 | `status` | `string` | `null` (all) | Filter by: `recording`, `paused`, `completed`, `discarded` |
-| `activity_type` | `string` | `null` (all) | Filter by: `boat`, `fishing`, `kayak`, `sailing`, `drive`, `walk` |
+| `activity_type` | `string` | `null` (all) | Filter by: `boat`, `marine`, `kayak`, `sailing`, `drive`, `walk` |
 | `limit` | `integer` | `50` | Items per page (1–100) |
 | `skip` | `integer` | `0` | Pagination offset |
 
@@ -787,7 +787,7 @@ When an error occurs during WebSocket streaming, the server sends:
 | Value | Description |
 |---|---|
 | `boat` | Motorboat / powerboat trip |
-| `fishing` | Fishing-focused trip |
+| `marine` | marine-focused trip |
 | `kayak` | Kayak / canoe trip |
 | `sailing` | Sailing trip |
 | `drive` | Land-based driving |
@@ -800,7 +800,7 @@ When an error occurs during WebSocket streaming, the server sends:
 | `id` | `string` | Unique track session ID (MongoDB ObjectId) |
 | `user_id` | `string` | Owner user ID |
 | `title` | `string` | User-friendly track name |
-| `activity_type` | `string` | Activity mode (`boat`, `fishing`, etc.) |
+| `activity_type` | `string` | Activity mode (`boat`, `marine`, etc.) |
 | `status` | `string` | Lifecycle state (`recording`, `paused`, `completed`, `discarded`) |
 | `vessel_profile_id` | `string \| null` | Linked vessel profile ID |
 | `notes` | `string \| null` | User notes / catch recap |

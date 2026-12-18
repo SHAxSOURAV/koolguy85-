@@ -263,7 +263,7 @@ class UserResponse(BaseModel):
                 "subscription_period_type": "trial",
                 "subscription_expires_at": "2026-10-10T12:00:00Z",
                 "subscription_cancel_at_period_end": False,
-                "subscription_product_id": "com.reelcircle.monthly",
+                "subscription_product_id": "com.marinenav.monthly",
                 "created_at": "2026-08-01T10:00:00Z",
                 "updated_at": "2026-08-01T10:05:00Z"
             }

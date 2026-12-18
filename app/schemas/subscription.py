@@ -26,7 +26,7 @@ class SubscriptionPlanItem(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "id": "com.reelcircle.monthly",
+                "id": "com.marinenav.monthly",
                 "name": "Monthly Plan",
                 "price": 3.99,
                 "price_formatted": "$3.99/month",
@@ -58,10 +58,10 @@ class SubscriptionPlansResponse(BaseModel):
             "example": {
                 "entitlement_id": "gi_premium",
                 "trial_period_days": 14,
-                "trial_policy_note": "A 14-day free trial is included with all plans. After 14 days, an active subscription is required to continue using ReelCircle features.",
+                "trial_policy_note": "A 14-day free trial is included with all plans. After 14 days, an active subscription is required to continue using Marine Social Navigation features.",
                 "plans": [
                     {
-                        "id": "com.reelcircle.monthly",
+                        "id": "com.marinenav.monthly",
                         "name": "Monthly",
                         "price": 3.99,
                         "price_formatted": "$3.99 a month",
@@ -73,7 +73,7 @@ class SubscriptionPlansResponse(BaseModel):
                         "is_popular": False
                     },
                     {
-                        "id": "com.reelcircle.annual",
+                        "id": "com.marinenav.annual",
                         "name": "Annual",
                         "price": 34.99,
                         "price_formatted": "$34.99 one year",
@@ -117,7 +117,7 @@ class SubscriptionStatusResponse(BaseModel):
     )
     subscription_product_id: Optional[str] = Field(
         default=None,
-        description="Store Product ID matching RevenueCat (e.g. 'com.reelcircle.monthly' or 'com.reelcircle.annual')"
+        description="Store Product ID matching RevenueCat (e.g. 'com.marinenav.monthly' or 'com.marinenav.annual')"
     )
     subscription_expires_at: Optional[datetime] = Field(
         default=None,
@@ -151,7 +151,7 @@ class SubscriptionStatusResponse(BaseModel):
                 "subscription_status": "trial",
                 "subscription_tier": "monthly",
                 "subscription_period_type": "trial",
-                "subscription_product_id": "com.reelcircle.monthly",
+                "subscription_product_id": "com.marinenav.monthly",
                 "subscription_expires_at": "2026-10-10T12:00:00Z",
                 "days_remaining": 14,
                 "is_in_trial": True,

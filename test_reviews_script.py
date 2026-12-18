@@ -7,7 +7,7 @@ API_URL = "http://127.0.0.1:7776/api/v1"
 DB_URL = "mongodb+srv://new_user_0:Q70h3dmIcznI8hrr@cluster0.f5qcyev.mongodb.net/?appName=Cluster0"
 
 client = MongoClient(DB_URL)
-db = client['koolguy85']
+db = client['marine_navigation']
 
 def register_and_verify(email, password="Password123@"):
     res = requests.post(f"{API_URL}/auth/signup", json={

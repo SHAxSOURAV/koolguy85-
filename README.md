@@ -1,6 +1,6 @@
-# 🎣 ReelCircle — FastAPI Backend
+# 🎣 Marine Social Navigation — FastAPI Backend
 
-High-performance, async FastAPI backend powering the **ReelCircle** marine fishing, social community, angling navigation, and GPS tracking mobile application and administrative portal.
+High-performance, async FastAPI backend powering the **Marine Social Navigation** marine navigation, GPS tracking, social community, and GPS tracking mobile application and administrative portal.
 
 ---
 

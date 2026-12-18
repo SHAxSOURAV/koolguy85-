@@ -1,12 +1,12 @@
-# 🧭 ReelCircle — GPS Track Recording & Breadcrumb Trails
+# 🧭 Marine Social Navigation — GPS Track Recording & Breadcrumb Trails
 ## Mobile Developer Integration Guide & Complete API Specification
 
 > **Target Platform:** Mobile Apps (Flutter / React Native / iOS Swift / Android Kotlin)  
-> **Production API Base URL:** `https://api.reelcirclefishing.com/api/v1`  
-> **Production WebSocket URL:** `wss://api.reelcirclefishing.com/api/v1/ws/tracks/{track_id}?token=<access_token>`  
+> **Production API Base URL:** `https://api.marine-navfishing.com/api/v1`  
+> **Production WebSocket URL:** `wss://api.marine-navfishing.com/api/v1/ws/tracks/{track_id}?token=<access_token>`  
 > **Local Dev API Base URL:** `http://localhost:7777/api/v1`  
 > **Local Dev WebSocket URL:** `ws://localhost:7777/api/v1/ws/tracks/{track_id}?token=<access_token>`  
-> **Swagger Interactive Docs:** `https://api.reelcirclefishing.com/docs`  
+> **Swagger Interactive Docs:** `https://api.marine-navfishing.com/docs`  
 
 ---
 
@@ -84,7 +84,7 @@ Authorization: Bearer <access_token>
 
 For WebSocket connections, pass the token as a query parameter:
 ```text
-wss://api.reelcirclefishing.com/api/v1/ws/tracks/{track_id}?token=<access_token>
+wss://api.marine-navfishing.com/api/v1/ws/tracks/{track_id}?token=<access_token>
 ```
 
 ---
@@ -112,7 +112,7 @@ Initiates a new GPS recording session. Returns a unique `id` (`track_id`) requir
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `title` | `string` | No | Auto-generated date string | Track title (max 150 chars) |
-| `activity_type` | `string` | No | `"boat"` | Options: `"boat"`, `"fishing"`, `"kayak"`, `"sailing"`, `"drive"`, `"walk"` |
+| `activity_type` | `string` | No | `"boat"` | Options: `"boat"`, `"marine"`, `"kayak"`, `"sailing"`, `"drive"`, `"walk"` |
 | `vessel_profile_id` | `string` | No | `null` | Optional vessel ID to associate with this trip |
 | `notes` | `string` | No | `null` | Trip notes / description (max 2000 chars) |
 | `replace_active` | `boolean` | No | `false` | If `true`, auto-finishes any existing active track. If `false` and an active track exists, returns `409 Conflict`. |
@@ -298,7 +298,7 @@ Retrieves a paginated list of saved tracks for the authenticated user.
 * **Endpoint:** `GET /api/v1/tracks`
 * **Query Parameters:**
   * `status` (optional): Filter by `"completed"`, `"recording"`, `"paused"`, `"discarded"`
-  * `activity_type` (optional): Filter by `"boat"`, `"fishing"`, `"kayak"`, etc.
+  * `activity_type` (optional): Filter by `"boat"`, `"marine"`, `"kayak"`, etc.
   * `limit` (optional): Default `50`, range `1–100`
   * `skip` (optional): Default `0`
 
@@ -412,7 +412,7 @@ For live boat tracking on an open map, streaming over WebSocket provides low lat
 
 ### 5.1 Connection URL
 ```text
-wss://api.reelcirclefishing.com/api/v1/ws/tracks/{track_id}?token=<access_token>
+wss://api.marine-navfishing.com/api/v1/ws/tracks/{track_id}?token=<access_token>
 ```
 
 Upon connection, the server sends:
@@ -508,7 +508,7 @@ export interface TrackSummary {
   id: string;
   user_id: string;
   title: string;
-  activity_type: 'boat' | 'fishing' | 'kayak' | 'sailing' | 'drive' | 'walk';
+  activity_type: 'boat' | 'marine' | 'kayak' | 'sailing' | 'drive' | 'walk';
   status: 'recording' | 'paused' | 'completed' | 'discarded';
   notes?: string;
   started_at: string;
